@@ -661,7 +661,7 @@ seller (bill number only) and bump the board signal.
 **Order again** (`lib/order-again.ts`, `lib/order-again-server.ts`): once an order is over (handed over,
 cancelled, lapsed), the buyer's order page and account page offer it. It fills the normal saved cart on
 the device (everyday menu or the open drop that can take the most of the order, matched by
-`OrderItem.menuItemId`) and opens the store; checkout re-checks everything. Read on page render only.
+`OrderItem.menuItemId`, plus `variantId` for a size) and opens the store; checkout re-checks everything. Read on page render only.
 
 **Messages to the buyer** (`buyerUpdateMessage` in `lib/drops-board.ts`): the order card's WhatsApp button
 pre-fills text for the order's status with the buyer's order link, plus "Ready for pickup" on a confirmed
@@ -779,8 +779,9 @@ it is this vendor's size of that item (live sale otherwise 400 `size_not_found`;
 line without it), never refuses over stock or a missing size, and voice leaves sized items for a tap. Drops sell
 by size too (rule 7): the line is priced from the size, else the drop; `maxQty` / `perOrderLimit` cover all sizes
 of the item; each tracked size caps itself (`sold_out` + `variantId`); the packing list splits each item by size.
-The store page's picker is `components/storefront/SizePicker.tsx` (menu and drops). Not yet: free gifts with sizes
-(that offer is skipped), order again.
+The store page's picker is `components/storefront/SizePicker.tsx` (menu and drops). Order again refills the same
+size (`OrderItem.variantId`); a size off, sold out or gone is listed as not available. Not yet: free gifts with sizes
+(that offer is skipped).
 
 **Cost price** (rules in the header of `lib/item-cost.ts`, plan in `docs/COST_AND_PROFIT_PLAN.md`): optional
 `costInPaise` on `MenuItem` and `ItemVariant` (a size without one uses the item's); null means not recorded, never

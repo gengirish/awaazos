@@ -20,7 +20,8 @@
  *      rows (`FOR UPDATE`, id order) and refuse a shortfall. An item with variants
  *      keeps no stock of its own (`MenuItem.stockQty` null).
  *   5. Not yet: free gifts (an offer whose gift has variants is skipped, on the
- *      menu and in drops) and order again.
+ *      menu and in drops). Order again (lib/order-again.ts) refills the same
+ *      size; one that is off, sold out or gone is listed as not available.
  *   6. The counter (POS) sells by size too: a tile with sizes opens a picker,
  *      the cart line is keyed `itemId:variantId` (`cartLineKey`), priced and
  *      named by rule 2–3, and `POST /api/transactions` records `variantId` once
