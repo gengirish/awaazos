@@ -1,6 +1,6 @@
 # Read-only support view plan
 
-Status: plan only, nothing built. Written 2026-11-24.
+Status: step 1 shipped in #269, except `assertLiveGrant` and `logSupportView`, which move to step 2; steps 2–3 not started. Written 2026-11-24.
 
 Why: when a seller writes in about an order ("the buyer says she paid, why is it still unpaid?", "my
 total for Saturday looks wrong"), support has no way to see the store as the seller does.
