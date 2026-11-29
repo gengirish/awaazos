@@ -136,7 +136,7 @@ file is read. Before changing an area, read its file if it isn't already in cont
 | `pos-transactions.mdc` | `POST /api/transactions`, receipts, undo, offline outbox |
 | `drops-orders.mdc` | Drops, storefront payments (UPI claim, Razorpay, screenshots), the orders board, push and spoken alerts, menu orders, slots, delivery, order again, channels, bulk actions |
 | `app-shell.mdc` | Store wording, `/home`, onboarding gate, setup checklist, tab bar, install, in-app Help |
-| `catalogue.mdc` | Offers, inventory, sizes, cost price, stock purchases, AI images |
+| `catalogue.mdc` | Offers, inventory, sizes, cost price, stock purchases, profit and expenses (`/analytics?tab=profit`), AI images |
 | `admin-growth.mdc` | Customer feedback, owner survey, admin decision pages, referrals, demo stores and outreach |
 
 When you add a feature, put its detail in the matching rule file (or a new one with `globs`), and add to this

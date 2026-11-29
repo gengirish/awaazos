@@ -363,6 +363,36 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "revenue report today week month top items",
   },
   {
+    id: "profit",
+    group: "records",
+    title: "See what you kept",
+    steps:
+      "Open Profit. \"Money in from orders\" is what buyers paid; \"What you kept\" is that, less the cost of what you sold and your running costs. Tax you collected is shown apart, because it is not yours. Cost of what you sold is counted one way for your store: from the cost price on each {item}, or from the stock you note as expenses. Change it on the same screen.",
+    nav: "analytics",
+    trail: ["Profit"],
+    keywords: "profit loss earned margin income expenses spend cost kept",
+  },
+  {
+    id: "add-expense",
+    group: "records",
+    title: "Note what you spent",
+    steps:
+      "On Profit tap Add expense, enter the amount, pick a category and the date, then Save. Turn on Every month for rent or a helper's wage: it counts once each month until you tap Stop repeating.",
+    nav: "analytics",
+    trail: ["Profit"],
+    keywords: "expense packaging gas rent wages ads delivery cost money out repeat monthly",
+  },
+  {
+    id: "drop-money",
+    group: "records",
+    title: "See what a pre-order kept",
+    steps:
+      "On Pre-orders, open Money on a past pre-order. It shows what came in, what was spent and what you kept. Add expense there to link what you spent on that pre-order only.",
+    nav: "drops",
+    href: "/drops",
+    keywords: "profit pre-order batch worth it spent kept expense",
+  },
+  {
     id: "publish-store",
     group: "setup",
     title: "Put your store online and get its link",

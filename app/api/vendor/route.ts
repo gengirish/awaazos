@@ -5,6 +5,7 @@ import { z } from "zod";
 import { SUPPORTED_VOICE_LANGS } from "@/lib/constants";
 import { deliveryRidersSchema } from "@/lib/delivery-riders";
 import { deliveryAreasSchema } from "@/lib/delivery-areas-schema";
+import { COST_METHOD_SETTINGS } from "@/lib/expense";
 import { FSSAI_NUMBER_MESSAGE, FSSAI_NUMBER_PATTERN } from "@/lib/fssai";
 import { menuSlotsSchema } from "@/lib/menu-slots-schema";
 import { INSTAGRAM_HANDLE_MESSAGE, normaliseInstagramHandle } from "@/lib/instagram";
@@ -96,6 +97,8 @@ const patchSchema = z.object({
     .optional()
     .nullable(),
   acceptPayOnDelivery: z.boolean().optional(),
+  // How the Profit tab counts cost of goods (lib/expense.ts); AUTO = by store kind.
+  costMethod: z.enum(COST_METHOD_SETTINGS).optional(),
   // Receipts (Settings → Receipts). "" or null clears footer / GSTIN.
   receiptFooter: z.string().trim().max(RECEIPT_FOOTER_MAX).optional().nullable(),
   gstin: z
@@ -366,6 +369,9 @@ export async function PATCH(req: NextRequest) {
       }
       if (vendorFields.acceptPayOnDelivery !== undefined) {
         settingsUpdate.acceptPayOnDelivery = vendorFields.acceptPayOnDelivery;
+      }
+      if (vendorFields.costMethod !== undefined) {
+        settingsUpdate.costMethod = vendorFields.costMethod;
       }
       if (vendorFields.receiptFooter !== undefined) {
         settingsUpdate.receiptFooter = vendorFields.receiptFooter || null;
