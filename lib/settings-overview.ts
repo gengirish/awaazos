@@ -96,6 +96,11 @@ export function surveyStatus(answered: boolean): SectionStatus {
   return answered ? { text: "Answered", on: true } : { text: "Not answered yet", on: false };
 }
 
+/** Settings → Help from support (lib/support-access.ts). `until` is the live grant's end, already formatted in IST. */
+export function supportStatus(until: string | null): SectionStatus {
+  return until ? { text: `On until ${until}`, on: true } : { text: "Off", on: false };
+}
+
 /** Settings → Customer feedback. */
 export function feedbackStatus(s: RatingSummary): SectionStatus {
   return s.count > 0

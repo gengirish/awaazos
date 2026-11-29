@@ -21,6 +21,7 @@ import {
   referStatus,
   setupChecklist,
   storeStatus,
+  supportStatus,
   surveyStatus,
   offersStatus,
   voiceStatus,
@@ -29,6 +30,8 @@ import {
 } from "@/lib/settings-overview";
 import { loadRatingSummary } from "@/lib/order-feedback-server";
 import { loadSurveyAnswers } from "@/lib/owner-survey-server";
+import { formatIstDateTime } from "@/lib/datetime";
+import { liveSupportGrant } from "@/lib/support-access-server";
 import { loadReferralSummary } from "@/lib/referral-server";
 import { fillVocabulary } from "@/lib/store-vocabulary";
 import { hasStoredRazorpayCreds, isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
@@ -83,7 +86,8 @@ export default async function SettingsHubPage() {
   const sections = settingsSectionsFor({ isOwner, isDemo: vendor.isDemo });
   const showRefer = sections.some((s) => s.id === "refer");
   const showSurvey = sections.some((s) => s.id === "survey");
-  const [settings, availableItemCount, pushDeviceCount, activeOfferCount, dropCount, referral, ratings, surveyAnswers] = await Promise.all([
+  const showSupport = sections.some((s) => s.id === "support");
+  const [settings, availableItemCount, pushDeviceCount, activeOfferCount, dropCount, referral, ratings, surveyAnswers, supportGrant] = await Promise.all([
     prisma.vendorSettings.findUnique({
       where: { vendorId: vendor.id },
       select: {
@@ -106,6 +110,7 @@ export default async function SettingsHubPage() {
     showRefer ? loadReferralSummary(vendor) : Promise.resolve(null),
     loadRatingSummary(vendor.id),
     showSurvey ? loadSurveyAnswers(vendor.id) : Promise.resolve(null),
+    showSupport ? liveSupportGrant(vendor.id) : Promise.resolve(null),
   ]);
 
   const snapshot: SettingsSnapshot = {
@@ -148,6 +153,7 @@ export default async function SettingsHubPage() {
     billing: planStatus(snapshot),
     refer: referral ? referStatus(referral) : { text: "", on: false },
     survey: surveyStatus(surveyAnswers !== null),
+    support: supportStatus(supportGrant ? formatIstDateTime(supportGrant.endsAt) : null),
   };
   // Same rule and card as /orders and /pos: only steps this role can act on.
   const checklist = checklistForRole(

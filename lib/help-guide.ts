@@ -561,6 +561,18 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     ownerOnly: true,
     keywords: "survey feedback problem request feature suggestion price",
   },
+  {
+    id: "support-access",
+    group: "setup",
+    title: "Let support look at your store",
+    steps:
+      "When you ask our support team for help, tap Turn on for 24 hours (or 7 days). Support can then see your orders, {catalogue}, pre-orders and settings, but can't change anything, and never sees your buyers' names, full phone numbers or addresses. It turns off by itself when the time is up, or tap Turn off now. Every time support looks, it is listed on the same page.",
+    nav: "settings",
+    href: "/settings/support",
+    trail: ["Help from support"],
+    ownerOnly: true,
+    keywords: "support help access look see store problem admin team",
+  },
 ];
 
 export type ResolvedHelpTopic = HelpTopic & {

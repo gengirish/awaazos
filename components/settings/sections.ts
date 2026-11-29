@@ -2,6 +2,7 @@ import {
   Bell,
   CreditCard,
   Gift,
+  LifeBuoy,
   ListChecks,
   Mic,
   ReceiptText,
@@ -26,7 +27,8 @@ export type SettingsSectionId =
   | "voice"
   | "billing"
   | "refer"
-  | "survey";
+  | "survey"
+  | "support";
 
 /** The headings the hub groups its sections under, in order. */
 export const SETTINGS_GROUPS = ["Your store", "Money", "Phone & counter", "Help us improve"] as const;
@@ -137,6 +139,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     title: "Tell us what's hard",
     description: "A short survey on what slows your store down, so we build the right things next.",
     icon: ListChecks,
+    ownerOnly: true,
+  },
+  {
+    id: "support",
+    group: "Help us improve",
+    href: "/settings/support",
+    title: "Help from support",
+    // `{catalogue}`: "menu" or "product list" (lib/store-vocabulary.ts fillVocabulary).
+    description: "Let our support team look at your orders, {catalogue} and settings for a while, so they can help you.",
+    icon: LifeBuoy,
     ownerOnly: true,
   },
 ];
