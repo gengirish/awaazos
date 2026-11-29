@@ -77,6 +77,12 @@ test.describe("API auth sweep", () => {
   test("route discovery finds the API (sanity)", () => {
     expect(ROUTES.length).toBeGreaterThan(80);
     expect(ROUTES.find((r) => r.path === "/api/transactions")?.methods).toEqual(expect.arrayContaining(["GET", "POST"]));
+    // Read from the files, so these join the sweep with no edit here; asserted so a rename can't drop them silently.
+    expect(ROUTES.find((r) => r.path === "/api/expenses")?.methods).toEqual(expect.arrayContaining(["GET", "POST"]));
+    expect(ROUTES.find((r) => r.path === "/api/expenses/e2e-nonexistent-0000")?.methods).toEqual(
+      expect.arrayContaining(["PATCH", "DELETE"]),
+    );
+    expect(ROUTES.find((r) => r.path === "/api/profit/export")?.methods).toEqual(expect.arrayContaining(["GET"]));
   });
 
   test("anonymous callers get 401 from every protected route", async ({ playwright }) => {

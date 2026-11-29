@@ -62,6 +62,7 @@ model Vendor {
   menuItems             MenuItem[]
   itemVariants          ItemVariant[]
   stockPurchases        StockPurchase[]
+  expenses              Expense[]
   menuItemImages        MenuItemImage[]
   transactions          Transaction[]
   receipts              Receipt[]
@@ -156,6 +157,9 @@ model VendorSettings {
   razorpaySubCancelAtEnd   Boolean        @default(false)
   billingInterval          String? // monthly | yearly
   razorpayCustomerId       String?
+  // How the Profit tab counts cost of goods (lib/expense.ts resolveCostMethod): AUTO = by
+  // storeKind() (goods ITEM_COST, kitchens SPEND), ITEM_COST = bill-line costs, SPEND = noted stock spend.
+  costMethod               String         @default("AUTO") @db.VarChar(10)
 
   @@index([razorpayAccountId])
   @@map("vendor_settings")
@@ -384,6 +388,7 @@ model Drop {
 
   items        DropItem[]
   transactions Transaction[]
+  expenses     Expense[]
 
   @@index([vendorId, date])
   @@index([vendorId, status])
@@ -1222,6 +1227,34 @@ model AdminTimelineMarker {
 
   @@index([occurredOn])
   @@map("admin_timeline_markers")
+}
+
+// ─── EXPENSES (docs/PROFIT_AND_LOSS_PLAN.md) ────────────────────────
+
+// Money a seller spent running the store (packaging, gas, rider, ads, rent…), or
+// on stock / ingredients. Rules in lib/expense.ts. A repeating cost is one row,
+// counted once per IST month on read (expandExpenses); nothing writes next
+// month's row. Profit is derived on read (lib/profit.ts), never stored.
+model Expense {
+  id              String    @id @default(cuid())
+  vendorId        String
+  vendor          Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  amountPaise     Int
+  category        String    @db.VarChar(20) // EXPENSE_CATEGORIES in lib/expense.ts
+  spentOn         DateTime  @db.Date // IST calendar day
+  note            String?   @db.VarChar(120)
+  // Spent on this pre-order (phase 3). Never on a repeating row.
+  dropId          String?
+  drop            Drop?     @relation(fields: [dropId], references: [id], onDelete: SetNull)
+  repeatsMonthly  Boolean   @default(false)
+  endedOn         DateTime? @db.Date // Repeating row stopped: last IST day it still counts
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([vendorId, spentOn])
+  @@index([dropId])
+  @@map("expenses")
 }
 
 // ─── SUPPORT ACCESS (docs/SUPPORT_VIEW_PLAN.md) ──────────────────────

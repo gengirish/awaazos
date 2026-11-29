@@ -28,9 +28,12 @@ import {
   formatWindowWithDay,
   utcToIstParts,
 } from "@/lib/drops-time";
+import { formatINR } from "@/lib/currency";
+import { loadDropProfits } from "@/lib/drop-profit-server";
+import { resolveCostMethod } from "@/lib/expense";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
-import { storeVocabulary } from "@/lib/store-vocabulary";
+import { storeKind, storeVocabulary } from "@/lib/store-vocabulary";
 import { loadSetupChecklist } from "@/lib/setup-checklist-server";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +55,8 @@ type Row = {
   itemNames: string[];
   itemCount: number;
   orderCount: number;
+  /** Past pre-orders only: what was kept, once an expense is linked (lib/profit.ts rule 6). */
+  keptPaise?: number;
 };
 
 type Store = { name: string; slug: string };
@@ -124,6 +129,19 @@ export default async function DropsPage() {
     orderCount: d._count.transactions,
   }));
   const { upcoming, past } = groupDropsByDay(rows, istTodayYmd(now));
+
+  // "Kept" on a past row once something is linked to it: one read for the whole list.
+  const pastIds = past.filter((d) => d.stateKind !== "draft").map((d) => d.id);
+  if (pastIds.length > 0) {
+    const settings = await prisma.vendorSettings.findUnique({ where: { vendorId }, select: { costMethod: true } });
+    const method = resolveCostMethod(settings?.costMethod, storeKind(ctx.vendor.stallType));
+    const profits = await loadDropProfits(prisma, vendorId, { dropIds: pastIds }, method);
+    const keptById = new Map(profits.filter((p) => p.linkedCount > 0).map((p) => [p.dropId, p.keptPaise]));
+    for (const d of past) {
+      const kept = keptById.get(d.id);
+      if (kept !== undefined) d.keptPaise = kept;
+    }
+  }
 
   return (
     <div className="bg-background p-4 pb-10 md:p-6">
@@ -313,6 +331,14 @@ function DropSection({
                           {d.title}
                         </Link>
                         <p className="text-sm text-muted-foreground">{d.window}</p>
+                        {past && d.stateKind !== "draft" ? (
+                          <Link
+                            href={`/drops/${d.id}/money`}
+                            className="-my-2 flex min-h-11 items-center rounded-md text-sm text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {d.keptPaise !== undefined ? `Kept ${formatINR(d.keptPaise)}` : "Money"}
+                          </Link>
+                        ) : null}
                         <p className="text-sm text-muted-foreground lg:hidden">
                           {plural(d.itemCount, "item", "items")} · {plural(d.orderCount, "order", "orders")}
                           {closes ? ` · orders close ${closes}` : ""}

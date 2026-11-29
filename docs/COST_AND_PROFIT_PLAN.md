@@ -126,6 +126,9 @@ As built (rules in the header of `lib/stock-purchase.ts`):
 
 ## Step 3: stock and profit report
 
+Folded into `docs/PROFIT_AND_LOSS_PLAN.md` (proposal 2026-11-25): this table becomes the goods-store
+detail under its phase 1 Profit tab, beside running costs and net profit.
+
 A section on `/analytics` (MANAGER, already the gate there), shown when the store has at least one
 tracked item. Rules in a new pure `lib/stock-report.ts`, query in `lib/stock-report-server.ts`.
 

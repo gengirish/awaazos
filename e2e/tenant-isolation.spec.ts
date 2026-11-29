@@ -548,6 +548,51 @@ test.describe("tenant isolation", () => {
     expect(((await own.json()) as { data: unknown[] }).data).toEqual([]);
   });
 
+  test("vendor B cannot list, edit, delete or link to vendor A's expenses or drop (404, not 403)", async () => {
+    const ymd = (days: number) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + days * 86_400_000));
+    const itemA = await createMenuItem(pageA, { name: "A Expense Laddu", priceInRupees: 150 });
+    const dropRes = await pageA.request.post("/api/drops", {
+      data: {
+        title: "A Expense Drop",
+        date: ymd(2),
+        fulfilmentMode: "PICKUP",
+        fulfilmentStart: "17:00",
+        fulfilmentEnd: "19:00",
+        closesAtDate: ymd(2),
+        closesAtTime: "12:00",
+        items: [{ menuItemId: itemA.id, priceInPaise: 15000 }],
+      },
+    });
+    expect(dropRes.status()).toBe(201);
+    const { data: dropA } = (await dropRes.json()) as { data: { id: string } };
+
+    const body = { amountInRupees: 1100, category: "gas_power", spentOn: ymd(0), note: "A cylinder", dropId: dropA.id };
+    const created = await pageA.request.post("/api/expenses", { data: body });
+    expect(created.status()).toBe(201);
+    const expenseA = ((await created.json()) as { data: { id: string } }).data;
+
+    const listB = await pageB.request.get("/api/expenses?period=all");
+    expect(listB.status()).toBe(200);
+    expect(((await listB.json()) as { data: { id: string }[] }).data.some((e) => e.id === expenseA.id)).toBe(false);
+
+    expect((await pageB.request.get(`/api/expenses?dropId=${dropA.id}`)).status(), "cross-tenant drop list").toBe(404);
+    expect((await pageB.request.patch(`/api/expenses/${expenseA.id}`, { data: { amountInRupees: 1 } })).status()).toBe(404);
+    expect((await pageB.request.delete(`/api/expenses/${expenseA.id}`)).status(), "cross-tenant DELETE").toBe(404);
+
+    // B cannot hang an expense of its own on A's drop (the reference reads as unknown, never as A's).
+    const foreign = await pageB.request.post("/api/expenses", { data: { ...body, note: "B borrowed" } });
+    expect(foreign.status()).toBe(400);
+    expect(await foreign.json()).toEqual({ error: "drop_not_found" });
+
+    // A's row is untouched and still listed for A, with its drop.
+    const listA = (await (await pageA.request.get(`/api/expenses?dropId=${dropA.id}`)).json()) as {
+      data: { id: string; amountPaise: number; dropId: string }[];
+    };
+    expect(listA.data).toHaveLength(1);
+    expect(listA.data[0]).toMatchObject({ id: expenseA.id, amountPaise: 110000, dropId: dropA.id });
+  });
+
   test("vendor A's product link never shows vendor B's item", async ({ browser }) => {
     const itemB = await createMenuItem(pageB, { name: "B Private Thali", priceInRupees: 120 });
     await createMenuItem(pageA, { name: "A Public Chai", priceInRupees: 20 });

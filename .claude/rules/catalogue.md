@@ -1,6 +1,6 @@
 ---
-description: Menu catalogue: offers, inventory, sizes, cost price, stock purchases, AI images, moved from CLAUDE.md
-paths: ["lib/offers.ts","lib/pos-offers.ts","lib/inventory*.ts","lib/item-*.ts","lib/stock-purchase.ts","lib/menu-create.ts","lib/menu-archive.ts","lib/menu-category.ts","lib/ai-image.ts","app/api/menu/**","app/api/offers/**","app/api/vendor/banner/**","app/(vendor)/menu/**","app/(vendor)/settings/offers/**","components/menu/**","components/pos/SizePickerDialog.tsx","components/storefront/SizePicker.tsx","components/storefront/ItemPrice.tsx"]
+description: Menu catalogue: offers, inventory, sizes, cost price, stock purchases, profit and expenses, AI images, moved from CLAUDE.md
+paths: ["lib/offers.ts","lib/pos-offers.ts","lib/inventory*.ts","lib/item-*.ts","lib/stock-purchase.ts","lib/expense*.ts","lib/profit*.ts","lib/drop-profit-server.ts","app/api/expenses/**","app/api/profit/**","components/profit/**","app/(vendor)/analytics/**","lib/menu-create.ts","lib/menu-archive.ts","lib/menu-category.ts","lib/ai-image.ts","app/api/menu/**","app/api/offers/**","app/api/vendor/banner/**","app/(vendor)/menu/**","app/(vendor)/settings/offers/**","components/menu/**","components/pos/SizePickerDialog.tsx","components/storefront/SizePicker.tsx","components/storefront/ItemPrice.tsx"]
 ---
 
 <!-- Generated from .cursor/rules/catalogue.mdc by scripts/sync-agent-rules.mjs. Edit the source, then re-run. -->
@@ -136,3 +136,18 @@ moves each count up through `recordStockAdjust` (never `stockCountedAt`), writes
 when a cost is given, makes it the latest cost (a size with its own cost takes it, else the item). A record only: stock
 left never comes from summing purchases. Only tracked stock can be received (409 `stock_not_tracked`); an item with sizes
 is received by size. `GET` on the same path lists the last 5 for the item form. No edit or undo yet.
+
+## Profit and expenses
+
+Plan in `docs/PROFIT_AND_LOSS_PLAN.md`. Rules in the headers of `lib/profit.ts` and `lib/expense.ts` (both pure);
+queries in `lib/profit-server.ts`, `lib/expense-server.ts`, `lib/drop-profit-server.ts`. `/analytics?tab=profit` (MANAGER)
+shows money in (Σ line total − line discount over `billableTxnWhere` bills, delivery fees as their own line, tax **not**
+money in), cost of what you sold, running costs and "What you kept", for an IST month or all time. **Derived on read,
+never stored**; a repeating `Expense` is one row expanded per month on read (`expandExpenses`), no timer.
+Cost of goods is counted **one way per store**, `VendorSettings.costMethod` (`resolveCostMethod`: AUTO = goods
+ITEM_COST, kitchens SPEND): ITEM_COST sums `OrderItem.costInPaise × qty` and leaves `stock` expenses out (not offered,
+old rows reported "not counted"); SPEND uses what was noted under `stock` ("Ingredients" / "Stock bought"). Lines
+without a cost are counted and shown, never treated as 0. The AwaazDo plan payments (`SubscriptionEvent`) fill in under
+App and payment fees. `/api/expenses/**` is MANAGER, no `requireActiveBilling`, no plan gate; an expense may link to a
+drop (`dropId`, not on repeating rows) for the pre-order's own kept figure on `/drops`. Not accounting: no ledger, GST
+return or tax advice.
