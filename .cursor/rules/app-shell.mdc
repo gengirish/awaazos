@@ -71,6 +71,6 @@ The page opens short: search on top, then the films row, then "How do I…" grou
 `HELP_TOPICS` / `ORDER_JOURNEY` ids, sit in a "Watch how it works" row of poster cards under the search (`helpVideosFor().list`) and get a "Watch · 40 s" link inside their topic's answer; both open a `ResponsiveDialog` (the `<video>`
 mounts only on open, so the page loads nothing extra; the transcript sits under it). Kitchen films are offered to food
 stores only (`kinds`). The files are public Blob objects at `help-videos/<id>.mp4` / `.jpg`, encoded and uploaded by
-`npm run help-videos:publish -- --from=<reels> --upload`; `HELP_VIDEO_BASE_URL` (server env, read per render) names the
+`npm run help-videos:publish -- --from=<reels> --upload` (`--only=<id>` for one new or re-recorded film); `HELP_VIDEO_BASE_URL` (server env, read per render) names the
 folder, unset → no buttons. CSP `media-src` allows the Blob host. Re-record a film when the screen it shows changes,
 and keep its `lines` in step with the captions.

@@ -170,6 +170,14 @@ as a goods store ("Products", "Packing list").
 | --- | --- | --- | --- | --- | --- |
 | A1 | Sign up and claim a store link | Sign-up form → store link fills from the name, shows "available" → setup | Phone | none | `store-handle`, `auth-flows` |
 | A2 | Step-by-step setup | Ways to get paid → first items → pre-orders and/or menu orders → pickup/delivery → review → Publish | Phone | speech + parse-menu | `onboarding-steps` |
+
+A1 and A2 are filmed together as one kitchen scene, `a1-create-a-store` (2026-11-29): sign-up → the seven setup
+steps (dishes said aloud) → Publish my store → the live store page, about 100 s, a Help film. It signs up through
+the real form with a fixed email and store link, so `demo/seed/retake.ts` removes an earlier take's account first
+(localhost database only).
+
+| # | Scene | Story beats | Device | Stubs | Borrow |
+| --- | --- | --- | --- | --- | --- |
 | A3 | Speak your menu **K/G** | "masala chai 15, samosa 20…" → draft rows → fix a price → Save all | Phone | speech + parse-menu | `voice-menu` |
 | A4 | Photos and the product page | Add photo → several photos → reorder → open the item sheet as a buyer | Phone | none | `item-photos`, `item-detail-sheet` |
 | A5 | Make the store look like yours | Colour, banner, logo, tagline, background tile, Instagram handle, WhatsApp group link | Phone | none | `settings`, `whatsapp-community` |

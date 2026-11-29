@@ -112,15 +112,20 @@ async function renderOne(sceneDir, scene) {
   fs.mkdirSync(FINAL, { recursive: true });
 
   // 1. Frames → constant 30 fps, each frame held until the next one was painted.
-  const t0 = log.frames[0].t;
+  // In paint order: Chrome's screencast timestamps can arrive out of order (seen
+  // 2026-11-29: 210 of 1007 frames, up to 0.17 s back). Clamping each backward
+  // step stretched the picture ~17 s behind the captions, and -shortest then cut
+  // the end off.
+  const frames = [...log.frames].sort((a, b) => a.t - b.t);
+  const t0 = frames[0].t;
   const duration = log.stoppedAt - t0;
   const lines = ["ffconcat version 1.0"];
-  log.frames.forEach((f, i) => {
-    const next = i + 1 < log.frames.length ? log.frames[i + 1].t : log.stoppedAt;
+  frames.forEach((f, i) => {
+    const next = i + 1 < frames.length ? frames[i + 1].t : log.stoppedAt;
     lines.push(`file '${path.join(sceneDir, "frames", f.file).replace(/\\/g, "/")}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
   });
   // The concat demuxer drops the last duration unless the file is listed again.
-  lines.push(`file '${path.join(sceneDir, "frames", log.frames.at(-1).file).replace(/\\/g, "/")}'`);
+  lines.push(`file '${path.join(sceneDir, "frames", frames.at(-1).file).replace(/\\/g, "/")}'`);
   const list = path.join(work, "frames.ffconcat");
   fs.writeFileSync(list, lines.join("\n"));
 
