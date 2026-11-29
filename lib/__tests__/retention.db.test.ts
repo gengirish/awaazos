@@ -30,6 +30,7 @@ describe.skipIf(!ENABLED)("retention — DB integration", () => {
 
   afterAll(async () => {
     if (!prisma) return;
+    await prisma.supportAccessGrant.deleteMany({ where: { vendorId } });
     await prisma.voiceParseLog.deleteMany({ where: { vendorId } });
     await prisma.receipt.deleteMany({ where: { vendorId } });
     await prisma.transaction.deleteMany({ where: { vendorId } });
@@ -96,5 +97,32 @@ describe.skipIf(!ENABLED)("retention — DB integration", () => {
 
     const again = (await (await runCron(`Bearer ${SECRET}`)).json()) as { data: { voiceLogsDeleted: number } };
     expect(again.data.voiceLogsDeleted).toBe(0);
+  });
+
+  it("deletes support access grants (and their logs) a year after they ended, and keeps the rest", async () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * DAY_MS);
+    const grant = (data: { endsAt: Date; revokedAt?: Date }) =>
+      prisma.supportAccessGrant.create({
+        data: { vendorId, grantedByUserId: "owner", startsAt: daysAgo(400), ...data },
+      });
+    const [endedLongAgo, , endedRecently, live] = await Promise.all([
+      grant({ endsAt: daysAgo(366) }),
+      // Would have ended later, but was turned off over a year ago.
+      grant({ endsAt: daysAgo(300), revokedAt: daysAgo(370) }),
+      grant({ endsAt: daysAgo(30) }),
+      grant({ endsAt: new Date(Date.now() + DAY_MS) }),
+    ]);
+    await prisma.supportAccessLog.create({
+      data: { grantId: endedLongAgo.id, vendorId, adminUserId: "admin", view: "orders", createdAt: daysAgo(367) },
+    });
+
+    const res = await runCron(`Bearer ${SECRET}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { supportGrantsDeleted: number } };
+    expect(body.data.supportGrantsDeleted).toBeGreaterThanOrEqual(2);
+
+    const left = await prisma.supportAccessGrant.findMany({ where: { vendorId }, select: { id: true } });
+    expect(left.map((g) => g.id).sort()).toEqual([endedRecently.id, live.id].sort());
+    expect(await prisma.supportAccessLog.count({ where: { grantId: endedLongAgo.id } })).toBe(0);
   });
 });

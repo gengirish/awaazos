@@ -114,7 +114,17 @@ export default function PrivacyPage() {
       <ul>
         <li>Voice parse logs: up to 90 days.</li>
         <li>Receipts and tax records: up to 7 years for accounting/GST compliance.</li>
+        <li>Support access records (when a seller let support look at their store, and each look): 1 year after the access ended.</li>
       </ul>
+
+      <h2>Support access</h2>
+      <p>
+        In the app, {BRAND_NAME} support cannot see a seller&apos;s store unless the store&apos;s owner turns on Help from support in
+        Settings, for 24 hours or 7 days at a time. While it is on, support can read the store&apos;s orders, catalogue,
+        pre-orders and settings, but cannot change anything. Support never sees buyers&apos; names, full phone numbers,
+        addresses, UPI reference numbers or payment screenshots; it sees only the last 4 digits of a buyer&apos;s phone.
+        Every look is recorded and shown to the owner.
+      </p>
 
       <h2>Your rights</h2>
       <p>

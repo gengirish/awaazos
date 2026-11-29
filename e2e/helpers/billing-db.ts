@@ -172,3 +172,18 @@ export async function seedItemPhotos(menuItemId: string, urls: string[]): Promis
     }),
   ]);
 }
+
+/**
+ * Record one support view on the live support grant of the store registered
+ * with `email`, as the support view (docs/SUPPORT_VIEW_PLAN.md step 2) will.
+ */
+export async function addSupportView(email: string, view: string): Promise<void> {
+  const grant = await db().supportAccessGrant.findFirst({
+    where: { vendor: { email }, revokedAt: null, endsAt: { gt: new Date() } },
+    select: { id: true, vendorId: true },
+  });
+  if (!grant) throw new Error("addSupportView: the e2e store has no live support grant");
+  await db().supportAccessLog.create({
+    data: { grantId: grant.id, vendorId: grant.vendorId, adminUserId: "e2e-admin", view },
+  });
+}
