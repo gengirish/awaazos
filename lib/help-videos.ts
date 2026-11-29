@@ -34,6 +34,35 @@ const ANY: readonly StoreKind[] = ["food", "goods"];
 
 export const HELP_VIDEOS: readonly HelpVideo[] = [
   {
+    // First in the row: the start of the journey, and a film to show a seller who hasn't signed up.
+    id: "a1-create-a-store",
+    title: "Create your store, from sign-up to live",
+    seconds: 94,
+    kinds: FOOD,
+    topics: ["publish-store", "store-link"],
+    lines: [
+      "Sell from Instagram? Make your own store in a few minutes.",
+      "Give your store a name. Your store link is made from it.",
+      "This link goes in your Instagram bio.",
+      "Try it free for 30 days. No card needed.",
+      "Now seven quick steps. First, where you cook from.",
+      "Add your UPI ID. Buyers pay straight to you.",
+      "Here is the QR your buyers will scan.",
+      "Next, your dishes. Type them, or just say them.",
+      "“Puran poli 60, kothimbir vadi 80, aur sabudana khichdi 70.”",
+      "Every dish comes back with its price, ready to check.",
+      "Saved to your menu. Photos can come later.",
+      "Take pre-orders with a cut-off, orders from your menu, or both.",
+      "Pickup, delivery, or both. Set your delivery fee.",
+      "Add your Instagram, so buyers can find you.",
+      "Check every answer on one page. Change any of them here.",
+      "Happy? Publish.",
+      "Your store is live. Copy the link into your Instagram bio.",
+      "And this is what your buyers see.",
+      "Your dishes, ready to order. Paid straight to your UPI.",
+    ],
+  },
+  {
     id: "f3-tap-billing-cash",
     title: "Ring up a sale and take cash",
     seconds: 37,
