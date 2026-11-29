@@ -172,7 +172,7 @@ as a goods store ("Products", "Packing list").
 | A2 | Step-by-step setup | Ways to get paid → first items → pre-orders and/or menu orders → pickup/delivery → review → Publish | Phone | speech + parse-menu | `onboarding-steps` |
 
 A1 and A2 are filmed together as one kitchen scene, `a1-create-a-store` (2026-11-29): sign-up → the seven setup
-steps (dishes said aloud) → Publish my store → the live store page, about 100 s, a Help film. It signs up through
+steps (dishes said aloud) → Publish my store → the live store page, about 95 s, a Help film. It signs up through
 the real form with a fixed email and store link, so `demo/seed/retake.ts` removes an earlier take's account first
 (localhost database only).
 

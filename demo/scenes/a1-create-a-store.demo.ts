@@ -178,6 +178,8 @@ test("A1 create a store, from sign-up to a live store", async ({ page }) => {
   await d.reveal(page.getByRole("button", { name: "Copy link" }));
   await d.beat(1200);
 
+  // Signed out, so the store shows what a buyer gets (no Dashboard button).
+  await page.context().clearCookies();
   await page.goto(`${ORIGIN}/s/${SLUG}`);
   await expect(page.getByRole("heading", { name: STORE_NAME, level: 1 })).toBeVisible({ timeout: 30_000 });
   await page.waitForLoadState("networkidle");

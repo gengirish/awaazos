@@ -37,7 +37,7 @@ export const HELP_VIDEOS: readonly HelpVideo[] = [
     // First in the row: the start of the journey, and a film to show a seller who hasn't signed up.
     id: "a1-create-a-store",
     title: "Create your store, from sign-up to live",
-    seconds: 100,
+    seconds: 94,
     kinds: FOOD,
     topics: ["publish-store", "store-link"],
     lines: [
