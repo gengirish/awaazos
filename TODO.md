@@ -313,7 +313,7 @@ decide per field (drop, or build the feature) rather than in bulk. Re-run the gr
   `POST /api/admin/retention/run` (platform ADMIN session). There is no cron and no UI button, so
   it runs only when someone POSTs by hand, and it also needs the Fly worker running (1.1 gate 3).
   If a cron is added, run it at most once a day: the job touches Neon, which scales to zero, and the
-  route's per-UTC-day `jobId` already makes repeat calls the same day a no-op.
+  route's per-UTC-day `jobId` already makes repeat calls the same day a no-op. Planned fix: 6.4.
 - **`AUTH_URL` is unset on Vercel.** Reset links are correct anyway via the
   `VERCEL_PROJECT_PRODUCTION_URL` fallback, but Auth.js also uses `AUTH_URL` for callback URLs.
   Set it to the production domain once that is decided (see above).
@@ -323,3 +323,102 @@ decide per field (drop, or build the feature) rather than in bulk. Re-run the gr
 - **`.env` holds production credentials and is read by both Prisma and Next.** Never run
   `npm run e2e` against it — the suite registers vendors and rings up sales. Throwaway-Postgres
   recipe is in `CLAUDE.md`.
+
+---
+
+## 6. DPDP readiness and where the data lives
+
+Planned 2026-10-13. Nothing here is built yet. Ordered by what to do first.
+
+**Decision recorded:** we are **not** moving off Neon for DPDP. Section 16 of the DPDP Act allows
+processing abroad except in countries the government restricts, none had been restricted as of
+mid-2026, and the transfer provisions are expected to take effect on 13 May 2027. This is our
+reading, not legal advice. Reopen the decision if (a) a restricted-country list names the US or
+Singapore, (b) a customer contract asks for India residency, or (c) a lawyer says the RBI
+payment-data rule reaches us (we store a UPI reference only; buyers pay the vendor's own Razorpay
+account or UPI ID). Neon has no India region, so India residency means a different Postgres host.
+
+**Where things are today (read from `.env` hostnames on 2026-10-12; production env not checked):**
+Postgres on Neon `aws-us-east-1`; files in a public Vercel Blob store (region not checked);
+Vercel function region not checked (default is `iad1`); Fly worker region `bom`, app not deployed
+(1.1 gate 3).
+
+### 6.1 Account deletion has no button
+
+The DPDP page tells users to email support to delete their account. `DELETE /api/me`
+(`app/api/me/route.ts`) already deletes the user, and any vendor where they are the only active
+OWNER, in one transaction. Nothing in the UI calls it.
+
+- Add a "Delete account" section in Settings (OWNER), using `ConfirmDialog`
+  (`components/ui/confirm-dialog.tsx`). Say exactly what is removed. Require typing the store name.
+- **The route leaves files behind.** The cascade removes rows only; menu photos, banner and logo
+  stay in Vercel Blob. Delete them after the transaction commits (`deleteBlobQuietly` in
+  `lib/blob-image.ts`).
+- Update `app/(marketing)/legal/dpdp-rights/page.tsx` to point at the button; keep email as the
+  fallback.
+- **Verify:** e2e for a sole owner (vendor and files gone, session ended), for a vendor with a
+  second OWNER (vendor kept), and a cross-tenant case in `e2e/tenant-isolation.spec.ts`.
+
+### 6.2 Privacy page and process documents
+
+No code risk; do alongside 6.1.
+
+- `app/(marketing)/legal/privacy/page.tsx`: list each processor with its country (Neon in the US
+  today). It still lists Gupshup for WhatsApp receipts, which the UI no longer uses (1.1).
+- DPDP page: name a grievance contact (person or role) and a response time. It currently promises
+  acknowledgement in 72 hours and completion in 30 days with nobody assigned.
+- Add `docs/runbooks/BREACH_NOTIFICATION.md`: who decides, who is told, and by when.
+- **Verify:** every processor in the privacy page matches an integration that is actually enabled
+  in production env.
+
+### 6.3 Data export does not exist
+
+`/api/me` has no `GET`. The only bulk export is the STARTER-gated transactions CSV
+(`app/api/transactions/export/route.ts`). The privacy page says users can request an export.
+
+- Add `GET /api/me/export` (OWNER): one downloadable file with the account, vendor profile and
+  settings, menu, drops, transactions with items, receipts and staff list. Every query scoped by
+  `vendorId`.
+- Leave out: password hashes, encrypted Razorpay key and webhook secret, session, reset and push
+  tokens.
+- Rate-limit it. Do **not** put it behind `requireActiveBilling`; a locked vendor keeps access to
+  their records.
+- **Open decision:** include buyers' names and phone numbers from the vendor's order history
+  (leaning yes, the vendor collected them; say so in the privacy page). This is a deliberate
+  exception to the "CSV exports carry last-4 only" rule and needs writing down in `CLAUDE.md`.
+- **Verify:** e2e that the file contains vendor A's rows and none of vendor B's, and that none of
+  the excluded fields appear.
+
+### 6.4 Buyers cannot delete their account, and retention never runs
+
+- **Buyer erasure.** A storefront buyer (`Customer`, `/s/[slug]/account`) can read and edit their
+  profile (`app/api/s/customer/profile/route.ts`) but not delete it. Add a delete that removes the
+  `Customer`, its sessions and login tokens, and scrubs name, phone, address and email from their
+  past `Transaction` rows while keeping the bill for the vendor's accounts. IP rate-limited like
+  every other `/api/s/**` write.
+- **Retention.** See section 5: the 90-day voice-log and 7-year receipt policy only runs when
+  someone POSTs by hand, on a worker that is not deployed. Plan: one Vercel cron a day hitting a
+  route that does the deletes directly (no BullMQ), so it does not depend on Fly. Once a day is
+  the ceiling; anything more frequent keeps Neon awake.
+- **Verify:** e2e that a deleted buyer's past order still shows on the vendor's board with the
+  contact fields empty; a unit test for the retention cut-offs; one observed cron run in
+  production logs.
+
+### 6.5 Move the database closer (speed, not compliance)
+
+Optional, and the only item here with production risk. Indian users query a database in Virginia.
+Neon Singapore (`aws-ap-southeast-1`) is the nearest Neon region.
+
+1. Check which region the Vercel functions and the Blob store are in today.
+2. Create a new Neon project in Singapore; apply the schema with `prisma db push`.
+3. Rehearse a `pg_dump` / restore from a Neon branch and time it.
+4. Cut over in a quiet hour: pause writes, dump, restore, compare row counts per table, switch
+   `DATABASE_URL` and `DIRECT_URL` in Vercel, set the function region to `sin1`, redeploy.
+5. Verify with `/api/ready`, a storefront page and a test sale. Keep the old project untouched for
+   a week as the rollback.
+6. Move the Upstash database to the nearest region in the same window (nothing in it needs
+   migrating).
+
+A Neon project's region cannot be changed, so this is always a new project plus a migration.
+**Move the functions and the database together:** functions in Asia against a database in
+Virginia is slower than today. Blob can stay where it is; files are served through a CDN.
