@@ -26,7 +26,8 @@ test.describe("public surfaces", () => {
     await expect(page.getByRole("heading", { name: /^pro$/i })).toBeVisible();
     await expect(page.getByText("Best value", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("30 days free");
-    await expect(page.getByText("₹6,490/yr + GST")).toBeVisible();
+    // Exact: the FAQ below repeats the price inside a sentence.
+    await expect(page.getByText("₹6,490/yr + GST", { exact: true })).toBeVisible();
     await expect(page.getByText(/2 months free/i).first()).toBeVisible();
     // Scoped to <main>: the header carries the same call to action.
     await expect(page.getByRole("main").getByRole("link", { name: /start 30 days free/i }).first()).toHaveAttribute(
@@ -64,6 +65,23 @@ test.describe("public surfaces", () => {
     for (const amount of ["₹599", "₹649", "₹1,149"]) await expect(teaser).toContainText(amount);
     await expect(teaser).toContainText("Best value");
     await expect(teaser).toContainText("2 months free");
+    // The trial is on Starter and ends with nothing charged; each card has its yearly price.
+    await expect(teaser).toContainText("Nothing is charged when it ends");
+    await expect(teaser).toContainText("₹6,490/yr + GST");
+  });
+
+  test("landing page answers seller questions, and the mockup says its stores are examples", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText("Example stores, to show what buyers see")).toBeVisible();
+    const proof = page.getByRole("region", { name: /sellers already using it/i });
+    await expect(proof.getByRole("link", { name: /see their store: house of kaara/i })).toHaveAttribute(
+      "href",
+      "/s/house-of-kaara",
+    );
+    const faq = page.getByRole("region", { name: /questions sellers ask/i });
+    const question = faq.getByText("What happens when the trial ends?");
+    await question.click();
+    await expect(faq.getByText(/Nothing is charged, because there is no card on file/)).toBeVisible();
   });
 
   for (const path of ["/legal/privacy", "/legal/terms", "/legal/refund", "/contact"]) {

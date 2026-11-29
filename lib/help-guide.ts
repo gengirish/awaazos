@@ -177,7 +177,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     id: "see-orders",
     group: "orders",
     title: "See new online orders",
-    steps: "Every online order is listed here, newest first, whether it came from your everyday {catalogue} or from a pre-order. If you take both, the picker at the top narrows the list to {lower:catalogueOrders} or to one pre-order. The tabs say what you do next: To accept, {toMakeTab}, To hand over, Done. Each open order shows how far it has got (Accepted, Ready or On the way, then Picked up or Delivered). Each order has one big button for its next step; anything else, like Cancel order, is in its ⋯ menu. With Razorpay connected, an order paid online reaches you already accepted, under {toMakeTab}. One not paid yet waits at the end of To accept, under Waiting for online payment, with nothing for you to do; it is not in the count.",
+    steps: "Every online order is listed here, newest first, whether it came from your everyday {catalogue} or from a pre-order. If you take both, the picker at the top narrows the list to {lower:catalogueOrders} or to one pre-order. While the list shows both, each order says where it came from on its first line: purple for a pre-order (with its name), blue for {lower:catalogueOrders}, with a stripe of the same colour down its side. The tabs say what you do next: To accept, {toMakeTab}, To hand over, Done. Each open order shows how far it has got (Accepted, Ready or On the way, then Picked up or Delivered). Each order has one big button for its next step; anything else, like Cancel order, is in its ⋯ menu. With Razorpay connected, an order paid online reaches you already accepted, under {toMakeTab}. One not paid yet waits at the end of To accept, under Waiting for online payment, with nothing for you to do; it is not in the count.",
     nav: "orders",
     keywords: "storefront board incoming razorpay paid online new preparing ready done tabs stage accept",
   },
@@ -302,7 +302,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     id: "rename-category",
     group: "menu",
     title: "Rename a category",
-    steps: "On the {catalogueTitle} screen, tap the category under Categories, type the new name and tap Rename. Every {item} in it moves to the new name. Type a name you already use to merge the two. An owner or manager can rename.",
+    steps: "On the {catalogueTitle} screen, tap the pencil next to the category's name (with one category, tap it under Categories), type the new name and tap Rename. Every {item} in it moves to the new name. Type a name you already use to merge the two. An owner or manager can rename.",
     nav: "menu",
     keywords: "category section heading group rename edit name merge",
   },
@@ -326,9 +326,9 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     id: "find-item",
     group: "menu",
     title: "Find a {item} on a long {catalogue}",
-    steps: "Once you have more than 15 {items}, the {catalogueTitle} screen has a search box: type any word of the name, description or category. Choose Sold out to see only what is switched off or has run out, or Low stock for what is running low. Clear the search to move {items} up or down again.",
+    steps: "The {catalogueTitle} screen shows your {items} under their categories, in A to Z order, as buyers see them. Once you use two categories or more, tap one under Category to see only those {items}; you can still move them up or down there. Once you have 6 {items}, there is also a search box: type any word of the name, description or category. Choose Sold out to see only what is switched off or has run out, or Low stock for what is running low. Clear the search to move {items} up or down again. To move a {item} to another category, tap Edit and change its category.",
     nav: "menu",
-    keywords: "search filter look up sold out",
+    keywords: "search filter look up sold out category section group",
   },
   {
     id: "find-bill",
@@ -590,6 +590,18 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     trail: ["Tell us what's hard"],
     ownerOnly: true,
     keywords: "survey feedback problem request feature suggestion price",
+  },
+  {
+    id: "support-access",
+    group: "setup",
+    title: "Let support look at your store",
+    steps:
+      "When you ask our support team for help, tap Turn on for 24 hours (or 7 days). Support can then see your orders, {catalogue}, pre-orders and settings, but can't change anything, and never sees your buyers' names, full phone numbers or addresses. It turns off by itself when the time is up, or tap Turn off now. Every time support looks, it is listed on the same page.",
+    nav: "settings",
+    href: "/settings/support",
+    trail: ["Help from support"],
+    ownerOnly: true,
+    keywords: "support help access look see store problem admin team",
   },
 ];
 

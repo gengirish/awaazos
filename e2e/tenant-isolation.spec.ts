@@ -616,4 +616,19 @@ test.describe("tenant isolation", () => {
       await anon.close();
     }
   });
+
+  test("vendor B can neither read nor turn off vendor A's support access", async () => {
+    const api = "/api/vendor/support-access";
+    const on = await pageA.request.post(api, { data: { hours: 24 }, headers: { "Content-Type": "application/json" } });
+    expect(on.status()).toBe(201);
+    const slugA = ((await (await pageA.request.get("/api/vendor")).json()) as { vendor: { slug: string } }).vendor.slug;
+
+    // B names A's store: requireVendorRole follows only B's own memberships, so both calls act on B.
+    expect((await pageB.request.delete(`${api}?vendor=${slugA}`)).status()).toBe(200);
+    const b = (await (await pageB.request.get(`${api}?vendor=${slugA}`)).json()) as { data: { grant: unknown } };
+    expect(b.data.grant).toBeNull();
+
+    const a = (await (await pageA.request.get(api)).json()) as { data: { grant: unknown } };
+    expect(a.data.grant).not.toBeNull();
+  });
 });

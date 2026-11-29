@@ -85,6 +85,7 @@ model Vendor {
   referralCredits       ReferralCredit[]
   orderFeedback         OrderFeedback[]
   ownerSurveyResponse   OwnerSurveyResponse?
+  supportAccessGrants   SupportAccessGrant[]
 
   @@index([slug])
   @@index([referredByVendorId])
@@ -1254,4 +1255,44 @@ model Expense {
   @@index([vendorId, spentOn])
   @@index([dropId])
   @@map("expenses")
+}
+
+// ─── SUPPORT ACCESS (docs/SUPPORT_VIEW_PLAN.md) ──────────────────────
+// The store's OWNER lets platform support look at the store, read-only, until
+// `endsAt` (Settings → Help from support). Live while now < endsAt and
+// revokedAt is null, compared on every read: nothing is written when it ends.
+// Rules in lib/support-access.ts.
+model SupportAccessGrant {
+  id              String             @id @default(cuid())
+  vendorId        String
+  vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  // The OWNER who switched it on. Plain id: the record outlives the account.
+  grantedByUserId String
+  startsAt        DateTime           @default(now())
+  endsAt          DateTime
+  // The owner tapped "Turn off now".
+  revokedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  logs            SupportAccessLog[]
+
+  @@index([vendorId, endsAt])
+  @@map("support_access_grants")
+}
+
+// One row per support page view under a grant, shown to the owner under the
+// switch. Screen and time only: never a query string or buyer data.
+model SupportAccessLog {
+  id          String             @id @default(cuid())
+  grantId     String
+  grant       SupportAccessGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  // Denormalised for the owner's list.
+  vendorId    String
+  adminUserId String
+  // lib/support-access.ts SUPPORT_VIEWS
+  view        String
+  createdAt   DateTime           @default(now())
+
+  @@index([vendorId, createdAt])
+  @@index([grantId])
+  @@map("support_access_logs")
 }

@@ -56,7 +56,8 @@ Rules every one of them follows:
   tapping an item's name or photo, on any list (menu, pre-order, read-only), opens a sheet with the big
   photo (tap → full size), discount-first price, sizes, stock, the whole description, the offers it
   counts toward (`offersForItem`) and how it is handed over and paid for (`lib/item-detail.ts`, from what
-  the page already loaded: no new query). It is rendered by the list that owns the cart (`MenuOrder`,
+  the page already loaded: no new query). Like checkout, it is portalled to `<body>`, outside the page's
+  `data-theme`, so it takes the store's `theme` and sets its own. It is rendered by the list that owns the cart (`MenuOrder`,
   `DropOrder`), so its Add is the row's stepper; a read-only menu (`ReadOnlyMenuRow`) has no Add. The address
   follows the sheet (`components/storefront/item-detail-url.ts`): a tap pushes `/s/<slug>/p/<menuItemId>` (the item
   id, never `MenuItem.slug`, which a rename changes), Back closes it, and the query string (`src`) is kept both ways.
@@ -129,8 +130,10 @@ times on each render — no timers. `noindex`: it names a residential society.
 ## Landing page (`/`)
 
 `components/marketing/`. Prices and the "from ₹X" anchor come from `lib/plan-copy.ts` (`TRIAL_THEN_NOTE`), never a
-literal. Customer stories come from `lib/proof-stories.ts` and render only with `permission: true` (the owner agreed in
-writing). The WhatsApp button needs `NEXT_PUBLIC_SUPPORT_WHATSAPP` (build time). `e2e/contrast.spec.ts` runs axe's
+literal; the trial is on Starter and ends with nothing charged (`TRIAL_END_NOTE`). Customer stories come from
+`lib/proof-stories.ts` and render only with `permission: true` (the owner agreed), with a link to their live store
+and our own `summary` line; `quote` is only ever the owner's words; the hero's mockup stores are captioned as examples. The FAQ (`lib/marketing-faq.ts`, native
+`<details>`, also on `/pricing`) states only what ships. The WhatsApp button needs `NEXT_PUBLIC_SUPPORT_WHATSAPP` (build time). `e2e/contrast.spec.ts` runs axe's
 contrast rule here, on a store page and on checkout. The `(marketing)` layout must stay static.
 
 **Contact page** (`/contact`, rules in `lib/contact-message.ts`): business details from `lib/business-contact.ts` (also
