@@ -68,8 +68,9 @@ of `lib/item-variants.ts`. Three PRs:
      capped by its own stock. Priced from the size, else the drop's price. The packing list splits each
      item by size ("M 3 · L 2", lines without a size as "Size not given"). No migration: no per-size
      cap in a drop; the size's own stock does that job.
-   - Next: free gifts with sizes (today that offer is skipped), order again (today a sized line is not
-     refilled), and the voice menu builder. Then the flag goes.
+   - Order again (third PR): a line with a size goes back in the cart as that size, on the menu or in an
+     open drop; a size switched off, sold out or deleted is listed under "Not available now".
+   - Next: free gifts with sizes (today that offer is skipped) and the voice menu builder. Then the flag goes.
 
 ## Later
 
