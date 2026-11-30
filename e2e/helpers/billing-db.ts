@@ -132,6 +132,11 @@ export async function setPlatformRole(email: string, role: UserRole): Promise<vo
   }
 }
 
+/** The User id and platform role behind an email (no API returns another user's id). */
+export async function userByEmail(email: string): Promise<{ id: string; role: UserRole } | null> {
+  return db().user.findUnique({ where: { email: email.toLowerCase() }, select: { id: true, role: true } });
+}
+
 /** A vendor from before the trial existed: FREE tier, never locked. */
 export function makeGrandfatheredFree(email: string): Promise<void> {
   return setVendorBilling(email, { plan: "FREE", planExpiresAt: null, trialEndsAt: null });
