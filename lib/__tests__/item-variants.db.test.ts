@@ -384,4 +384,45 @@ describe.skipIf(!ENABLED)("item variants — DB integration", () => {
     const lines = await prisma.orderItem.findMany({ where: { transactionId: res.order.id } });
     expect(lines.map((l) => l.isGift)).toEqual([false]);
   });
+  it("order again refills the same size from the menu or a drop; a size off or sold out is not offered", async () => {
+    const s = await seed();
+    const { loadOrderableNow } = await import("@/lib/order-again-server");
+    const { planOrderAgain } = await import("@/lib/order-again");
+    const now = new Date();
+    // S has 2 of its own: sell both, so it is sold out.
+    expect((await menuOrder(s, [{ menuItemId: s.kurti.id, variantId: s.s.id, qty: 2 }])).ok).toBe(true);
+
+    const menuOnly = await loadOrderableNow(s.vendor.id, now);
+    expect([...menuOnly.menu].sort()).toEqual([s.candle.id, `${s.kurti.id}:${s.m.id}`].sort());
+    const old = [
+      { menuItemId: s.kurti.id, variantId: s.m.id, name: "Cotton kurti – M", qty: 2 },
+      { menuItemId: s.kurti.id, variantId: s.s.id, name: "Cotton kurti – S", qty: 1 },
+      { menuItemId: s.kurti.id, variantId: s.l.id, name: "Cotton kurti – L", qty: 1 },
+    ];
+    expect(planOrderAgain(old, menuOnly)).toEqual({
+      scope: { kind: "menu" },
+      lines: { [`${s.kurti.id}:${s.m.id}`]: 2 },
+      unavailable: ["Cotton kurti – S", "Cotton kurti – L"],
+    });
+
+    const drop = await prisma.drop.create({
+      data: {
+        vendorId: s.vendor.id,
+        title: "Kurti drop",
+        date: new Date(now.toISOString().slice(0, 10) + "T00:00:00.000Z"),
+        fulfilmentMode: "PICKUP",
+        fulfilmentStartsAt: new Date(now.getTime() + 48 * 60 * MIN),
+        fulfilmentEndsAt: new Date(now.getTime() + 51 * 60 * MIN),
+        closesAt: new Date(now.getTime() + 24 * 60 * MIN),
+        status: "OPEN",
+        items: { create: [{ menuItemId: s.kurti.id, priceInPaise: 54900, sortOrder: 0 }] },
+      },
+      include: { items: true },
+    });
+    const withDrop = await loadOrderableNow(s.vendor.id, now);
+    const dropItemId = drop.items[0]!.id;
+    expect([...(withDrop.drops[0]?.items.entries() ?? [])]).toEqual([
+      [`${s.kurti.id}:${s.m.id}`, `${dropItemId}:${s.m.id}`],
+    ]);
+  });
 });

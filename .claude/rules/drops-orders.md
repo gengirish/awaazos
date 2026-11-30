@@ -237,7 +237,7 @@ seller (bill number only) and bump the board signal.
 **Order again** (`lib/order-again.ts`, `lib/order-again-server.ts`): once an order is over (handed over,
 cancelled, lapsed), the buyer's order page and account page offer it. It fills the normal saved cart on
 the device (everyday menu or the open drop that can take the most of the order, matched by
-`OrderItem.menuItemId`) and opens the store; checkout re-checks everything. Read on page render only.
+`OrderItem.menuItemId`, plus `variantId` for a size) and opens the store; checkout re-checks everything. Read on page render only.
 
 **Messages to the buyer** (`buyerUpdateMessage` in `lib/drops-board.ts`): the order card's WhatsApp button
 pre-fills text for the order's status with the buyer's order link, plus "Ready for pickup" on a confirmed

@@ -119,8 +119,9 @@ The store page's picker is `components/storefront/SizePicker.tsx` (menu and drop
 (rule 8, `ItemVariant.imageUrl`): one of the item's photos by URL, picked per row in the item form once photos exist;
 the PUT stores null for any other URL, removing a photo clears it (`writePhotos`), the store re-checks it
 (`variantPhoto`). Picking it shows that photo on the row or tile and turns the detail sheet's gallery to it; the
-option shows it small. POS, receipts and link previews keep the cover. Not yet: free gifts with sizes
-(that offer is skipped), order again.
+option shows it small. POS, receipts and link previews keep the cover. Order again refills the same size
+(`OrderItem.variantId`); a size off, sold out or gone is listed as not available. Not yet: free gifts with
+sizes (that offer is skipped).
 
 **Cost price** (rules in the header of `lib/item-cost.ts`, plan in `docs/COST_AND_PROFIT_PLAN.md`): optional
 `costInPaise` on `MenuItem` and `ItemVariant` (a size without one uses the item's); null means not recorded, never

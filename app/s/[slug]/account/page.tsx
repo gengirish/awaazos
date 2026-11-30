@@ -101,7 +101,7 @@ export default async function StorefrontAccountPage(
           outForDeliveryAt: true,
           readyAt: true,
           drop: { select: { title: true } },
-          orderItems: { select: { menuItemId: true, name: true, qty: true, isGift: true }, orderBy: { id: "asc" } },
+          orderItems: { select: { menuItemId: true, variantId: true, name: true, qty: true, isGift: true }, orderBy: { id: "asc" } },
           feedback: { select: { rating: true } },
         },
       })

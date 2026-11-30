@@ -155,7 +155,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
       customerName: true,
       customerPhone: true,
       orderItems: {
-        select: { id: true, menuItemId: true, name: true, qty: true, totalPaise: true, isGift: true },
+        select: { id: true, menuItemId: true, variantId: true, name: true, qty: true, totalPaise: true, isGift: true },
       },
       drop: {
         select: {
