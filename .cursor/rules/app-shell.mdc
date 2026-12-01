@@ -1,6 +1,6 @@
 ---
 description: Store wording, landing screen, onboarding gate, setup checklist, tab bar, install, in-app Help, moved from CLAUDE.md
-globs: ["lib/store-vocabulary.ts","lib/home.ts","lib/app-nav.ts","lib/help-guide.ts","lib/settings-overview.ts","lib/setup-checklist-server.ts","lib/store-hub.ts","lib/install-guide.ts","app/home/**","app/(onboarding)/**","app/(vendor)/layout.tsx","app/(vendor)/_shell-context.ts","app/(vendor)/help/**","app/(vendor)/store/**","app/(vendor)/settings/**","components/setup/**","components/pwa/**","components/shell/**","components/store/**","components/help/**","components/settings/**","hooks/useInstallPrompt.ts","hooks/usePushAlerts.ts"]
+globs: ["lib/store-vocabulary.ts","lib/home.ts","lib/app-nav.ts","lib/help-guide.ts","lib/settings-overview.ts","lib/setup-checklist-server.ts","lib/store-hub.ts","lib/install-guide.ts","app/home/**","app/(onboarding)/**","app/(vendor)/layout.tsx","app/(vendor)/**/loading.tsx","app/(vendor)/_shell-context.ts","app/(vendor)/help/**","app/(vendor)/store/**","app/(vendor)/settings/**","components/setup/**","components/pwa/**","components/shell/**","components/store/**","components/help/**","components/settings/**","hooks/useInstallPrompt.ts","hooks/usePushAlerts.ts"]
 alwaysApply: false
 ---
 
@@ -74,3 +74,10 @@ stores only (`kinds`). The files are public Blob objects at `help-videos/<id>.mp
 `npm run help-videos:publish -- --from=<reels> --upload` (`--only=<id>` for one new or re-recorded film); `HELP_VIDEO_BASE_URL` (server env, read per render) names the
 folder, unset → no buttons. CSP `media-src` allows the Blob host. Re-record a film when the screen it shows changes,
 and keep its `lines` in step with the captions.
+
+## Loading boundaries
+
+Each vendor section has its own `loading.tsx` (the shell's nav stays put while `PageSkeleton` shows); there is none
+around the whole shell. A page under a loading boundary is streamed, so a `notFound()` it throws answers 200. The
+`drops/[id]/*` pages call it, so they have no boundary and the list sits in the `drops/(list)` route group.
+`lib/__tests__/vendor-not-found-status.test.ts` fails when a page that calls `notFound()` gets a `loading.tsx` above it.
