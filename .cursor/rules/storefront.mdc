@@ -132,12 +132,18 @@ times on each render — no timers. `noindex`: it names a residential society.
 literal; the trial is on Starter and ends with nothing charged (`TRIAL_END_NOTE`). Customer stories come from
 `lib/proof-stories.ts` and render only with `permission: true` (the owner agreed), with a link to their live store
 and our own `summary` line; `quote` is only ever the owner's words; the hero's mockup stores are captioned as examples. The FAQ (`lib/marketing-faq.ts`, native
-`<details>`, also on `/pricing`) states only what ships. The WhatsApp button needs `NEXT_PUBLIC_SUPPORT_WHATSAPP` (build time). `e2e/contrast.spec.ts` runs axe's
+`<details>`, also on `/pricing`) states only what ships. `e2e/contrast.spec.ts` runs axe's
 contrast rule here, on a store page and on checkout. The `(marketing)` layout must stay static.
 
 **Contact page** (`/contact`, rules in `lib/contact-message.ts`): business details from `lib/business-contact.ts` (also
 `BusinessDetails` on the legal pages) and a form; `POST /api/contact` (IP-limited, honeypot) emails `SUPPORT_EMAIL` and
 stores nothing, 503 `not_sent` when AgentMail didn't send.
+
+**Reaching us** (`lib/support-contact.ts`, constants in `lib/business-contact.ts`): WhatsApp +91 85559 60837, hello@awaazdo.store,
+Instagram @awaazdo.store. Every support link goes through `supportWhatsappUrl(topic, storeSlug?)`, whose first message names
+the screen and, for a signed-in seller, the public store link (never buyer details): the landing button and footer, `/contact`,
+Help and Settings, and the "contact us" lines on billing, Razorpay keys and forgot password. Buyer pages never link to us (a
+buyer's contact is the store). Seller emails carry the same line and Reply-To hello@; buyer sign-in emails don't.
 
 **Pain-point Reels** (`lib/pain-reels.ts`, data in `content/pain-reels/reels.ts`, plan `docs/PAIN_REELS_APP_PLAN.md`): the
 "Sound familiar?" row on `/` (`components/marketing/PainReels.tsx`) and one static page per Reel at `/v/<id>`

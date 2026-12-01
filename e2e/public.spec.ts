@@ -100,9 +100,36 @@ test.describe("public surfaces", () => {
       await route.fulfill({ status: 201, json: { data: { sent: true } } });
     });
     await page.goto("/");
-    await page.getByRole("contentinfo").getByRole("link", { name: "Contact us" }).click();
+    // Footer: WhatsApp to the support number, the product email and Instagram.
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByRole("link", { name: "WhatsApp us" })).toHaveAttribute(
+      "href",
+      /^https:\/\/wa\.me\/918555960837\?text=/,
+    );
+    await expect(footer.getByRole("link", { name: "hello@awaazdo.store" })).toHaveAttribute(
+      "href",
+      "mailto:hello@awaazdo.store",
+    );
+    await expect(footer.getByRole("link", { name: /instagram/i })).toHaveAttribute(
+      "href",
+      "https://www.instagram.com/awaazdo.store/",
+    );
+    // Organization data names the same channels for search engines.
+    const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent()) ?? "{}");
+    expect(ld.sameAs).toContain("https://www.instagram.com/awaazdo.store/");
+
+    await footer.getByRole("link", { name: "Contact us" }).click();
     await expect(page).toHaveURL(/\/contact$/);
-    await expect(page.getByRole("link", { name: "+91 85559 60837" })).toHaveAttribute("href", "tel:+918555960837");
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: "Call +91 85559 60837" })).toHaveAttribute("href", "tel:+918555960837");
+    await expect(main.getByRole("link", { name: "WhatsApp +91 85559 60837" })).toHaveAttribute(
+      "href",
+      /^https:\/\/wa\.me\/918555960837\?text=/,
+    );
+    await expect(main.getByRole("link", { name: /instagram/i })).toHaveAttribute(
+      "href",
+      "https://www.instagram.com/awaazdo.store/",
+    );
     await expect(page.getByText("Hyderabad, Telangana 500084")).toBeVisible();
 
     await page.getByLabel("Your name", { exact: true }).fill("E2E Buyer");

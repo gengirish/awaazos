@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { SupportWhatsappLink } from "@/components/help/SupportWhatsappLink";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -50,8 +51,9 @@ export function RequestResetForm() {
         </CardHeader>
         <CardContent>
           <p className="text-xs text-muted-foreground">
-            Don&apos;t see it? Check spam, or contact support.
+            Don&apos;t see it? Check spam, or message us.
           </p>
+          <SupportWhatsappLink topic="sign-in" className="text-sm" />
         </CardContent>
       </Card>
     );

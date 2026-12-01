@@ -7,10 +7,13 @@ import { OnlinePayments } from "@/components/marketing/OnlinePayments";
 import { PainReels } from "@/components/marketing/PainReels";
 import { PricingTeaser } from "@/components/marketing/PricingTeaser";
 import { ProofStories } from "@/components/marketing/ProofStories";
+import { organizationJsonLdScript } from "@/lib/organization-jsonld";
 
 export default function MarketingHomePage() {
   return (
     <>
+      {/* Constant data from lib/business-contact.ts, `<` escaped: nothing user-written. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organizationJsonLdScript() }} />
       <Hero />
       <HowItWorks />
       <PainReels />

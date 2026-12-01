@@ -1,16 +1,16 @@
-import { Mail, MessageCircle, Phone, Send } from "lucide-react";
+import { Instagram, Mail, MessageCircle, Phone, Send } from "lucide-react";
 import Link from "next/link";
 
 import { supportContacts, type SupportContact } from "@/lib/support-contact";
 
-const ICON = { whatsapp: MessageCircle, email: Mail, phone: Phone, form: Send } as const;
+const ICON = { whatsapp: MessageCircle, email: Mail, phone: Phone, instagram: Instagram, form: Send } as const;
 
 /**
- * "Contact support" rows for Help and Settings. A server component: the support
- * WhatsApp is read from NEXT_PUBLIC_SUPPORT_WHATSAPP on each render.
+ * "Contact support" rows for Help and Settings (lib/support-contact.ts). The
+ * WhatsApp message carries the seller's public store link, so we know who asks.
  */
-export function SupportContactList({ headingId }: { headingId: string }) {
-  const contacts = supportContacts(process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP);
+export function SupportContactList({ headingId, storeSlug }: { headingId: string; storeSlug: string }) {
+  const contacts = supportContacts(storeSlug);
   return (
     <ul aria-labelledby={headingId} className="divide-y divide-border overflow-hidden rounded-lg border bg-card">
       {contacts.map((c) => (

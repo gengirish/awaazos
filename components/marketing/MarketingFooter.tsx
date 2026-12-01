@@ -1,9 +1,13 @@
+import { Instagram, Mail, MessageCircle } from "lucide-react";
 import Link from "next/link";
 
-import { SupportEmailLink } from "@/components/legal/SupportEmailLink";
 import { InstallAppButton } from "@/components/marketing/InstallAppButton";
-import { SupportWhatsappLink } from "@/components/marketing/SupportWhatsapp";
 import { BRAND_NAME } from "@/lib/brand";
+import { SUPPORT_EMAIL, SUPPORT_INSTAGRAM_HANDLE } from "@/lib/business-contact";
+import { SUPPORT_INSTAGRAM_URL, SUPPORT_MAILTO, supportWhatsappUrl } from "@/lib/support-contact";
+
+const channelLink =
+  "inline-flex min-h-12 items-center gap-2 font-medium text-awaaz-charcoal underline-offset-4 outline-hidden hover:text-awaaz-orange hover:underline focus-visible:ring-2 focus-visible:ring-awaaz-orange focus-visible:ring-offset-2";
 
 export function MarketingFooter() {
   return (
@@ -11,11 +15,29 @@ export function MarketingFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-col gap-1 text-sm text-awaaz-charcoal/80">
           <p className="font-medium text-awaaz-charcoal">An IntelliForge AI product</p>
-          {/* The shared link is a bare <a>: the 44px hit area is added here. */}
-          <p className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:font-medium [&_a]:text-awaaz-charcoal [&_a]:underline [&_a]:underline-offset-4 [&_a]:outline-hidden [&_a]:hover:text-awaaz-orange [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-awaaz-orange [&_a]:focus-visible:ring-offset-2">
-            Need help? Email <SupportEmailLink />
-            <SupportWhatsappLink />
-          </p>
+          <p>Need help? WhatsApp, email or follow us:</p>
+          <ul aria-label={`Reach ${BRAND_NAME}`} className="flex flex-wrap gap-x-5">
+            <li>
+              <a href={supportWhatsappUrl("about")} target="_blank" rel="noopener noreferrer" className={channelLink}>
+                <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+                WhatsApp us
+              </a>
+            </li>
+            <li>
+              <a href={SUPPORT_MAILTO} className={channelLink}>
+                <Mail className="size-4 shrink-0" aria-hidden="true" />
+                {SUPPORT_EMAIL}
+              </a>
+            </li>
+            <li>
+              <a href={SUPPORT_INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={channelLink}>
+                <Instagram className="size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  <span className="sr-only">Instagram </span>@{SUPPORT_INSTAGRAM_HANDLE}
+                </span>
+              </a>
+            </li>
+          </ul>
           <div>
             <InstallAppButton hint />
           </div>

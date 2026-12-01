@@ -1,19 +1,17 @@
 import { MessageCircle } from "lucide-react";
 
-import { supportWhatsappUrl } from "@/lib/support-whatsapp";
-import { cn } from "@/lib/utils";
+import { supportWhatsappUrl } from "@/lib/support-contact";
+
+const HREF = supportWhatsappUrl("about");
 
 /**
- * "Chat with us on WhatsApp" for the marketing pages: a floating button, and a
- * plain link for the footer. Neither renders without NEXT_PUBLIC_SUPPORT_WHATSAPP
- * (lib/support-whatsapp.ts). The chat opens in the visitor's own WhatsApp.
+ * "Chat with us on WhatsApp", floating on every marketing page. Opens the
+ * visitor's own WhatsApp to the support number (lib/support-contact.ts).
  */
 export function SupportWhatsappButton() {
-  const href = supportWhatsappUrl();
-  if (!href) return null;
   return (
     <a
-      href={href}
+      href={HREF}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"
@@ -22,19 +20,5 @@ export function SupportWhatsappButton() {
       <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline">Chat with us</span>
     </a>
-  );
-}
-
-/** " or WhatsApp us", to follow the support email in a sentence; nothing without a number. */
-export function SupportWhatsappLink({ className }: { className?: string }) {
-  const href = supportWhatsappUrl();
-  if (!href) return null;
-  return (
-    <>
-      {" or "}
-      <a href={href} target="_blank" rel="noopener noreferrer" className={cn(className)}>
-        WhatsApp us
-      </a>
-    </>
   );
 }

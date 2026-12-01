@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { SupportWhatsappLink } from "@/components/help/SupportWhatsappLink";
 import { lastPaymentMethodBlockersFrom, lastPaymentMethodMessage } from "@/components/settings/LastPaymentMethodNotice";
 import { connectOutcomeMessage, razorpayConnectHref } from "@/lib/razorpay-connect";
 import type { StoreKind } from "@/lib/store-vocabulary";
@@ -46,9 +47,13 @@ export type RazorpayKeysClientProps = {
   planEligible: boolean;
   encryptionConfigured: boolean;
   isOwner: boolean;
+  /** Goes into the WhatsApp support message, so we know which store asks. */
+  storeSlug: string;
 };
 
 const CONNECT_HREF = razorpayConnectHref();
+
+const NOT_SWITCHED_ON = `Online payments aren't switched on for ${BRAND_NAME} yet. Please contact us.`;
 
 const KEY_ID = /^rzp_(live|test)_[A-Za-z0-9]{8,32}$/;
 
@@ -76,6 +81,7 @@ export function RazorpayKeysClient({
   planEligible,
   encryptionConfigured,
   isOwner,
+  storeSlug,
 }: RazorpayKeysClientProps) {
   const [method, setMethod] = useState<RazorpayMethod>(initialMethod);
   const [last4, setLast4] = useState(initialKeyIdLast4);
@@ -155,7 +161,7 @@ export function RazorpayKeysClient({
         else if (data.error === "invalid_razorpay_keys")
           setError("Razorpay rejected these keys. Check the Key ID and Key Secret, and that they are from the same mode (live/test).");
         else if (data.error === "payments_not_configured")
-          setError(`Online payments aren't switched on for ${BRAND_NAME} yet. Please contact support.`);
+          setError(NOT_SWITCHED_ON);
         else if (data.error === "razorpay_unreachable")
           setError("Couldn't reach Razorpay to check your keys. Please try again in a minute.");
         else if (res.status === 403) setError("Only the owner can change payment settings.");
@@ -241,7 +247,7 @@ export function RazorpayKeysClient({
       <div className="space-y-3">
         {explainer}
         <p className="text-sm text-amber-700">
-          Online payments aren&apos;t switched on for {BRAND_NAME} yet. Please contact support.
+          {NOT_SWITCHED_ON} <SupportWhatsappLink topic="online-payments" storeSlug={storeSlug} />
         </p>
       </div>
     );
@@ -424,6 +430,12 @@ export function RazorpayKeysClient({
               {error ? (
                 <p role="alert" className="text-sm font-medium text-destructive">
                   {error}
+                  {error === NOT_SWITCHED_ON ? (
+                    <>
+                      {" "}
+                      <SupportWhatsappLink topic="online-payments" storeSlug={storeSlug} />
+                    </>
+                  ) : null}
                 </p>
               ) : null}
               <div className="flex flex-wrap gap-2">

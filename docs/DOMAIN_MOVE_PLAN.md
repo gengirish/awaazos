@@ -47,7 +47,7 @@ awaazos.intelliforge.tech.
 | Copy and share buttons | `window.location.origin` / `.host` | Same: they follow whichever host the seller is on. |
 | Hard-coded host | `scripts/render-pain-reels.ts` `SITE`, `components/admin/CommunityMembers.tsx` placeholder, `lib/drop-story-image.tsx` comment, tests (`community`, `referral`, `store-app`, `outreach-message`, `demo-claim-email`, `*-story-image`, `e2e-safety`) | Update in the Phase 1 PR. |
 | **E2E production guard** | `e2e/helpers/safety.ts` `PRODUCTION_HOSTS` | **Add `awaazdo.store` and `www.awaazdo.store` now.** Today the e2e suite would run against the new production host, and its specs create vendors. |
-| Support email | `components/legal/SupportEmailLink.tsx` (`contact@intelliforge.tech`), mobile-sweep baseline | Optional. Keep it unless mail is set up on awaazdo.store (MX, SPF, DKIM). The legal entity stays IntelliForge Digital Services. |
+| Support email | `components/legal/SupportEmailLink.tsx` (`contact@intelliforge.tech`), mobile-sweep baseline | Done 2026-12-01: hello@awaazdo.store (`lib/business-contact.ts`). The legal entity stays IntelliForge Digital Services. |
 | Outgoing email | AgentMail inbox (`AGENTMAIL_INBOX_ID`) | Links in emails follow `appBaseUrl()`. Sending from an @awaazdo.store address is a separate, optional step. |
 | SEO | No `metadataBase`, robots or sitemap today | Add Google Search Console for awaazdo.store and file a Change of Address once the site-wide 308 is live. |
 | Docs | `docs/runbooks/*`, `docs/OBSERVABILITY.md`, `docs/RAZORPAY_PARTNER_PLAN.md`, `docs/DEMO_GUIDE.md`, CLAUDE.md | Update in the cutover PR. Leave `docs/archive/` alone. |
