@@ -16,9 +16,17 @@ const PUBLIC_PWA_FILES = new Set([
   "/opengraph-image.png",
 ]);
 
+/**
+ * Read by search engines without a session (app/robots.ts, app/sitemap.xml/route.ts). Also excluded
+ * in the middleware matcher, so no Auth.js cookie stops the CDN caching them; listed here too in
+ * case the matcher ever lets them through.
+ */
+const PUBLIC_CRAWLER_FILES = new Set(["/robots.txt", "/sitemap.xml"]);
+
 function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
   if (PUBLIC_PWA_FILES.has(pathname)) return true;
+  if (PUBLIC_CRAWLER_FILES.has(pathname)) return true;
   if (pathname === "/sign-in" || pathname.startsWith("/sign-in/")) return true;
   if (pathname === "/sign-up" || pathname.startsWith("/sign-up/")) return true;
   if (pathname === "/forgot-password" || pathname.startsWith("/forgot-password/")) return true;
