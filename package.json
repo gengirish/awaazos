@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && node scripts/check-migrations.mjs && next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
@@ -16,6 +16,7 @@
     "demo:voice:prep": "node scripts/demo-videos/voice.mjs prep",
     "demo:voice": "node scripts/demo-videos/voice.mjs narrate",
     "db:push": "prisma db push",
+    "db:check": "node scripts/check-migrations.mjs --force",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "worker": "tsx workers/index.ts",

@@ -23,6 +23,7 @@ npm run perf:budget    # after a build: first-load JS per route vs perf-budget.j
 
 npx prisma migrate dev --name <change>   # schema change → new prisma/migrations/<ts>_<change>/migration.sql (local DB)
 npx prisma migrate deploy                # apply pending migrations to Neon (DIRECT_URL), BEFORE merging
+npm run db:check                         # has the database in .env had every migration applied? (gates the prod build)
 npx prisma db push     # throwaway/e2e databases only (no seed script in this repo)
 npm run db:studio
 
@@ -120,6 +121,8 @@ migrations on deploy, so `prisma migrate deploy` against Neon must finish **befo
 otherwise every query that selects a missing column or table 500s. Don't edit a migration that has
 been applied; add a new one. Check a branch: `prisma migrate diff --from-migrations prisma/migrations
 --to-schema-datamodel prisma/schema.prisma --shadow-database-url <throwaway> --exit-code` (0 = in sync).
+The production build checks it: `scripts/check-migrations.mjs` fails the Vercel deploy while a migration in the
+commit is unapplied or failed on Neon, so the previous deploy keeps serving (`SKIP_MIGRATION_CHECK=1` = emergency off).
 
 ## Architecture
 
