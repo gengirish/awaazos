@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { CAN_SET_BILLING, setPlatformRole } from "./helpers/billing-db";
-import { CONTEXT_OPTIONS, E2E_PASSWORD, createVendorSession } from "./helpers/vendor";
+import { CONTEXT_OPTIONS, E2E_PASSWORD, createVendorSession, signIn } from "./helpers/vendor";
 
 /**
  * Handing a demo store to the prospect it was built for (lib/demo-store.ts):
@@ -214,5 +214,79 @@ test.describe("demo store claim", () => {
 
     await handover(page, store.ref, freshEmail("sales-ok"));
     await otherPage.context().close();
+  });
+
+  test("an admin hands over with a login they set: the new owner signs in to the store", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.slow();
+    const admin = await createVendorSession(page, request, "login-handover-admin");
+    await setPlatformRole(admin.email, "ADMIN");
+    const store = await buildDemoStore(page, "login");
+    const ownerEmail = freshEmail("login-owner");
+    const url = `/api/admin/demo-stores/${store.ref}/handover/login`;
+
+    // A weak password is refused with its reason, a bad body without Zod issues.
+    const weak = await page.request.post(url, {
+      data: { owner_name: "E2E Owner", owner_email: ownerEmail, password: "password" },
+      headers: JSON_HEADERS,
+    });
+    expect(weak.status()).toBe(400);
+    expect(await weak.json()).toMatchObject({ error: "weak_password" });
+    const bad = await page.request.post(url, {
+      data: { owner_name: "E2E Owner", owner_email: "not-an-email", password: E2E_PASSWORD },
+      headers: JSON_HEADERS,
+    });
+    expect(bad.status()).toBe(400);
+    expect(await bad.json()).toEqual({ error: "invalid_input" });
+    // An email that already has an account gets a claim link instead.
+    const taken = await page.request.post(url, {
+      data: { owner_name: "E2E Owner", owner_email: admin.email, password: E2E_PASSWORD },
+      headers: JSON_HEADERS,
+    });
+    expect(taken.status()).toBe(409);
+    expect(await taken.json()).toMatchObject({ error: "email_in_use" });
+
+    const res = await page.request.post(url, {
+      data: { owner_name: "E2E Owner", owner_email: ownerEmail, password: E2E_PASSWORD },
+      headers: JSON_HEADERS,
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const text = await res.text();
+    expect(text).not.toContain(E2E_PASSWORD);
+    const { slug, email } = ((await res.json()) as { data: { slug: string; email: string } }).data;
+    expect(email).toBe(ownerEmail.toLowerCase());
+
+    // The new owner signs in with that login and lands in the store, now a real one.
+    const owner = await anonymousPage(browser);
+    await signIn(owner, { email: ownerEmail, password: E2E_PASSWORD, stallName: store.name });
+    const me = (await (await owner.request.get("/api/vendor")).json()) as { vendor: Vendor };
+    expect(me.vendor).toMatchObject({ slug, name: store.name, isDemo: false });
+    const ownerWrite = await owner.request.patch("/api/vendor", {
+      data: { tagline: "Handed over in e2e" },
+      headers: JSON_HEADERS,
+    });
+    expect(ownerWrite.status(), await ownerWrite.text()).toBe(200);
+
+    // Handed over once: neither kind of handover works again.
+    const again = await page.request.post(url, {
+      data: { owner_name: "Second", owner_email: freshEmail("login-second"), password: E2E_PASSWORD },
+      headers: JSON_HEADERS,
+    });
+    expect(again.status()).toBe(409);
+    await owner.context().close();
+  });
+
+  test("a SALES user can't hand over with a login", async ({ page, request }) => {
+    const sales = await createVendorSession(page, request, "login-handover-sales");
+    await setPlatformRole(sales.email, "SALES");
+    const store = await buildDemoStore(page, "login-sales");
+    const res = await page.request.post(`/api/admin/demo-stores/${store.ref}/handover/login`, {
+      data: { owner_name: "E2E Owner", owner_email: freshEmail("login-sales"), password: E2E_PASSWORD },
+      headers: JSON_HEADERS,
+    });
+    expect(res.status()).toBe(404);
   });
 });

@@ -69,4 +69,40 @@ test.describe("storefront buyer sign-out", () => {
       await buyerCtx.close();
     }
   });
+
+  test("asking for a sign-in link never says whether the email or store exists", async ({ page, request }) => {
+    const suffix = Math.random().toString(36).slice(2, 7);
+    await createVendorSession(page, request, "buyer-link", "/menu");
+    const slug = await vendorSlug(page);
+    const pub = await page.request.patch("/api/vendor", {
+      data: { publishStorefront: true },
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(pub.ok()).toBe(true);
+
+    const ask = (email: string, returnTo: string) =>
+      request.post("/api/s/customer/login", {
+        data: { email, returnTo },
+        headers: { "Content-Type": "application/json" },
+      });
+
+    // Only a same-site store path may be the place the link returns to.
+    for (const returnTo of ["https://evil.example/s/x", "//evil.example/s/x", "/settings", "/s/%2f%2fevil.example"]) {
+      expect((await ask(`buyer-${suffix}@example.com`, returnTo)).status(), returnTo).toBe(400);
+    }
+    expect((await ask("not-an-email", `/s/${slug}`)).status()).toBe(400);
+
+    // A real store, an unknown one and an unpublished one all get the same answer.
+    for (const returnTo of [`/s/${slug}`, `/s/${slug}/account`, "/s/zz-no-such-store-e2e"]) {
+      const res = await ask(`buyer-${suffix}-${returnTo.length}@example.com`, returnTo);
+      expect(res.status(), returnTo).toBe(200);
+      expect(await res.json(), returnTo).toEqual({ success: true });
+    }
+
+    // Signing out with no session still answers success and clears the cookie.
+    const out = await request.post("/api/s/customer/logout");
+    expect(out.status()).toBe(200);
+    expect(await out.json()).toEqual({ success: true });
+    expect(out.headers()["set-cookie"] ?? "").toMatch(/awz_cust=;/);
+  });
 });

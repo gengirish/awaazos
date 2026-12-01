@@ -122,5 +122,92 @@ test.describe("community pages", () => {
         await otherCtx.close();
       }
     });
+
+    test("admin renames the link, takes a store off and deletes the page", async ({ page, request, browser }) => {
+      test.slow();
+      const suffix = Date.now().toString(36);
+      const storeCtx = await browser.newContext(CONTEXT_OPTIONS);
+      try {
+        const storePage = await storeCtx.newPage();
+        const store = await registerVendor(request, "community-member");
+        await signIn(storePage, store, "/settings/store");
+        const storeSlug = await publishedSlug(storePage);
+
+        const admin = await registerVendor(request, "community-editor");
+        await setPlatformRole(admin.email, "ADMIN");
+        await signIn(page, admin, "/admin/communities");
+
+        const create = async (slug: string) => {
+          const res = await page.request.post("/api/admin/communities", {
+            data: { slug, name: `E2E Block ${slug}` },
+            headers: JSON_HEADERS,
+          });
+          expect(res.status(), await res.text()).toBe(201);
+          return ((await res.json()) as { data: { id: string } }).data.id;
+        };
+        const firstSlug = `e2e-block-${suffix}`;
+        const takenSlug = `e2e-taken-${suffix}`;
+        const id = await create(firstSlug);
+        await create(takenSlug);
+
+        // Invite by the full store link; a second invite of the same store is refused.
+        const invite = await page.request.post(`/api/admin/communities/${id}/members`, {
+          data: { store: `https://awaazdo.store/s/${storeSlug}?src=ig` },
+          headers: JSON_HEADERS,
+        });
+        expect(invite.status(), await invite.text()).toBe(201);
+        const { vendorId } = ((await invite.json()) as { data: { vendorId: string; slug: string } }).data;
+        const again = await page.request.post(`/api/admin/communities/${id}/members`, {
+          data: { store: storeSlug },
+          headers: JSON_HEADERS,
+        });
+        expect(again.status()).toBe(409);
+        expect(await again.json()).toMatchObject({ error: "already_invited" });
+        const unknown = await page.request.post(`/api/admin/communities/${id}/members`, {
+          data: { store: "zz-no-such-store" },
+          headers: JSON_HEADERS,
+        });
+        expect(unknown.status()).toBe(404);
+
+        expect((await storePage.request.post(`/api/vendor/communities/${id}`)).status()).toBe(200);
+
+        // A new link: the old one stops working at once, the store is listed on the new one.
+        const newSlug = `e2e-renamed-${suffix}`;
+        const rename = await page.request.patch(`/api/admin/communities/${id}`, {
+          data: { slug: newSlug, area: "Block C" },
+          headers: JSON_HEADERS,
+        });
+        expect(rename.status(), await rename.text()).toBe(200);
+        expect(((await rename.json()) as { data: { slug: string } }).data.slug).toBe(newSlug);
+        expect((await page.goto(`/c/${firstSlug}`))?.status()).toBe(404);
+        expect((await page.goto(`/c/${newSlug}`))?.status()).toBe(200);
+        await expect(page.getByRole("main").getByRole("link", { name: new RegExp(store.stallName) })).toBeVisible();
+
+        const clash = await page.request.patch(`/api/admin/communities/${id}`, {
+          data: { slug: takenSlug },
+          headers: JSON_HEADERS,
+        });
+        expect(clash.status()).toBe(409);
+
+        // Taking the store off removes it from the page; doing it twice is a 404.
+        const off = await page.request.delete(`/api/admin/communities/${id}/members/${vendorId}`);
+        expect(off.status()).toBe(200);
+        expect((await page.request.delete(`/api/admin/communities/${id}/members/${vendorId}`)).status()).toBe(404);
+        await page.reload();
+        await expect(page.getByText(store.stallName)).toHaveCount(0);
+
+        // Deleting the page: its link is gone; the store itself is untouched.
+        expect((await page.request.delete(`/api/admin/communities/${id}`)).status()).toBe(200);
+        expect((await page.goto(`/c/${newSlug}`))?.status()).toBe(404);
+        const gone = await page.request.patch(`/api/admin/communities/${id}`, {
+          data: { name: "Too late" },
+          headers: JSON_HEADERS,
+        });
+        expect(gone.status()).toBe(404);
+        expect((await storePage.goto(`/s/${storeSlug}`))?.status()).toBe(200);
+      } finally {
+        await storeCtx.close();
+      }
+    });
   });
 });
