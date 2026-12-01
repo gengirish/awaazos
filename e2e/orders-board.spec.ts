@@ -317,4 +317,14 @@ test.describe("Orders board: menu and drop orders together", () => {
     await expect(page.getByText("Marked not paid")).toBeVisible();
     await expect(card.getByText("Collect at pickup")).toBeVisible();
   });
+
+  test("the board's freshness signal is per store and never cached", async ({ page, request }) => {
+    await createVendorSession(page, request, "board-signal");
+    const res = await page.request.get("/api/storefront-orders/signal");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+    // null when this server has no Upstash (the board then refreshes slowly); a new store starts at 0.
+    const { signal } = (await res.json()) as { signal: number | null };
+    expect(signal === null || signal === 0, `signal ${signal}`).toBe(true);
+  });
 });

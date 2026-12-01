@@ -192,3 +192,24 @@ export async function addSupportView(email: string, view: string): Promise<void>
     data: { grantId: grant.id, vendorId: grant.vendorId, adminUserId: "e2e-admin", view },
   });
 }
+
+/**
+ * Save an alert device (PushSubscription) for the owner registered with `email`,
+ * as POST /api/push/subscriptions would. That route needs VAPID keys, which e2e
+ * runs don't have, and a real browser push subscription. The endpoint is on a
+ * push service host but made up: nothing sends to it without VAPID keys.
+ */
+export async function addPushDevice(email: string, label: string): Promise<{ id: string; endpoint: string }> {
+  const staff = await db().staffMember.findFirstOrThrow({
+    where: { user: { email: email.toLowerCase() } },
+    select: { vendorId: true, userId: true },
+  });
+  const rand = (n: number) =>
+    Array.from({ length: n }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[Math.floor(Math.random() * 64)]).join("");
+  const endpoint = `https://fcm.googleapis.com/fcm/send/e2e-${rand(40)}`;
+  const row = await db().pushSubscription.create({
+    data: { ...staff, endpoint, p256dh: rand(87), auth: rand(22), label },
+    select: { id: true },
+  });
+  return { id: row.id, endpoint };
+}

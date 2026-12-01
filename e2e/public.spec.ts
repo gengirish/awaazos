@@ -85,7 +85,7 @@ test.describe("public surfaces", () => {
     await expect(faq.getByText(/Nothing is charged, because there is no card on file/)).toBeVisible();
   });
 
-  for (const path of ["/legal/privacy", "/legal/terms", "/legal/refund", "/contact"]) {
+  for (const path of ["/legal/privacy", "/legal/terms", "/legal/refund", "/legal/dpdp-rights", "/contact"]) {
     test(`${path} is public (no sign-in redirect)`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));

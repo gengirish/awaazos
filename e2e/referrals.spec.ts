@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { CAN_SET_BILLING, getVendorReferral } from "./helpers/billing-db";
-import { E2E_PASSWORD, signIn } from "./helpers/vendor";
+import { CAN_SET_BILLING, getVendorReferral, setPlatformRole } from "./helpers/billing-db";
+import { E2E_PASSWORD, createVendorSession, signIn } from "./helpers/vendor";
 
 /**
  * "Refer a seller" (lib/referral.ts): a sign-up through /sign-up?ref=<slug>
@@ -88,5 +88,22 @@ test.describe("referrals", () => {
     await signIn(page, { email: owner.email, password: E2E_PASSWORD, stallName: owner.stallName }, "/settings/refer");
     await expect(page.getByRole("heading", { name: /refer a seller/i }).first()).toBeVisible();
     await expect(page.getByText(`ref=${a.vendorSlug}`).first()).toBeVisible();
+  });
+
+  test.describe("free-month refund retry", () => {
+    test.skip(!CAN_SET_BILLING, "needs a local throwaway database to set a platform role");
+
+    test("only a SUPER_ADMIN may retry, and an unknown credit is a 404", async ({ page, request }) => {
+      const creds = await createVendorSession(page, request, "referral-retry");
+      const retry = () => page.request.post("/api/admin/referrals/credits/not-a-real-credit/retry");
+
+      await setPlatformRole(creds.email, "ADMIN");
+      expect((await retry()).status(), "ADMIN is below SUPER_ADMIN").toBe(404);
+
+      await setPlatformRole(creds.email, "SUPER_ADMIN");
+      const res = await retry();
+      expect(res.status()).toBe(404);
+      expect(await res.json()).toEqual({ error: "Not found" });
+    });
   });
 });

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { CAN_SET_BILLING, setStaffRole, setVendorSubscription } from "./helpers/billing-db";
 import { registerOwnerAndSignIn } from "./helpers/register-owner";
+import { createVendorSession } from "./helpers/vendor";
 import { BRAND_NAME } from "../lib/brand";
 
 test.describe("Razorpay create-subscription API", () => {
@@ -231,5 +233,29 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
 
     // The mocked short_url points at /pricing.
     await page.waitForURL(/\/pricing/, { timeout: 15_000 });
+  });
+});
+
+test.describe("cancel-subscription API", () => {
+  test("an owner with no subscription on file gets a 400 and nothing calls Razorpay", async ({ page, request }) => {
+    await registerOwnerAndSignIn(page, request);
+    const res = await page.request.post("/api/razorpay/cancel-subscription");
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toEqual({ error: "No Razorpay subscription on file." });
+  });
+
+  test.describe("by staff role", () => {
+    test.skip(!CAN_SET_BILLING, "needs a local throwaway database to change a staff role");
+
+    test("only the owner may cancel: a manager is refused before the subscription is read", async ({
+      page,
+      request,
+    }) => {
+      const creds = await createVendorSession(page, request, "cancel-sub-manager");
+      await setVendorSubscription(creds.email, { razorpaySubId: "sub_e2e_manager", razorpaySubStatus: "active" });
+      await setStaffRole(creds.email, "MANAGER");
+      const res = await page.request.post("/api/razorpay/cancel-subscription");
+      expect(res.status()).toBe(403);
+    });
   });
 });
