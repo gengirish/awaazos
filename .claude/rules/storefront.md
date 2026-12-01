@@ -136,6 +136,13 @@ and our own `summary` line; `quote` is only ever the owner's words; the hero's m
 `<details>`, also on `/pricing`) states only what ships. `e2e/contrast.spec.ts` runs axe's
 contrast rule here, on a store page and on checkout. The `(marketing)` layout must stay static.
 
+**robots.txt and sitemap.xml** (`app/robots.ts`, `app/sitemap.xml/route.ts`, rules in the headers of `lib/robots.ts` and
+`lib/sitemap.ts`): excluded from the middleware matcher (Auth.js cookies would stop the CDN caching the sitemap, so every
+crawl would wake Neon); an old host serves them too, with the canonical Sitemap line. The sitemap
+lists our own pages, served `/v/` Reels, and every listed store (`isActive`, not demo, `publishStorefront`) with items on sale
+plus one `/p/<itemId>` per item; never a `noindex` page. A new public page joins `STATIC_SITEMAP_PATHS` or stays out on
+purpose. robots.txt disallows the seller app and token pages but never a `noindex` page (Google must fetch it to see it).
+
 **Contact page** (`/contact`, rules in `lib/contact-message.ts`): business details from `lib/business-contact.ts` (also
 `BusinessDetails` on the legal pages) and a form; `POST /api/contact` (IP-limited, honeypot) emails `SUPPORT_EMAIL` and
 stores nothing, 503 `not_sent` when AgentMail didn't send.

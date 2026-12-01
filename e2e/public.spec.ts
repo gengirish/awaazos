@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { BRAND_NAME } from "../lib/brand";
+import { CONTEXT_OPTIONS, createMenuItem, createVendorSession } from "./helpers/vendor";
 
 test.describe("public surfaces", () => {
   test("landing page renders hero + product badge + sign-up CTA", async ({ page }) => {
@@ -192,4 +193,69 @@ test.describe("protected API routes refuse unauthenticated", () => {
       expect([301, 302, 307, 401, 403, 405, 429]).toContain(r.status());
     });
   }
+});
+
+/**
+ * robots.txt and sitemap.xml (lib/robots.ts, lib/sitemap.ts): crawlers have no session, so both
+ * must answer 200 to a signed-out request, never the sign-in redirect. Neither may set a cookie:
+ * they sit outside the auth middleware, and Vercel's CDN never caches a response that sets one.
+ * The store case writes real rows — run against a throwaway Postgres only (see CLAUDE.md).
+ */
+test.describe("search engine files", () => {
+  test("robots.txt is public and points at the sitemap", async ({ request }) => {
+    const res = await request.get("/robots.txt", { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("text/plain");
+    expect(res.headers()["set-cookie"]).toBeUndefined();
+    const body = await res.text();
+    expect(body).toMatch(/^Sitemap: https?:\/\/[^\s]+\/sitemap\.xml$/m);
+    expect(body).toContain("Disallow: /r/");
+    expect(body).toContain("Disallow: /api/");
+    expect(body).not.toContain("Disallow: /c/");
+  });
+
+  test("sitemap.xml lists our pages and a published store with its items, not an unpublished one", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const suffix = Math.random().toString(36).slice(2, 7);
+
+    // A published store with one item on sale.
+    await createVendorSession(page, request, "sitemap", "/menu");
+    const item = await createMenuItem(page, { name: `Sitemap Samosa ${suffix}`, priceInRupees: 20 });
+    const pub = await page.request.patch("/api/vendor", {
+      data: { publishStorefront: true },
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(pub.ok()).toBe(true);
+    const published = ((await (await page.request.get("/api/vendor")).json()) as { vendor: { slug: string } }).vendor
+      .slug;
+
+    // A store that never published, with an item too.
+    const ctx = await browser.newContext(CONTEXT_OPTIONS);
+    let hidden: string;
+    try {
+      const other = await ctx.newPage();
+      await createVendorSession(other, ctx.request, "sitemaphidden", "/menu");
+      await createMenuItem(other, { name: `Hidden Chai ${suffix}`, priceInRupees: 15 });
+      hidden = ((await (await other.request.get("/api/vendor")).json()) as { vendor: { slug: string } }).vendor.slug;
+    } finally {
+      await ctx.close();
+    }
+
+    const res = await request.get("/sitemap.xml", { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("application/xml");
+    expect(res.headers()["cache-control"]).toContain("s-maxage=21600");
+    expect(res.headers()["set-cookie"]).toBeUndefined();
+    const xml = await res.text();
+    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/pricing<\/loc>/);
+    expect(xml).toContain(`/s/${published}</loc>`);
+    expect(xml).toContain(`/s/${published}/p/${item.id}</loc>`);
+    expect(xml).not.toContain(`/s/${hidden}<`);
+    expect(xml).not.toContain("/survey<");
+  });
 });
