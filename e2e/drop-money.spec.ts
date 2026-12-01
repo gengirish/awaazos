@@ -140,10 +140,16 @@ test.describe("pre-order money page", () => {
     const otherCtx = await browser.newContext(CONTEXT_OPTIONS);
     const other = await otherCtx.newPage();
     await createVendorSession(other, other.request, "drop-money-other");
-    // `app/(vendor)/loading.tsx` streams every vendor page, so notFound() arrives
-    // after a 200 has been sent: assert what is shown, not the status.
-    for (const path of [`/drops/${dropId}/money`, "/drops/not-a-real-drop/money"]) {
-      await other.goto(path);
+    // A real 404, not a streamed "not found" under a 200: no loading.tsx sits
+    // above this page (lib/__tests__/vendor-not-found-status.test.ts).
+    for (const path of [
+      `/drops/${dropId}/money`,
+      "/drops/not-a-real-drop/money",
+      `/drops/${dropId}/edit`,
+      `/drops/${dropId}/prep`,
+    ]) {
+      const res = await other.goto(path);
+      expect(res?.status(), path).toBe(404);
       await expect(other.getByText("This page could not be found."), path).toBeVisible();
       await expect(other.getByRole("region", { name: "Money" }), path).toHaveCount(0);
     }
