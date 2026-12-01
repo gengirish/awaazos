@@ -199,6 +199,8 @@ a non-null `setVendorCookie`, the route should set that cookie on the response.
 Every Prisma `where` touching tenant data must include `vendorId` — **use a compound `where` on
 mutations** (`where: { id, vendorId: vendor.id }`), never a post-fetch ownership check.
 Cross-tenant misses return **404, not 403** — don't leak existence.
+Support reads one store only through `lib/support-view-server.ts`, under a live owner grant; never through
+`requireVendorRole` (`admin-growth.mdc`, "Support view").
 
 
 **Public storefront surface** (full rules in `storefront.mdc`): `/s/[slug]/**`, `/r/[token]`, `/d/[token]`,

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AdminNav } from "@/components/admin/AdminNav";
@@ -22,6 +23,8 @@ import { billingAccess, trialDaysLeft } from "@/lib/plan";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
 import { storeContact } from "@/lib/store-contact";
 import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/subscription";
+import { storesWithLiveGrant } from "@/lib/support-access-server";
+import { supportViewHref } from "@/lib/support-view";
 import { BRAND_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -72,7 +75,11 @@ export default async function AdminVendorsPage(props: { searchParams: Promise<{ 
   const now = new Date();
   const vendors = await listAdminVendors(q);
   const vendorIds = vendors.map((v) => v.id);
-  const [health, surveys] = await Promise.all([loadStoreHealth(vendorIds, now), loadSurveyAnswersFor(vendorIds)]);
+  const [health, surveys, supportOpen] = await Promise.all([
+    loadStoreHealth(vendorIds, now),
+    loadSurveyAnswersFor(vendorIds),
+    storesWithLiveGrant(vendorIds, now),
+  ]);
   const todayYmd = istTodayYmd(now);
   const maxYmd = freeAccessMaxYmd(now);
 
@@ -132,6 +139,14 @@ export default async function AdminVendorsPage(props: { searchParams: Promise<{ 
                         {vendor.isActive ? null : <Badge variant="secondary">Inactive</Badge>}
                       </div>
                     </div>
+                    {supportOpen.has(vendor.id) ? (
+                      <p className="mt-2 text-sm">
+                        <Link href={supportViewHref(vendor.id)} className="font-medium text-primary underline">
+                          Support view
+                        </Link>
+                        <span className="text-muted-foreground"> · the owner has support access on</span>
+                      </p>
+                    ) : null}
                     <p className="mt-2 text-sm text-foreground">{status}</p>
                     <p className="text-xs text-muted-foreground">Signed up {formatIstDate(vendor.createdAt)}</p>
                     {vendor.referredBy ? (
