@@ -1,6 +1,7 @@
 # scripts/
 
-Operational utilities. Not deployed; run locally only.
+Operational utilities. Not deployed; run locally only, except `check-migrations.mjs`, which is part
+of `npm run build`.
 
 | Script | npm script | What it checks |
 |---|---|---|
@@ -10,6 +11,7 @@ Operational utilities. Not deployed; run locally only.
 | `whisper-stt-smoke.mjs` | `npm run smoke:whisper` | Self-hosted Whisper (`services/whisper-stt`) on a local clip |
 | `generate-pwa-icons.mjs` | none | Regenerates the PWA / push icons in `public/` |
 | `sync-agent-rules.mjs` | `npm run sync:agent-rules` | Regenerates `.claude/rules` + `.claude/skills` from `.cursor/` |
+| `check-migrations.mjs` | `npm run db:check` (and inside `npm run build`) | Fails when the database has not had every migration in `prisma/migrations` applied |
 | `check-bundle-budget.mjs` | `npm run perf:budget` | First-load JS per route from the last `npm run build`, against `perf-budget.json`. Runs in CI. See `docs/PERFORMANCE.md` |
 | `perf-lighthouse.mjs` | `npm run perf:lighthouse` | Mobile Lighthouse (median of 3) against a locally running production build. Manual only. See `docs/PERFORMANCE.md` |
 | `seed-quiche-plans.ts` | `npm run seed:quiche-plans -- <slug>` | Dry-runs (or with `--create`, writes) five tagged quiche flavours, a Bhel Puri and the Weekly / Family Weekly offers for one test store. Local databases only unless `--allow-remote` |
@@ -96,3 +98,17 @@ converts each rule to Claude Code's format (`.md`, `globs` → `paths`, `alwaysA
 `paths`), copies skills verbatim, and deletes anything in `.claude/rules` or `.claude/skills` that
 has no source. A rule with neither `alwaysApply` nor `globs` is an error, since Claude Code has no
 manual-only equivalent.
+
+## `check-migrations.mjs`
+
+```bash
+npm run db:check                          # check the database in .env now
+node scripts/check-migrations.mjs         # what the build runs: a no-op unless VERCEL_ENV=production
+```
+
+The deploy gate for skipped migrations. It reads `_prisma_migrations` once and exits `1` when a folder
+in `prisma/migrations` is not applied, when a migration failed and was not resolved, or when it can't
+read the table. Migrations the database has and this commit doesn't are allowed, because
+`prisma migrate deploy` runs before the merge and other branches deploy in between. It prints
+migration names only, never the connection string. `SKIP_MIGRATION_CHECK=1` on the Vercel project
+skips it (emergency only). Don't move it to a timer or a health check: once per deploy lets Neon sleep.
