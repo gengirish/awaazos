@@ -212,7 +212,7 @@ export default async function SettingsHubPage() {
         <h2 id="support-heading" className="mb-2 font-display text-base font-semibold text-foreground">
           Contact support
         </h2>
-        <SupportContactList headingId="support-heading" />
+        <SupportContactList headingId="support-heading" storeSlug={vendor.slug} />
       </section>
 
       <section aria-labelledby="account-heading" className="mt-6">

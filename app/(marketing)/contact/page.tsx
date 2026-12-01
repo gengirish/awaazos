@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Mail, MapPin, Phone } from "lucide-react";
+import { Instagram, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 
 import { ContactForm } from "@/components/marketing/ContactForm";
 import { BRAND_NAME } from "@/lib/brand";
@@ -9,13 +9,15 @@ import {
   BUSINESS_GSTIN,
   BUSINESS_NAME,
   SUPPORT_EMAIL,
+  SUPPORT_INSTAGRAM_HANDLE,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
 } from "@/lib/business-contact";
+import { SUPPORT_INSTAGRAM_URL, SUPPORT_MAILTO, supportWhatsappUrl } from "@/lib/support-contact";
 
 export const metadata: Metadata = {
   title: `Contact us — ${BRAND_NAME}`,
-  description: `Email, call or write to the team behind ${BRAND_NAME} in Hyderabad.`,
+  description: `WhatsApp, email, call or write to the team behind ${BRAND_NAME} in Hyderabad.`,
 };
 
 const linkClass =
@@ -30,7 +32,7 @@ export default function ContactPage() {
           Contact us
         </h1>
         <p className="mt-2 max-w-2xl text-muted-foreground">
-          Questions about {BRAND_NAME}, your plan or a payment? Send us a message, email or call. We usually reply
+          Questions about {BRAND_NAME}, your plan or a payment? WhatsApp us, email, call or send a message. We usually reply
           within one working day.
         </p>
         <p className="mt-3 text-sm font-medium text-foreground">Aligned with Bharat AI Mission</p>
@@ -43,15 +45,27 @@ export default function ContactPage() {
             <p className="text-sm text-muted-foreground">{BUSINESS_BRAND}</p>
             <ul className="mt-4 space-y-3 text-sm text-foreground">
               <li className="flex gap-3">
+                <MessageCircle aria-hidden className="mt-3.5 size-4 shrink-0 text-muted-foreground" />
+                <a href={supportWhatsappUrl("question")} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                  WhatsApp {SUPPORT_PHONE_DISPLAY}
+                </a>
+              </li>
+              <li className="flex gap-3">
                 <Mail aria-hidden className="mt-3.5 size-4 shrink-0 text-muted-foreground" />
-                <a href={`mailto:${SUPPORT_EMAIL}`} className={linkClass}>
+                <a href={SUPPORT_MAILTO} className={linkClass}>
                   {SUPPORT_EMAIL}
                 </a>
               </li>
               <li className="flex gap-3">
                 <Phone aria-hidden className="mt-3.5 size-4 shrink-0 text-muted-foreground" />
                 <a href={`tel:${SUPPORT_PHONE_E164}`} className={linkClass}>
-                  {SUPPORT_PHONE_DISPLAY}
+                  Call {SUPPORT_PHONE_DISPLAY}
+                </a>
+              </li>
+              <li className="flex gap-3">
+                <Instagram aria-hidden className="mt-3.5 size-4 shrink-0 text-muted-foreground" />
+                <a href={SUPPORT_INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                  <span className="sr-only">Instagram </span>@{SUPPORT_INSTAGRAM_HANDLE}
                 </a>
               </li>
               <li className="flex gap-3">

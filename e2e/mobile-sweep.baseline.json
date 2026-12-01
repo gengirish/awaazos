@@ -22,8 +22,7 @@
           "link \"See pricing\"": { "count": 1, "size": "135x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/@390": {
@@ -39,8 +38,7 @@
           "link \"See pricing\"": { "count": 1, "size": "135x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/@768": {
@@ -57,8 +55,7 @@
           "link \"See pricing\"": { "count": 1, "size": "135x44" },
           "link \"Sign in\"": { "count": 1, "size": "67x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "155x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/analytics@360": {
@@ -485,8 +482,7 @@
           "link \"Refunds\"": { "count": 1, "size": "52x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/pricing@390": {
@@ -500,8 +496,7 @@
           "link \"Refunds\"": { "count": 1, "size": "52x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/pricing@768": {
@@ -516,8 +511,7 @@
           "link \"Refunds\"": { "count": 1, "size": "52x44" },
           "link \"Sign in\"": { "count": 1, "size": "67x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "155x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/s/[slug]@360": {

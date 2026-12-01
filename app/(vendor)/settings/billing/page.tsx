@@ -166,6 +166,7 @@ export default async function BillingSettingsPage({
               prefillName={user.name}
               prefillEmail={user.email}
               customPricePaise={vendor.customPricePaise}
+              storeSlug={vendor.slug}
             />
           </section>
         </div>

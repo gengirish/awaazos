@@ -387,14 +387,14 @@ AwaazDo is a flagship product of **[IntelliForge AI](https://www.intelliforge.te
 | | |
 | --- | --- |
 | 🌐 Site | https://www.intelliforge.tech |
-| 📧 Contact | contact@intelliforge.tech |
+| 📧 Contact | hello@awaazdo.store · WhatsApp +91 85559 60837 · [Instagram](https://www.instagram.com/awaazdo.store/) |
 | 📍 Location | Hyderabad, Telangana, India |
 
 ---
 
 ## 📄 License
 
-Proprietary. © 2026 AwaazDo · IntelliForge AI. Code published for transparency, not for redistribution. Reach out at **contact@intelliforge.tech** for licensing, partnership, or design-partner inquiries.
+Proprietary. © 2026 AwaazDo · IntelliForge AI. Code published for transparency, not for redistribution. Reach out at **hello@awaazdo.store** for licensing, partnership, or design-partner inquiries.
 
 ---
 

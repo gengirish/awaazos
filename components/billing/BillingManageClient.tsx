@@ -15,6 +15,7 @@ import {
   type BillingInterval,
   type SubscribablePlan,
 } from "@/lib/subscription";
+import { SupportWhatsappLink } from "@/components/help/SupportWhatsappLink";
 import { Button } from "@/components/ui/button";
 import { RadioOption } from "@/components/ui/radio-option";
 import { BRAND_NAME } from "@/lib/brand";
@@ -77,7 +78,8 @@ const VERIFY_GAP_MS = 2_500;
 const STILL_CONFIRMING =
   "Payment received. Your plan will switch on within a minute — refresh this page. Please don't pay again.";
 
-type Message = { text: string; tone: "error" | "info" };
+/** `support` adds a WhatsApp support link after the text. */
+type Message = { text: string; tone: "error" | "info"; support?: boolean };
 
 export function BillingManageClient({
   offers,
@@ -91,6 +93,7 @@ export function BillingManageClient({
   prefillName,
   prefillEmail,
   customPricePaise,
+  storeSlug,
 }: {
   /** Plans this store can buy now. Empty when paying for the top one, or one is about to start. */
   offers: readonly PlanOffer[];
@@ -112,6 +115,8 @@ export function BillingManageClient({
   prefillEmail?: string | null;
   /** This store's own price (lib/subscription.ts). Null = the list price. */
   customPricePaise: number | null;
+  /** Goes into the WhatsApp support message, so we know which store paid. */
+  storeSlug: string;
 }) {
   const [plan, setPlan] = useState<SubscribablePlan | null>(initialPlan);
   const [interval, setBillingInterval] = useState<BillingInterval>(initialInterval);
@@ -139,8 +144,9 @@ export function BillingManageClient({
         }
         if (res.status === 400 || res.status === 404) {
           setMessage({
-            text: "We couldn't match that payment to your account. If money was taken, contact support before paying again.",
+            text: "We couldn't match that payment to your account. If money was taken, contact us before paying again.",
             tone: "error",
+            support: true,
           });
           setPending(null);
           return;
@@ -358,6 +364,12 @@ export function BillingManageClient({
             }
           >
             {message.text}
+            {message.support ? (
+              <>
+                {" "}
+                <SupportWhatsappLink topic="payment" storeSlug={storeSlug} />
+              </>
+            ) : null}
           </p>
         ) : null}
       </div>

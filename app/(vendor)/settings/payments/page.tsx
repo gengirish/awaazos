@@ -80,6 +80,7 @@ export default async function PaymentsSettingsPage(props: { searchParams: Promis
             planEligible={PLAN_LIMITS[vendor.plan].razorpayLinks}
             encryptionConfigured={isSecretBoxConfigured()}
             isOwner={isOwner}
+            storeSlug={vendor.slug}
           />
         </SettingsCard>
       </div>

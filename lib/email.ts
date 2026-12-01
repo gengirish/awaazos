@@ -23,7 +23,8 @@ import { formatIstDate } from "@/lib/datetime";
 import { logger } from "@/lib/logger";
 import { trialEndsPhrase } from "@/lib/trial-alerts";
 import { BRAND_NAME, BRAND_SIGNOFF } from "@/lib/brand";
-import { SUPPORT_EMAIL } from "@/lib/business-contact";
+import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY } from "@/lib/business-contact";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import type { ContactMessage } from "@/lib/contact-message";
 
 export type SendPasswordResetEmailInput = {
@@ -35,6 +36,15 @@ export type SendPasswordResetEmailInput = {
 
 const AGENTMAIL_API_BASE = process.env.AGENTMAIL_API_BASE ?? "https://api.agentmail.to/v0";
 const SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * Seller emails (reset, billing notices, claim links) say how to reach us, and
+ * set Reply-To to SUPPORT_EMAIL so a reply lands with the team, not in the
+ * sending inbox. Buyer sign-in emails don't: a buyer's contact is the store.
+ */
+const SELLER_REPLY_TO = [SUPPORT_EMAIL];
+const SUPPORT_LINE_TEXT = `Questions? Reply to this email, or WhatsApp us on ${SUPPORT_PHONE_DISPLAY}.`;
+const SUPPORT_LINE_HTML = `<p style="color:#64748b;font-size:12px;line-height:1.5;">Questions? Reply to this email, or <a href="${supportWhatsappUrl("store").replace(/&/g, "&amp;")}" style="color:#FF6B00;">WhatsApp us on ${SUPPORT_PHONE_DISPLAY}</a>.</p>`;
 
 type MailConfig = { apiKey: string; inboxId: string };
 
@@ -72,6 +82,8 @@ function buildText(greetingName: string, url: string): string {
     "",
     "If you didn't ask for this, you can ignore this email — your password will not change.",
     "",
+    SUPPORT_LINE_TEXT,
+    "",
     BRAND_SIGNOFF,
   ].join("\n");
 }
@@ -104,6 +116,7 @@ function buildHtml(greetingName: string, url: string): string {
       Someone — possibly you — asked to reset the password for this ${BRAND_NAME}
       account. If it wasn't you, ignore this email; your password will not change.
     </p>
+    ${SUPPORT_LINE_HTML}
   </div>
 </body>
 </html>`;
@@ -115,7 +128,7 @@ function buildHtml(greetingName: string, url: string): string {
  */
 async function deliver(
   config: MailConfig,
-  body: { to: string[]; subject: string; text: string; html: string; labels?: string[] },
+  body: { to: string[]; subject: string; text: string; html: string; labels?: string[]; reply_to?: string[] },
   event = "email.password_reset",
 ): Promise<string | null> {
   const endpoint = `${AGENTMAIL_API_BASE}/inboxes/${encodeURIComponent(config.inboxId)}/messages/send`;
@@ -180,6 +193,7 @@ export async function sendPasswordResetEmail(
     text: buildText(greetingName, url),
     html: buildHtml(greetingName, url),
     labels: ["password-reset", "transactional"],
+    reply_to: SELLER_REPLY_TO,
   });
 
   logger.info(
@@ -300,9 +314,16 @@ export async function sendCustomerLoginEmail(
 // vendor-authored: escaped in HTML, stripped of newlines in the subject.
 
 function buildSellerNoticeText(greetingName: string, paragraphs: string[], url: string): string {
-  return [`Namaste ${greetingName},`, "", ...paragraphs.flatMap((p) => [p, ""]), url, "", BRAND_SIGNOFF].join(
-    "\n",
-  );
+  return [
+    `Namaste ${greetingName},`,
+    "",
+    ...paragraphs.flatMap((p) => [p, ""]),
+    url,
+    "",
+    SUPPORT_LINE_TEXT,
+    "",
+    BRAND_SIGNOFF,
+  ].join("\n");
 }
 
 function buildSellerNoticeHtml(input: {
@@ -333,6 +354,7 @@ function buildSellerNoticeHtml(input: {
       If the button doesn't work, paste this into your browser:<br>
       <span style="word-break:break-all;">${href}</span>
     </p>
+    ${SUPPORT_LINE_HTML}
   </div>
 </body>
 </html>`;
@@ -366,6 +388,7 @@ async function sendSellerNotice(
         text: buildSellerNoticeText(greetingName, input.paragraphs, input.url),
         html: buildSellerNoticeHtml({ ...input, greetingName }),
         labels: input.labels ?? ["billing-notice", "transactional"],
+        reply_to: SELLER_REPLY_TO,
       },
       event,
     );
@@ -531,6 +554,8 @@ export async function sendContactMessage(input: ContactMessage): Promise<{ deliv
         text,
         html,
         labels: ["contact-form"],
+        // Reply answers the visitor; lib/contact-message.ts has checked the address.
+        reply_to: [input.email],
       },
       event,
     );

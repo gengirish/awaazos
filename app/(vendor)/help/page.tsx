@@ -202,7 +202,7 @@ export default async function HelpPage() {
             Still stuck?
           </h2>
           <p className="mb-3">Tell us which screen you are on and what you were trying to do.</p>
-          <SupportContactList headingId="help-contact-heading" />
+          <SupportContactList headingId="help-contact-heading" storeSlug={ctx.vendor.slug} />
         </section>
       </main>
     </div>
