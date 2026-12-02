@@ -36,6 +36,7 @@ export const ROBOTS_DISALLOW: readonly string[] = [
   "/d/",
   "/claim/",
   "/admin-invite/",
+  "/go/",
   "/reset-password",
   "/s/*/o/",
   "/s/*/account",

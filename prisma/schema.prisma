@@ -86,6 +86,7 @@ model Vendor {
   orderFeedback         OrderFeedback[]
   ownerSurveyResponse   OwnerSurveyResponse?
   supportAccessGrants   SupportAccessGrant[]
+  affiliateReferral     AffiliateReferral?
 
   @@index([slug])
   @@index([referredByVendorId])
@@ -1129,6 +1130,70 @@ model ReferralReward {
   @@index([referrerVendorId, status])
   @@index([earnedAt])
   @@map("referral_rewards")
+}
+
+// ─── PARTNERS (affiliates) ──────────────────────────────────────────
+// People who don't sell on AwaazDo but bring sellers, for a cash share of what
+// those stores pay (lib/affiliate.ts, docs/AFFILIATE_PROGRAM_PLAN.md). Made by a
+// SUPER_ADMIN on /admin/affiliates. Earnings are derived on read from
+// SubscriptionEvent; only payouts are written.
+
+model Affiliate {
+  id          String              @id @default(cuid())
+  // /go/<code>: lowercase letters, digits and hyphens (parseAffiliateCode).
+  code        String              @unique @db.VarChar(40)
+  name        String              @db.VarChar(80)
+  email       String?             @db.VarChar(254)
+  phone       String?             @db.VarChar(20) // E.164
+  // Terms for stores that sign up from now on; each store keeps the terms of its
+  // sign-up (AffiliateReferral), so a change never rewrites past earnings.
+  shareBps    Int // 2000 = 20%
+  shareMonths Int? // null = for as long as the store pays
+  note        String?             @db.VarChar(280)
+  // Set = no new sign-ups are attributed. Stores already brought keep earning.
+  stoppedAt   DateTime?
+  createdById String // platform admin User.id; no FK so the row outlives the admin
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  referrals   AffiliateReferral[]
+  payouts     AffiliatePayout[]
+
+  @@map("affiliates")
+}
+
+// The store a partner brought, written at sign-up. One per store, ever.
+model AffiliateReferral {
+  vendorId    String    @id
+  vendor      Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  // Snapshot of the partner's terms at sign-up.
+  shareBps    Int
+  shareMonths Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([affiliateId])
+  @@map("affiliate_referrals")
+}
+
+// Money we sent a partner, recorded by hand on /admin/affiliates.
+model AffiliatePayout {
+  id           String    @id @default(cuid())
+  affiliateId  String
+  affiliate    Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  grossPaise   Int // what the payout settles against the partner's balance
+  tdsPaise     Int       @default(0)
+  netPaise     Int // gross − TDS: what was transferred
+  method       String    @db.VarChar(10) // "upi" | "imps" | "neft"
+  // Our own transfer's reference (UTR); never a buyer's.
+  reference    String    @db.VarChar(64)
+  paidAt       DateTime
+  note         String?   @db.VarChar(280)
+  recordedById String
+  createdAt    DateTime  @default(now())
+
+  @@index([affiliateId, paidAt])
+  @@map("affiliate_payouts")
 }
 
 enum ReferralRewardStatus {

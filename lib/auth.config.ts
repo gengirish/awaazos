@@ -44,6 +44,8 @@ function isPublicPath(pathname: string): boolean {
   if (pathname === "/contact") return true;
   // A pain-point Reel's own page (lib/pain-reels.ts): demo films, linked from the landing page.
   if (pathname.startsWith("/v/")) return true;
+  // A partner's link (/go/<code>, lib/affiliate.ts): sets a cookie and redirects; reads nothing.
+  if (pathname.startsWith("/go/")) return true;
   // Privacy, terms, refund, DPDP rights — linked from the public footer.
   if (pathname === "/legal" || pathname.startsWith("/legal/")) return true;
   // Public vendor storefronts. Opt-in per vendor: the route itself 404s unless

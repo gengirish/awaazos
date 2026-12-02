@@ -1,7 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { AFFILIATE_COOKIE, pickSignUpSource } from "@/lib/affiliate";
+import { recordPartnerReferral, resolvePartnerForSignUp } from "@/lib/affiliate-server";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { hashPassword } from "@/lib/password";
 import { checkPasswordPolicy } from "@/lib/password-strength";
@@ -41,7 +44,9 @@ export async function POST(req: Request) {
   const email = parsed.data.email.trim().toLowerCase();
   const name = parsed.data.name.trim();
   const stallName = parsed.data.stallName.trim();
-  const { stallType, password, storeHandle, ref } = parsed.data;
+  const { stallType, password, storeHandle, ref, refAt } = parsed.data;
+  // A partner link (/go/<code>) opened in this browser (lib/affiliate.ts).
+  const viaCookie = (await cookies()).get(AFFILIATE_COOKIE)?.value ?? null;
   // Valid whenever the schema passed (it requires a description for OTHER).
   const other = resolveStallTypeOther(stallType, parsed.data.stallTypeOther);
   const stallTypeOther = other.ok ? other.value : null;
@@ -79,7 +84,17 @@ export async function POST(req: Request) {
         });
         // A bad, unknown or self-referring code is simply no referrer; it
         // never fails sign-up (lib/referral.ts).
-        const referrer = await resolveReferrerForSignUp(ref, { email, phone: phoneE164 }, tx);
+        const candidateReferrer = await resolveReferrerForSignUp(ref, { email, phone: phoneE164 }, tx);
+        // Same for a partner code; when both are valid, the link opened last wins.
+        const candidatePartner = await resolvePartnerForSignUp(viaCookie, { email, phone: phoneE164 }, tx);
+        const source = pickSignUpSource({
+          hasReferrer: candidateReferrer !== null,
+          referrerOpenedAt: refAt,
+          hasPartner: candidatePartner !== null,
+          partnerOpenedAt: candidatePartner?.openedAt ?? 0,
+        });
+        const referrer = source === "referrer" ? candidateReferrer : null;
+        const partner = source === "partner" ? candidatePartner : null;
         const vendor = await tx.vendor.create({
           data: {
             slug,
@@ -91,14 +106,15 @@ export async function POST(req: Request) {
             email,
             // Free trial with STARTER limits; billingAccess() (lib/plan.ts)
             // evaluates it lazily — nothing runs when it ends. Longer when
-            // the store came through a referral link.
-            trialEndsAt: signUpTrialEndsAt(referrer !== null, TRIAL_DAYS),
+            // the store came through a referral or partner link.
+            trialEndsAt: signUpTrialEndsAt(source !== null, TRIAL_DAYS),
             referredByVendorId: referrer?.id ?? null,
           },
         });
         await tx.vendorSettings.create({
           data: { vendorId: vendor.id },
         });
+        if (partner) await recordPartnerReferral(tx, vendor.id, partner);
         await tx.staffMember.create({
           data: {
             vendorId: vendor.id,
@@ -112,7 +128,7 @@ export async function POST(req: Request) {
           userId: user.id,
           vendorId: vendor.id,
           vendorSlug: vendor.slug,
-          referred: referrer !== null,
+          referred: source !== null,
         };
       });
 
@@ -123,6 +139,8 @@ export async function POST(req: Request) {
         sameSite: "lax",
         secure: process.env.NODE_ENV === "production",
       });
+      // Attribution happens once; the partner link has done its job.
+      if (viaCookie) res.cookies.delete(AFFILIATE_COOKIE);
       return res;
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

@@ -1,6 +1,18 @@
 # Affiliate program ("AwaazDo Partners"): proposal
 
-Status: proposal, 2026-12-02. Nothing built. Decisions needed are listed at the end.
+Status: phase 1 built (2026-12-02): `/go/<code>`, sign-up attribution, `/admin/affiliates` with manual payouts.
+Rules live in the header of `lib/affiliate.ts`. Phases 2 and 3 not started. Decisions still open are listed at the end.
+
+**What phase 1 changed from this proposal:**
+
+- **The share and duration are configurable per partner** (on `/admin/affiliates`): any share up to 50% (two
+  decimals) and 1 to 60 months, or "for as long as the store pays". 20% for 12 months is only the form's default.
+  Each store keeps the terms its partner had when it signed up.
+- **No PAN or bank details stored yet.** For a pilot of a few partners they stay off the platform; partners enter
+  them themselves in phase 2. So no `panEncrypted` / `payoutEncrypted` / `termsVersion` columns and no `userId`.
+- `Affiliate.stoppedAt` replaces the `ACTIVE | PAUSED | ENDED` status: set = no new sign-ups, resumable; stores
+  already brought keep earning either way.
+- A payout recorded by mistake can be deleted. No year-end CSV yet.
 
 ## The gap
 
