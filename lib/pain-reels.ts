@@ -19,7 +19,7 @@ import { storeKind } from "@/lib/store-vocabulary";
 /** Which store a Reel was filmed in, which is also the row it sits in. */
 export type PainReelStore = PainReel["store"];
 
-export type ResolvedPainReel = Pick<PainReel, "id" | "store" | "hook" | "sub" | "title" | "seconds"> & {
+export type ResolvedPainReel = Pick<PainReel, "id" | "store" | "hook" | "sub" | "title" | "seconds" | "publishedAt"> & {
   /** What the film says, for the transcript under the player. */
   lines: readonly string[];
   src: string;
@@ -39,6 +39,7 @@ function resolve(reel: PainReel, base: string): ResolvedPainReel {
     sub: reel.sub,
     title: reel.title,
     seconds: reel.seconds,
+    publishedAt: reel.publishedAt,
     lines: painReelLines(reel),
     src: `${base}/${reel.id}.mp4`,
     poster: `${base}/${reel.id}.jpg`,

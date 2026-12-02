@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { canonicalHref, jsonLdOfType } from "./helpers/json-ld";
 import { CONTEXT_OPTIONS, createMenuItem, createVendorSession, openStoreForMenuOrders } from "./helpers/vendor";
 
 /**
@@ -20,7 +21,7 @@ test.describe("storefront: item detail sheet", () => {
     const description = "Crisp dosa with spiced potato filling, coconut chutney and sambar";
 
     await createVendorSession(page, request, "itemsheet", "/menu");
-    await createMenuItem(page, { name: dosa, priceInRupees: 80, category: "Meals", description });
+    const dosaItem = await createMenuItem(page, { name: dosa, priceInRupees: 80, category: "Meals", description });
     const sale = await page.request.post("/api/offers", {
       data: { name: "Festive sale", eligibility: "ALL", minQty: 1, percentBps: 2500 },
     });
@@ -53,6 +54,19 @@ test.describe("storefront: item detail sheet", () => {
     }
 
     await openStoreForMenuOrders(page);
+
+    // The product link's Product JSON-LD carries the sale price the sheet shows below (₹60), in INR.
+    const productHtml = await (await request.get(`/s/${slug}/p/${dosaItem.id}`)).text();
+    const product = jsonLdOfType(productHtml, "Product");
+    expect(product.name).toBe(dosa);
+    expect(product.description).toBe(description);
+    expect(product.offers).toMatchObject({
+      "@type": "Offer",
+      price: 60,
+      priceCurrency: "INR",
+      availability: "https://schema.org/InStock",
+      url: canonicalHref(productHtml),
+    });
 
     const buyerCtx = await browser.newContext(CONTEXT_OPTIONS);
     try {
@@ -118,6 +132,20 @@ test.describe("storefront: item detail sheet", () => {
     expect(og.status()).toBe(200);
     expect(og.headers()["content-type"]).toContain("image/png");
     expect(og.headers()["cache-control"]).not.toContain("immutable");
+
+    // Its own absolute canonical, and Product JSON-LD with the price shown, the store as seller.
+    const canonical = canonicalHref(html);
+    expect(canonical).toMatch(new RegExp(`^https?://[^/]+/s/${slug}/p/${item.id}$`));
+    const product = jsonLdOfType(html, "Product");
+    expect(product).toMatchObject({ name: kurti, url: canonical });
+    expect(product.description).toBeUndefined();
+    expect(product.offers).toMatchObject({
+      price: 650,
+      priceCurrency: "INR",
+      availability: "https://schema.org/InStock",
+      url: canonical,
+      seller: { "@type": "Organization" },
+    });
 
     const ctx = await browser.newContext(CONTEXT_OPTIONS);
     try {

@@ -48,6 +48,8 @@ const SECURITY_HEADERS = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // Inlined at build: sitemap.xml's lastmod for our own pages (app/sitemap.xml/route.ts).
+  env: { SITE_BUILT_AT: new Date().toISOString() },
   poweredByHeader: false,
   images: {
     remotePatterns: [

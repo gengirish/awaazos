@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PainReelCard } from "@/components/marketing/PainReelCard";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { Button } from "@/components/ui/button";
 import { BRAND_NAME } from "@/lib/brand";
+import { siteOrigin, siteUrl } from "@/lib/canonical-host";
 import { env } from "@/lib/env";
 import { formatVideoLength } from "@/lib/help-videos";
-import { painReelById, painReelIds, painReelsFor } from "@/lib/pain-reels";
+import { painReelById, painReelIds, painReelPath, painReelsFor } from "@/lib/pain-reels";
 import { PLAN_MARKETING, TRIAL_THEN_NOTE } from "@/lib/plan-copy";
+import { painReelVideoJsonLd } from "@/lib/structured-data";
 
 /**
  * A pain-point Reel's own page (lib/pain-reels.ts): the link we post on WhatsApp,
@@ -32,6 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description: reel.sub,
+    alternates: { canonical: siteUrl(painReelPath(reel.id)) },
     openGraph: {
       title,
       description: reel.sub,
@@ -51,6 +55,8 @@ export default async function PainReelPage({ params }: Props) {
 
   return (
     <div className="px-4 py-10 sm:px-6 sm:py-14">
+      {/* VideoObject from the same reel the page renders (lib/structured-data.ts). */}
+      <JsonLd data={painReelVideoJsonLd(reel, siteOrigin(process.env))} />
       <article aria-labelledby="reel-heading" className="mx-auto grid max-w-5xl gap-8 md:grid-cols-[auto_1fr] md:items-start">
         {/* A 9:16 phone film: as tall as the screen allows, never wider than it. Nothing but
             the poster loads until it is played. */}
