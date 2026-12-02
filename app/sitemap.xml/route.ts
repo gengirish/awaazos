@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import {
   buildSitemapXml,
-  servedPainReelPaths,
+  servedPainReelEntries,
   staticSitemapEntries,
   storeSitemapEntries,
   type SitemapEntry,
@@ -24,9 +24,15 @@ export const runtime = "nodejs";
 const CACHE_OK = "public, max-age=0, s-maxage=21600, stale-while-revalidate=86400";
 const CACHE_DEGRADED = "public, max-age=0, s-maxage=300";
 
+/** When this deployment was built (`SITE_BUILT_AT`, inlined by next.config.mjs): lastmod of our own pages. */
+function builtAt(): Date {
+  const built = new Date(process.env.SITE_BUILT_AT ?? "");
+  return Number.isNaN(built.getTime()) ? new Date() : built;
+}
+
 export async function GET(): Promise<Response> {
   const origin = siteOrigin(process.env);
-  const entries: SitemapEntry[] = staticSitemapEntries(servedPainReelPaths(env.PAIN_REEL_BASE_URL));
+  const entries: SitemapEntry[] = staticSitemapEntries(servedPainReelEntries(env.PAIN_REEL_BASE_URL), builtAt());
 
   let cache = CACHE_OK;
   try {

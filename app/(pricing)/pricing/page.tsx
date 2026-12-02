@@ -3,16 +3,20 @@ import Link from "next/link";
 
 import { PricingPlanButtons } from "@/components/billing/PricingPlanButtons";
 import { Faq } from "@/components/marketing/Faq";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { auth } from "@/lib/auth";
+import { siteOrigin, siteUrl } from "@/lib/canonical-host";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { MARKETED_PLANS, PLAN_COMPARISON, PLAN_MARKETING, YEARLY_DISCOUNT } from "@/lib/plan-copy";
 import { BRAND_NAME } from "@/lib/brand";
+import { pricingJsonLd } from "@/lib/structured-data";
 
 const starter = PLAN_MARKETING.STARTER;
 
 export const metadata: Metadata = {
   title: `Pricing — ${BRAND_NAME}`,
   description: `${starter.trial}, then plans from ${PLAN_MARKETING.LITE.price}. A store link for your Instagram bio, pre-orders with a cut-off, and UPI orders on one board.`,
+  alternates: { canonical: siteUrl("/pricing") },
 };
 
 // A free trial, then Lite, Starter or Pro, monthly or yearly. FREE (grandfathered
@@ -26,6 +30,8 @@ export default async function PricingPage() {
 
   return (
     <div className="min-h-screen bg-background px-4 py-10 md:px-6">
+      {/* One Offer per plan card below, from the same plan copy and prices (lib/structured-data.ts). */}
+      <JsonLd data={pricingJsonLd(siteOrigin(process.env))} />
       <div className="mx-auto max-w-5xl">
         <header className="mb-10 text-center">
           <h1 className="font-display text-3xl font-semibold text-balance text-foreground sm:text-4xl md:text-5xl">

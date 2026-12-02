@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { CtaBanner } from "@/components/marketing/CtaBanner";
 import { Faq } from "@/components/marketing/Faq";
 import { Features } from "@/components/marketing/Features";
@@ -7,7 +9,13 @@ import { OnlinePayments } from "@/components/marketing/OnlinePayments";
 import { PainReels } from "@/components/marketing/PainReels";
 import { PricingTeaser } from "@/components/marketing/PricingTeaser";
 import { ProofStories } from "@/components/marketing/ProofStories";
+import { siteUrl } from "@/lib/canonical-host";
 import { organizationJsonLdScript } from "@/lib/organization-jsonld";
+
+// Title and description come from the root layout; this only adds the self-canonical.
+export const metadata: Metadata = {
+  alternates: { canonical: siteUrl("/") },
+};
 
 export default function MarketingHomePage() {
   return (
