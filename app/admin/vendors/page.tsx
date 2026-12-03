@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AdminNav } from "@/components/admin/AdminNav";
+import { AskSupportAccessButton } from "@/components/admin/AskSupportAccessButton";
 import { FreeAccessForm } from "@/components/admin/FreeAccessForm";
 import { StoreContactCard } from "@/components/admin/StoreContactCard";
 import { StoreHealthLine } from "@/components/admin/StoreHealthLine";
@@ -146,7 +147,11 @@ export default async function AdminVendorsPage(props: { searchParams: Promise<{ 
                         </Link>
                         <span className="text-muted-foreground"> · the owner has support access on</span>
                       </p>
-                    ) : null}
+                    ) : vendor.isDemo || !vendor.isActive ? null : (
+                      <div className="mt-2">
+                        <AskSupportAccessButton vendorId={vendor.id} vendorName={vendor.name} />
+                      </div>
+                    )}
                     <p className="mt-2 text-sm text-foreground">{status}</p>
                     <p className="text-xs text-muted-foreground">Signed up {formatIstDate(vendor.createdAt)}</p>
                     {vendor.referredBy ? (

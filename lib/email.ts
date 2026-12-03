@@ -509,6 +509,42 @@ export async function sendDemoClaimEmail(input: SendDemoClaimEmailInput): Promis
   );
 }
 
+export type SendSupportAccessRequestEmailInput = {
+  to: string;
+  name: string | null;
+  storeName: string;
+  /** The store's word for its catalogue, mid-sentence: "menu" / "product list" (`storeVocabulary().catalogue`). */
+  catalogue: string;
+  /** Settings → Help from support (`/settings/support`) on our own origin. */
+  settingsUrl: string;
+};
+
+/**
+ * Support asking an owner to turn on Help from support (docs/SUPPORT_VIEW_PLAN.md
+ * step 3). It asks; it never grants: nothing changes until the owner taps there.
+ */
+export async function sendSupportAccessRequestEmail(
+  input: SendSupportAccessRequestEmailInput,
+): Promise<{ delivered: boolean }> {
+  return sendSellerNotice(
+    {
+      to: input.to,
+      name: input.name,
+      subject: `Can ${BRAND_NAME} support look at ${input.storeName}?`,
+      heading: "Can we look at your store?",
+      paragraphs: [
+        `To help with ${input.storeName}, ${BRAND_NAME} support would like to see your orders, ${input.catalogue} and settings for a while.`,
+        "If that's fine, turn on Help from support in Settings. You choose 24 hours or 7 days and can turn it off at any time. Support can look but can't change anything, never sees your buyers' names, phone numbers or addresses, and each visit is listed there for you.",
+        "Nothing changes unless you turn it on. If you didn't ask us for help, you can ignore this email.",
+      ],
+      cta: "Open Help from support",
+      url: input.settingsUrl,
+      labels: ["support-access-request", "transactional"],
+    },
+    "email.support_access_request",
+  );
+}
+
 /**
  * A message from the public contact form (lib/contact-message.ts), to our own
  * inbox. Never logs the sender or the words: the log line says only whether it went.
