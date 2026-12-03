@@ -63,6 +63,39 @@ export function storeWebsiteHost(canonicalEnv: string | undefined, appBaseUrl: s
   }
 }
 
+/** `process.env`, or a plain object in tests. Reads AUTH_URL, NEXT_PUBLIC_APP_URL, VERCEL_PROJECT_PRODUCTION_URL, CANONICAL_HOST. */
+type OriginEnv = Readonly<Record<string, string | undefined>>;
+
+/**
+ * The app's configured origin (`appBaseUrl()` in lib/storefront-razorpay.ts reads it):
+ * `AUTH_URL`, else `NEXT_PUBLIC_APP_URL`, else Vercel's production URL, else localhost.
+ * Env only, never the request's Host header (attacker-controlled). No trailing slash.
+ */
+export function configuredAppOrigin(e: OriginEnv): string {
+  const explicit = e.AUTH_URL ?? e.NEXT_PUBLIC_APP_URL;
+  const vercel = e.VERCEL_PROJECT_PRODUCTION_URL;
+  const base = explicit ?? (vercel ? `https://${vercel}` : undefined) ?? "http://localhost:3000";
+  return base.replace(/\/$/, "");
+}
+
+/**
+ * The site's public origin for absolute links crawlers read (robots.txt, sitemap.xml):
+ * `https://<CANONICAL_HOST>` once the move is on, else `configuredAppOrigin`. No trailing slash.
+ */
+export function siteOrigin(e: OriginEnv): string {
+  const canonical = canonicalHostFrom(e.CANONICAL_HOST);
+  if (canonical) return `https://${canonical}`;
+  return configuredAppOrigin(e);
+}
+
+/**
+ * Absolute URL of one of our own pages on `siteOrigin`: the self-canonical
+ * (`alternates.canonical`) and JSON-LD of public pages. `path` starts with "/".
+ */
+export function siteUrl(path: string, e: OriginEnv = process.env): string {
+  return `${siteOrigin(e)}${path}`;
+}
+
 /** True when this request came in on a host we're moving away from. */
 export function isLegacyHost(host: string | null | undefined, canonicalHost: string | null): boolean {
   const h = normaliseHost(host);

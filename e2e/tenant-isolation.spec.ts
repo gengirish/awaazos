@@ -548,6 +548,27 @@ test.describe("tenant isolation", () => {
     expect(((await own.json()) as { data: unknown[] }).data).toEqual([]);
   });
 
+  test("vendor B cannot set or remove vendor A's item cover photo (404, not 403)", async () => {
+    const itemA = await createMenuItem(pageA, { name: "A Cover Cake", priceInRupees: 450 });
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    // The file is checked first (a GIF is refused for anyone), then the owner, before any upload.
+    const gif = await pageB.request.post(`/api/menu/${itemA.id}/image`, {
+      multipart: { file: { name: "a.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") } },
+    });
+    expect(gif.status()).toBe(400);
+    const set = await pageB.request.post(`/api/menu/${itemA.id}/image`, {
+      multipart: { file: { name: "x.png", mimeType: "image/png", buffer: png } },
+    });
+    expect(set.status(), "cross-tenant cover upload must 404 before any upload").toBe(404);
+    const remove = await pageB.request.delete(`/api/menu/${itemA.id}/image`);
+    expect(remove.status(), "cross-tenant cover delete must 404").toBe(404);
+    // Removing a cover that isn't there is a no-op for the owner.
+    const ownRemove = await pageA.request.delete(`/api/menu/${itemA.id}/image`);
+    expect(ownRemove.status()).toBe(200);
+    expect(await ownRemove.json()).toEqual({ success: true });
+  });
+
   test("vendor B cannot list, edit, delete or link to vendor A's expenses or drop (404, not 403)", async () => {
     const ymd = (days: number) =>
       new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + days * 86_400_000));

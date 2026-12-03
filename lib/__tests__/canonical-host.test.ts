@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   canonicalHostFrom,
+  configuredAppOrigin,
   flagOn,
   isLegacyHost,
   legacyHostRedirect,
   normaliseHost,
+  siteOrigin,
   storeWebsiteHost,
 } from "../canonical-host";
 
@@ -136,5 +138,27 @@ describe("storeWebsiteHost", () => {
   it("is null for localhost or a bad URL", () => {
     expect(storeWebsiteHost(undefined, "http://localhost:3000")).toBeNull();
     expect(storeWebsiteHost("", "not a url")).toBeNull();
+  });
+});
+
+describe("configuredAppOrigin", () => {
+  it("prefers AUTH_URL, then NEXT_PUBLIC_APP_URL, then Vercel's production URL", () => {
+    expect(configuredAppOrigin({ AUTH_URL: "https://a.example/", NEXT_PUBLIC_APP_URL: "https://b.example" })).toBe(
+      "https://a.example",
+    );
+    expect(configuredAppOrigin({ NEXT_PUBLIC_APP_URL: "https://b.example" })).toBe("https://b.example");
+    expect(configuredAppOrigin({ VERCEL_PROJECT_PRODUCTION_URL: "awaazos.vercel.app" })).toBe("https://awaazos.vercel.app");
+    expect(configuredAppOrigin({})).toBe("http://localhost:3000");
+  });
+});
+
+describe("siteOrigin", () => {
+  it("is the canonical host once the move is on, whatever AUTH_URL says", () => {
+    expect(siteOrigin({ CANONICAL_HOST: "AwaazDo.Store", AUTH_URL: `https://${OLD}` })).toBe("https://awaazdo.store");
+  });
+
+  it("falls back to the configured origin without a trailing slash", () => {
+    expect(siteOrigin({ AUTH_URL: "https://awaazdo.store/" })).toBe("https://awaazdo.store");
+    expect(siteOrigin({ CANONICAL_HOST: "not a host" })).toBe("http://localhost:3000");
   });
 });

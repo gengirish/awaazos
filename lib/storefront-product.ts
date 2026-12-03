@@ -35,6 +35,14 @@ export type StorefrontProduct = {
   };
 };
 
+/**
+ * `/s/<slug>/p/<menuItemId>` for server code (canonical, JSON-LD). Same path as `itemDetailPath`
+ * in components/storefront/item-detail-url.ts, which is a client module.
+ */
+export function productPagePath(slug: string, menuItemId: string): string {
+  return `/s/${encodeURIComponent(slug)}/p/${encodeURIComponent(menuItemId)}`;
+}
+
 export async function loadStorefrontProduct(
   slug: string,
   menuItemId: string,

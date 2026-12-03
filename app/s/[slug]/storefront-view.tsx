@@ -55,6 +55,11 @@ import { UpiQrImage } from "@/components/storefront/UpiQrImage";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getIstTodayStart } from "@/lib/billing-period";
 import { formatINRCompact } from "@/lib/currency";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { siteOrigin } from "@/lib/canonical-host";
+import { absoluteUrl } from "@/lib/json-ld";
+import { productPagePath } from "@/lib/storefront-product";
+import { productJsonLd, type ProductAvailability, type ProductPrice } from "@/lib/structured-data";
 import { foodImageFor } from "@/lib/food-images";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { displayStoreName } from "@/lib/demo-store-schema";
@@ -71,7 +76,7 @@ import { MAX_ITEM_PHOTOS, photoUrls } from "@/lib/item-photos";
 import { allSizesSoldOut, variantPhoto, variantPriceRange, variantPricePaise, type StoreSize } from "@/lib/item-variants";
 import { everydayMenuHiddenByDrop } from "@/lib/menu-orders";
 import { findFocusedDrop } from "@/lib/storefront-drop";
-import { offersForItems, resolveOffers, withGiftsThatFit, type ResolvedOffer } from "@/lib/offers";
+import { offersForItems, resolveOffers, salePriceFor, withGiftsThatFit, type ResolvedOffer } from "@/lib/offers";
 import { loadOfferRules, type OfferSource } from "@/lib/offers-server";
 import { orderChannelFor, parseOrderSrc } from "@/lib/order-channel";
 import { publicRatingText } from "@/lib/order-feedback";
@@ -1067,6 +1072,19 @@ export async function StorefrontView(props: {
   ];
   // A product link (/s/<slug>/p/<id>) opens one row's detail sheet, found only among what this page shows.
   const openTarget = resolveOpenItem(props.openItemId ?? null, dropViews, categories);
+  // Product JSON-LD for the opened row: the name, price and availability its sheet shows (lib/structured-data.ts).
+  const productLd = openTarget
+    ? openItemProductLd(openTarget, {
+        slug: vendor.slug,
+        storeName: displayStoreName(vendor),
+        dropViews,
+        menuItems,
+        menuOrdering,
+        menuOffers,
+        stockOf,
+        storeSizes,
+      })
+    : null;
   const menuCategories: MenuOrderCategory[] = categories.map(([category, items], i) => ({
     category,
     anchor: categoryAnchor(category, i),
@@ -1097,6 +1115,7 @@ export async function StorefrontView(props: {
       className="min-h-screen bg-awaaz-cream/40"
       style={storeBackgroundStyle(vendor.backgroundUrl)}
     >
+      {productLd ? <JsonLd data={productLd} /> : null}
       <StorePageRefresh />
       <a
         href="#menu"
@@ -1594,6 +1613,82 @@ export async function StorefrontView(props: {
       </StoreSearchProvider>
     </div>
   );
+}
+
+/** One price, or a "from" range over the sizes, as the row shows them; `shown` applies the row's sale. */
+function shownProductPrice(
+  basePaise: number,
+  sizes: readonly StoreSize[] | undefined,
+  shown: (paise: number) => number,
+): ProductPrice {
+  const prices = sizes && sizes.length > 0 ? sizes.map((s) => shown(s.priceInPaise)) : [shown(basePaise)];
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  return low === high
+    ? { kind: "one", paise: low }
+    : { kind: "range", lowPaise: low, highPaise: high, offerCount: prices.length };
+}
+
+/**
+ * The Product JSON-LD of the row a product link opened, from the same values its row and detail
+ * sheet render: the drop's price (sale only while the drop takes orders, as `DropOrder` shows it)
+ * or the menu's (sale only with menu ordering on, as `MenuOrder` does; a read-only menu shows the
+ * plain price). Availability: a drop taking orders is a pre-order, a sold-out row is sold out, a
+ * closed drop is out of stock; a menu row is in stock unless sold out.
+ */
+function openItemProductLd(
+  target: NonNullable<OpenTarget>,
+  page: {
+    slug: string;
+    storeName: string;
+    dropViews: readonly DropView[];
+    menuItems: readonly StorefrontItems[number][];
+    menuOrdering: boolean;
+    menuOffers: readonly ResolvedOffer[];
+    stockOf: (menuItemId: string) => StorefrontStock | null;
+    storeSizes: ReadonlyMap<string, StoreSize[]>;
+  },
+) {
+  const origin = siteOrigin(process.env);
+  const menuItemId = target.kind === "drop" ? null : target.menuItemId;
+  let row: { name: string; description?: string | null; imageUrl: string | null; morePhotos?: string[] };
+  let price: ProductPrice;
+  let availability: ProductAvailability;
+  let id: string;
+  if (target.kind === "drop") {
+    const view = page.dropViews.find((v) => v.drop.id === target.dropId);
+    const item = view?.items.find((i) => i.id === target.dropItemId);
+    if (!view || !item) return null;
+    const orderable = view.visibility === "open" && !view.soldOut;
+    const soldOut = item.sizes ? allSizesSoldOut(item.sizes) : item.remaining !== null && item.remaining <= 0;
+    row = item;
+    id = item.menuItemId;
+    price = shownProductPrice(item.priceInPaise, item.sizes, (p) =>
+      orderable ? (salePriceFor(view.offers, item.menuItemId, p)?.salePricePaise ?? p) : p,
+    );
+    availability = view.visibility !== "open" ? "OutOfStock" : soldOut || view.soldOut ? "SoldOut" : "PreOrder";
+  } else {
+    const item = page.menuItems.find((i) => i.id === menuItemId);
+    if (!item) return null;
+    const sizes = page.storeSizes.get(item.id);
+    const soldOut = sizes ? allSizesSoldOut(sizes) : (page.stockOf(item.id)?.soldOut ?? false);
+    row = item;
+    id = item.id;
+    price = shownProductPrice(item.priceInPaise, sizes, (p) =>
+      page.menuOrdering ? (salePriceFor(page.menuOffers, item.id, p)?.salePricePaise ?? p) : p,
+    );
+    availability = soldOut ? "OutOfStock" : "InStock";
+  }
+  const photos = [row.imageUrl, ...(row.morePhotos ?? [])].filter((u): u is string => !!u);
+  return productJsonLd({
+    url: absoluteUrl(origin, productPagePath(page.slug, id)),
+    name: row.name,
+    description: row.description ?? null,
+    images: photos.map((u) => absoluteUrl(origin, u)),
+    storeName: page.storeName,
+    price,
+    availability,
+  });
 }
 
 /** The row a product link opens (`/s/<slug>/p/<menuItemId>`). */

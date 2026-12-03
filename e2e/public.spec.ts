@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { BRAND_NAME } from "../lib/brand";
+import { canonicalHref, jsonLdOfType } from "./helpers/json-ld";
+import { CONTEXT_OPTIONS, createMenuItem, createVendorSession } from "./helpers/vendor";
 
 test.describe("public surfaces", () => {
   test("landing page renders hero + product badge + sign-up CTA", async ({ page }) => {
@@ -84,7 +86,7 @@ test.describe("public surfaces", () => {
     await expect(faq.getByText(/Nothing is charged, because there is no card on file/)).toBeVisible();
   });
 
-  for (const path of ["/legal/privacy", "/legal/terms", "/legal/refund", "/contact"]) {
+  for (const path of ["/legal/privacy", "/legal/terms", "/legal/refund", "/legal/dpdp-rights", "/contact"]) {
     test(`${path} is public (no sign-in redirect)`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -165,6 +167,11 @@ test.describe("auth-protected surfaces redirect to sign-in", () => {
     "/settings/billing",
     "/help",
     "/onboarding",
+    "/orders",
+    "/drops",
+    "/store",
+    "/home",
+    "/admin/metrics",
   ]) {
     test(`${path} → /sign-in when unauthenticated`, async ({ page }) => {
       const resp = await page.goto(path);
@@ -192,4 +199,126 @@ test.describe("protected API routes refuse unauthenticated", () => {
       expect([301, 302, 307, 401, 403, 405, 429]).toContain(r.status());
     });
   }
+});
+
+test.describe("canonicals and structured data", () => {
+  for (const path of ["/", "/pricing", "/contact"]) {
+    test(`${path} has its own absolute canonical`, async ({ request }) => {
+      const html = await (await request.get(path)).text();
+      expect(canonicalHref(html)).toMatch(new RegExp(`^https?://[^/]+${path === "/" ? "/?" : path}$`));
+    });
+  }
+
+  test("/pricing carries SoftwareApplication JSON-LD with one offer per plan card, same prices", async ({ page }) => {
+    await page.goto("/pricing");
+    const app = jsonLdOfType(await page.content(), "SoftwareApplication");
+    expect(app).toMatchObject({
+      name: BRAND_NAME,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+    });
+    const offers = app.offers as { name: string; price: number; priceCurrency: string }[];
+    const cards = page.getByRole("heading", { level: 2 });
+    for (const offer of offers) {
+      expect(offer.priceCurrency).toBe("INR");
+      const card = page.locator("section").filter({ has: cards.filter({ hasText: new RegExp(`^${offer.name}$`) }) });
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText(`₹${offer.price.toLocaleString("en-IN")}/mo + GST`);
+    }
+    expect(offers.map((o) => o.name)).toEqual(["Lite", "Starter", "Pro"]);
+  });
+});
+
+/**
+ * A URL that matches no page is a real 404, signed in or out, never a redirect to /sign-in: a
+ * crawler following a dead link would otherwise index it as a sign-in page. Only the sections of
+ * the signed-in app redirect (`SIGNED_IN_SECTIONS` in lib/auth.config.ts).
+ */
+test.describe("unknown paths are a real 404", () => {
+  for (const path of ["/nonexistent-page-xyz", "/llms.txt", "/admin-old", "/v"]) {
+    test(`${path} → 404 when signed out, no redirect`, async ({ request }) => {
+      const res = await request.get(path, { maxRedirects: 0, failOnStatusCode: false });
+      expect(res.status()).toBe(404);
+      expect(res.headers()["location"]).toBeUndefined();
+    });
+  }
+
+  test("an unknown path is 404 for a signed-in seller too, and their pages still open", async ({ page, request }) => {
+    await createVendorSession(page, request, "notfound", "/menu");
+    const missing = await page.goto("/nonexistent-page-xyz");
+    expect(missing?.status()).toBe(404);
+    await expect(page).toHaveURL(/\/nonexistent-page-xyz$/);
+    const pos = await page.goto("/pos");
+    expect(pos?.status()).toBe(200);
+    await expect(page).toHaveURL(/\/pos$/);
+  });
+});
+
+/**
+ * robots.txt and sitemap.xml (lib/robots.ts, lib/sitemap.ts): crawlers have no session, so both
+ * must answer 200 to a signed-out request, never the sign-in redirect. Neither may set a cookie:
+ * they sit outside the auth middleware, and Vercel's CDN never caches a response that sets one.
+ * The store case writes real rows — run against a throwaway Postgres only (see CLAUDE.md).
+ */
+test.describe("search engine files", () => {
+  test("robots.txt is public and points at the sitemap", async ({ request }) => {
+    const res = await request.get("/robots.txt", { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("text/plain");
+    expect(res.headers()["set-cookie"]).toBeUndefined();
+    const body = await res.text();
+    expect(body).toMatch(/^Sitemap: https?:\/\/[^\s]+\/sitemap\.xml$/m);
+    expect(body).toContain("Disallow: /r/");
+    expect(body).toContain("Disallow: /api/");
+    expect(body).not.toContain("Disallow: /c/");
+  });
+
+  test("sitemap.xml lists our pages and a published store with its items, not an unpublished one", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const suffix = Math.random().toString(36).slice(2, 7);
+
+    // A published store with one item on sale.
+    await createVendorSession(page, request, "sitemap", "/menu");
+    const item = await createMenuItem(page, { name: `Sitemap Samosa ${suffix}`, priceInRupees: 20 });
+    const pub = await page.request.patch("/api/vendor", {
+      data: { publishStorefront: true },
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(pub.ok()).toBe(true);
+    const published = ((await (await page.request.get("/api/vendor")).json()) as { vendor: { slug: string } }).vendor
+      .slug;
+
+    // A store that never published, with an item too.
+    const ctx = await browser.newContext(CONTEXT_OPTIONS);
+    let hidden: string;
+    try {
+      const other = await ctx.newPage();
+      await createVendorSession(other, ctx.request, "sitemaphidden", "/menu");
+      await createMenuItem(other, { name: `Hidden Chai ${suffix}`, priceInRupees: 15 });
+      hidden = ((await (await other.request.get("/api/vendor")).json()) as { vendor: { slug: string } }).vendor.slug;
+    } finally {
+      await ctx.close();
+    }
+
+    const res = await request.get("/sitemap.xml", { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("application/xml");
+    expect(res.headers()["cache-control"]).toContain("s-maxage=21600");
+    expect(res.headers()["set-cookie"]).toBeUndefined();
+    const xml = await res.text();
+    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(xml).toMatch(/<loc>https?:\/\/[^<]+\/pricing<\/loc>/);
+    expect(xml).toContain(`/s/${published}</loc>`);
+    expect(xml).toContain(`/s/${published}/p/${item.id}</loc>`);
+    expect(xml).not.toContain(`/s/${hidden}<`);
+    expect(xml).not.toContain("/survey<");
+    // Every URL carries a lastmod.
+    const urls = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+    expect(urls.length).toBeGreaterThan(7);
+    for (const u of urls) expect(u).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}T[^<]+<\/lastmod>/);
+  });
 });

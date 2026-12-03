@@ -16,9 +16,48 @@ const PUBLIC_PWA_FILES = new Set([
   "/opengraph-image.png",
 ]);
 
-function isPublicPath(pathname: string): boolean {
+/**
+ * Read by search engines without a session (app/robots.ts, app/sitemap.xml/route.ts). Also excluded
+ * in the middleware matcher, so no Auth.js cookie stops the CDN caching them; listed here too in
+ * case the matcher ever lets them through.
+ */
+const PUBLIC_CRAWLER_FILES = new Set(["/robots.txt", "/sitemap.xml"]);
+
+/**
+ * First path segment of every page of the signed-in app: `app/(vendor)`, `app/(onboarding)`,
+ * `app/(print)`, `app/admin` and `app/home`. A signed-out visit to one of these goes to /sign-in.
+ * A path that is neither public nor listed here is left to the router, so a URL that matches no
+ * page is a real 404, not a sign-in redirect (a crawler would read every dead link as a sign-in
+ * page). `lib/__tests__/auth-config-paths.test.ts` fails when a top-level folder under `app/` is
+ * in neither list, so a new section can't be left open by forgetting it here.
+ */
+export const SIGNED_IN_SECTIONS: ReadonlySet<string> = new Set([
+  // app/(vendor)
+  "analytics",
+  "drops",
+  "help",
+  "menu",
+  "orders",
+  "pos",
+  "settings",
+  "store",
+  "transactions",
+  // app/(onboarding)
+  "onboarding",
+  // app/(print)
+  "receipts",
+  "admin",
+  "home",
+]);
+
+export function isSignedInSection(pathname: string): boolean {
+  return SIGNED_IN_SECTIONS.has(pathname.split("/")[1] ?? "");
+}
+
+export function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
   if (PUBLIC_PWA_FILES.has(pathname)) return true;
+  if (PUBLIC_CRAWLER_FILES.has(pathname)) return true;
   if (pathname === "/sign-in" || pathname.startsWith("/sign-in/")) return true;
   if (pathname === "/sign-up" || pathname.startsWith("/sign-up/")) return true;
   if (pathname === "/forgot-password" || pathname.startsWith("/forgot-password/")) return true;
@@ -87,8 +126,10 @@ export const authConfig = {
       if (pathname.startsWith("/api/") && !pathname.startsWith("/api/auth")) {
         return true;
       }
-      // /(vendor)/*, /onboarding, etc. — require session; browser navigations redirect to sign-in
-      return !!auth?.user;
+      // /(vendor)/*, /onboarding, /admin, etc. — require session; browser navigations redirect to sign-in
+      if (isSignedInSection(pathname)) return !!auth?.user;
+      // Anything else matches no page: let the router answer 404 instead of a sign-in redirect.
+      return true;
     },
     async jwt({ token, user }) {
       if (user) {
