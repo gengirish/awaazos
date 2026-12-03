@@ -152,6 +152,17 @@ export async function getVendorReferral(
   });
 }
 
+/** The partner row behind a store, by the owner's email (lib/affiliate.ts); no API returns it. */
+export async function getAffiliateReferral(
+  email: string,
+): Promise<{ affiliateId: string; shareBps: number; shareMonths: number | null } | null> {
+  const vendor = await db().vendor.findFirstOrThrow({
+    where: { email },
+    select: { affiliateReferral: { select: { affiliateId: true, shareBps: true, shareMonths: true } } },
+  });
+  return vendor.affiliateReferral;
+}
+
 /** Each line name and saved unit cost on one bill (lib/item-cost.ts rule 4); no API returns it yet. */
 export async function billLineCosts(transactionId: string): Promise<Record<string, number | null>> {
   const lines = await db().orderItem.findMany({

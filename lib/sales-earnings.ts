@@ -7,6 +7,9 @@
  * Charges come from the `SubscriptionEvent` ledger, whose amounts include GST.
  * Referral free-month refunds (`ReferralCredit`) are taken off by the loader;
  * the ledger has no other refunds, so any other refund must be taken off by hand.
+ *
+ * Partners (lib/affiliate.ts) use the same math with their own terms: pass
+ * `{ shareBps, months }` to `storeEarnings`; `months: null` has no end.
  */
 import { GST_BPS } from "@/lib/constants";
 import { formatIstDate } from "@/lib/datetime";
@@ -14,13 +17,19 @@ import { formatIstDate } from "@/lib/datetime";
 export const SALES_SHARE_BPS = 5000;
 export const SALES_SHARE_MONTHS = 12;
 
+/** A share of each charge ex-GST, for `months` from the store's first charge (null = no end). */
+export type ShareTerms = { shareBps: number; months: number | null };
+
+export const SALES_TERMS: ShareTerms = { shareBps: SALES_SHARE_BPS, months: SALES_SHARE_MONTHS };
+
 export type SalesCharge = { paymentId: string | null; amountPaise: number; at: Date };
 
 export type SalesShareLine = { at: Date; basePaise: number; sharePaise: number };
 
 export type StoreEarnings = {
   firstChargeAt: Date;
-  shareEndsAt: Date;
+  /** Null when the terms have no end. */
+  shareEndsAt: Date | null;
   /** Charges inside the share window, oldest first. */
   lines: SalesShareLine[];
 };
@@ -32,18 +41,25 @@ export function chargeBasePaise(amountPaise: number): number {
   return Math.floor((amountPaise * 10_000) / (10_000 + GST_BPS));
 }
 
-export function salesSharePaise(basePaise: number): number {
-  return Math.floor((basePaise * SALES_SHARE_BPS) / 10_000);
+export function sharePaise(basePaise: number, shareBps: number): number {
+  return Math.floor((basePaise * shareBps) / 10_000);
 }
 
-export function shareEndsAt(firstChargeAt: Date): Date {
+export function salesSharePaise(basePaise: number): number {
+  return sharePaise(basePaise, SALES_SHARE_BPS);
+}
+
+export function shareEndsAt(firstChargeAt: Date, months: number = SALES_SHARE_MONTHS): Date {
   const end = new Date(firstChargeAt);
-  end.setUTCMonth(end.getUTCMonth() + SALES_SHARE_MONTHS);
+  end.setUTCMonth(end.getUTCMonth() + months);
   return end;
 }
 
 /** One store's charges → its share. Null if it has none. A payment counts once, however many events name it. */
-export function storeEarnings(charges: readonly SalesCharge[]): StoreEarnings | null {
+export function storeEarnings(
+  charges: readonly SalesCharge[],
+  terms: ShareTerms = SALES_TERMS,
+): StoreEarnings | null {
   const seen = new Set<string>();
   const unique = [...charges]
     .sort((a, b) => a.at.getTime() - b.at.getTime())
@@ -56,15 +72,15 @@ export function storeEarnings(charges: readonly SalesCharge[]): StoreEarnings | 
     });
   const first = unique[0];
   if (!first) return null;
-  const end = shareEndsAt(first.at);
+  const end = terms.months === null ? null : shareEndsAt(first.at, terms.months);
   return {
     firstChargeAt: first.at,
     shareEndsAt: end,
     lines: unique
-      .filter((c) => c.at.getTime() < end.getTime())
+      .filter((c) => end === null || c.at.getTime() < end.getTime())
       .map((c) => {
         const basePaise = chargeBasePaise(c.amountPaise);
-        return { at: c.at, basePaise, sharePaise: salesSharePaise(basePaise) };
+        return { at: c.at, basePaise, sharePaise: sharePaise(basePaise, terms.shareBps) };
       }),
   };
 }

@@ -51,7 +51,7 @@ describe("storeEarnings", () => {
       charge("2027-10-31T23:59:00Z"),
     ]);
     expect(earned?.firstChargeAt.toISOString()).toBe("2026-11-01T00:00:00.000Z");
-    expect(earned?.shareEndsAt.toISOString()).toBe("2027-11-01T00:00:00.000Z");
+    expect(earned?.shareEndsAt?.toISOString()).toBe("2027-11-01T00:00:00.000Z");
     expect(earned?.lines.map((l) => l.at.toISOString())).toEqual([
       "2026-11-01T00:00:00.000Z",
       "2027-10-31T23:59:00.000Z",
@@ -64,6 +64,33 @@ describe("storeEarnings", () => {
       charge("2027-11-01T00:00:00Z", "y2", YEARLY_CHARGE),
     ]);
     expect(earned?.lines.map((l) => l.sharePaise)).toEqual([324_500]);
+  });
+});
+
+describe("storeEarnings with partner terms", () => {
+  const monthly = (n: number) =>
+    Array.from({ length: n }, (_, i) => charge(new Date(Date.UTC(2027, i, 5, 6)).toISOString()));
+
+  it("takes the given share of the base", () => {
+    // Starter ₹649 ex-GST at 20% = ₹129.80.
+    expect(storeEarnings(monthly(1), { shareBps: 2000, months: 12 })?.lines[0]?.sharePaise).toBe(12_980);
+  });
+
+  it("stops the given number of months after the first charge", () => {
+    const earned = storeEarnings(monthly(12), { shareBps: 2000, months: 3 });
+    expect(earned?.lines).toHaveLength(3);
+    expect(earned?.shareEndsAt?.toISOString()).toBe("2027-04-05T06:00:00.000Z");
+  });
+
+  it("has no end when months is null", () => {
+    const earned = storeEarnings(monthly(24), { shareBps: 1500, months: null });
+    expect(earned?.shareEndsAt).toBeNull();
+    expect(earned?.lines).toHaveLength(24);
+    expect(earned?.lines.every((l) => l.sharePaise === 9_735)).toBe(true);
+  });
+
+  it("keeps the intern terms by default", () => {
+    expect(storeEarnings(monthly(1))?.lines[0]?.sharePaise).toBe(32_450);
   });
 });
 

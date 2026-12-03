@@ -102,6 +102,26 @@ export function syncStoredReferral(
   return result.code;
 }
 
+/**
+ * When the stored code's link was opened (ms): its expiry minus the fixed TTL.
+ * Null when there is no usable code. Call after `syncStoredReferral`, which
+ * re-stamps a code that came in on the query string. Never throws.
+ */
+export function storedReferralOpenedAt(
+  now: number = Date.now(),
+  storage: StorageLike | null = browserStorage(),
+): number | null {
+  let raw: string | null = null;
+  try {
+    raw = storage?.getItem(REFERRAL_STORAGE_KEY) ?? null;
+  } catch {
+    return null;
+  }
+  if (!decodeStoredReferral(raw, now)) return null;
+  const { expiresAt } = JSON.parse(raw!) as StoredReferral;
+  return expiresAt - REFERRAL_STORAGE_TTL_DAYS * DAY_MS;
+}
+
 /** Forgets the stored code (after a successful sign-up). Never throws. */
 export function clearStoredReferral(storage: StorageLike | null = browserStorage()): void {
   try {

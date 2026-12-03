@@ -1,0 +1,240 @@
+import { notFound } from "next/navigation";
+
+import { AdminNav } from "@/components/admin/AdminNav";
+import { AffiliateStopToggle, CopyAffiliateLink, DeleteAffiliatePayout } from "@/components/admin/AffiliateActions";
+import { AffiliateForm } from "@/components/admin/AffiliateForm";
+import { AffiliatePayoutForm } from "@/components/admin/AffiliatePayoutForm";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  AFFILIATE_HOLD_DAYS,
+  AFFILIATE_PAYOUT_MIN_PAISE,
+  PAYOUT_METHOD_LABEL,
+  affiliateLinkPath,
+  affiliateTermsText,
+} from "@/lib/affiliate";
+import { loadAffiliateReport, type PartnerReport } from "@/lib/affiliate-server";
+import { BRAND_NAME } from "@/lib/brand";
+import { siteOrigin } from "@/lib/canonical-host";
+import { formatINR } from "@/lib/currency";
+import { formatIstDate } from "@/lib/datetime";
+import { AuthError, requirePlatformRole } from "@/lib/rbac";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: `Partners — ${BRAND_NAME}` };
+
+/**
+ * /admin/affiliates — partners who bring sellers for a cash share
+ * (lib/affiliate.ts). SUPER_ADMIN only: it sets what we pay. Earnings are
+ * derived from subscription charges on each render; payouts are recorded here
+ * after the money has been sent from our own account.
+ */
+export default async function AdminAffiliatesPage() {
+  try {
+    const { user } = await requirePlatformRole("SUPER_ADMIN");
+    if (user.role !== "SUPER_ADMIN") notFound();
+  } catch (err) {
+    if (err instanceof AuthError) notFound();
+    throw err;
+  }
+
+  const now = new Date();
+  const partners = await loadAffiliateReport(now);
+  const origin = siteOrigin(process.env);
+  const [dd, mm, yyyy] = formatIstDate(now).split("/");
+  const todayIst = `${yyyy}-${mm}-${dd}`;
+
+  return (
+    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
+      <a href="#main" className="sr-only focus:not-sr-only">
+        Skip to partners
+      </a>
+      <header className="mx-auto mb-6 max-w-3xl">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Growth</p>
+        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Partners</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          People who bring sellers through their own link, for a share of what those stores pay, excluding GST. A
+          seller who signs up through a partner&apos;s link gets the longer referral trial. Earnings become payable{" "}
+          {AFFILIATE_HOLD_DAYS} days after each payment; pay balances of {formatINR(AFFILIATE_PAYOUT_MIN_PAISE)} or
+          more, then record the payout here.
+        </p>
+        <AdminNav current="/admin/affiliates" superAdmin />
+      </header>
+
+      <main id="main" className="mx-auto max-w-3xl space-y-8">
+        <section aria-labelledby="new-partner" className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+          <h2 id="new-partner" className="font-display text-lg font-semibold">
+            New partner
+          </h2>
+          <div className="mt-4">
+            <AffiliateForm />
+          </div>
+        </section>
+
+        <section aria-labelledby="partner-list">
+          <h2 id="partner-list" className="sr-only">
+            Partners
+          </h2>
+          {partners.length === 0 ? (
+            <EmptyState title="No partners yet" description="Add one above to get their link." />
+          ) : (
+            <ul className="space-y-4">
+              {partners.map((p) => (
+                <li key={p.id}>
+                  <PartnerCard partner={p} origin={origin} todayIst={todayIst} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport; origin: string; todayIst: string }) {
+  const url = `${origin}${affiliateLinkPath(p.code)}`;
+  const headingId = `partner-${p.id}`;
+  return (
+    <article aria-labelledby={headingId} className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 id={headingId} className="truncate font-semibold text-foreground">
+            {p.name}
+            {p.stoppedAt ? (
+              <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                Stopped {formatIstDate(p.stoppedAt)}
+              </span>
+            ) : null}
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            {affiliateTermsText(p.terms)} · {p.stores.length} signed up · {p.payingStores} paying
+          </p>
+          {p.email || p.phone ? (
+            <p className="truncate text-sm text-muted-foreground">{[p.email, p.phone].filter(Boolean).join(" · ")}</p>
+          ) : null}
+          {p.note ? <p className="text-sm text-muted-foreground">{p.note}</p> : null}
+        </div>
+        <p className="sm:text-right">
+          <span className="block text-xs text-muted-foreground">Payable now</span>
+          <span className="font-mono text-lg font-bold text-foreground">{formatINR(p.balance.payablePaise)}</span>
+        </p>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="break-all font-mono text-sm text-foreground">{url}</span>
+        <CopyAffiliateLink url={url} />
+      </div>
+
+      <dl className="mt-4 grid grid-cols-3 gap-2 text-sm">
+        <div>
+          <dt className="text-xs text-muted-foreground">Earned</dt>
+          <dd className="font-mono text-foreground">{formatINR(p.balance.earnedPaise)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">In the {AFFILIATE_HOLD_DAYS}-day hold</dt>
+          <dd className="font-mono text-foreground">{formatINR(p.balance.heldPaise)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Paid out</dt>
+          <dd className="font-mono text-foreground">{formatINR(p.balance.paidPaise)}</dd>
+        </div>
+      </dl>
+
+      {p.stores.length > 0 ? (
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">Stores {p.name} brought</caption>
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th scope="col" className="py-2 font-medium">
+                Store
+              </th>
+              <th scope="col" className="py-2 text-right font-medium">
+                Earned
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.stores.map((s) => (
+              <tr key={s.vendorId} className="border-b align-top last:border-0">
+                <th scope="row" className="py-2 pr-2 text-left font-normal">
+                  <span className="block font-medium text-foreground">{s.name}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Signed up {formatIstDate(s.signedUpAt)}
+                    {s.earnings
+                      ? ` · first paid ${formatIstDate(s.earnings.firstChargeAt)}${
+                          s.earnings.shareEndsAt ? `, share until ${formatIstDate(s.earnings.shareEndsAt)}` : ""
+                        }`
+                      : " · not paid yet"}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">{affiliateTermsText(s.terms)}</span>
+                </th>
+                <td className="py-2 text-right font-mono text-foreground">{formatINR(s.earnedPaise)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">No sign-ups through this link yet.</p>
+      )}
+
+      {p.payouts.length > 0 ? (
+        <section aria-label={`Payouts to ${p.name}`} className="mt-4">
+          <h4 className="text-xs font-medium text-muted-foreground">Payouts</h4>
+          <ul className="mt-1 divide-y">
+            {p.payouts.map((po) => (
+              <li key={po.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-2 text-sm">
+                <div className="min-w-0">
+                  <p className="text-foreground">
+                    {formatIstDate(po.paidAt)} ·{" "}
+                    <span className="font-mono">{formatINR(po.netPaise)}</span> sent
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Settled <span className="font-mono">{formatINR(po.grossPaise)}</span>, TDS{" "}
+                    <span className="font-mono">{formatINR(po.tdsPaise)}</span>
+                  </p>
+                  <p className="break-all text-xs text-muted-foreground">
+                    {PAYOUT_METHOD_LABEL[po.method as keyof typeof PAYOUT_METHOD_LABEL] ?? po.method} · {po.reference}
+                    {po.note ? ` · ${po.note}` : ""}
+                  </p>
+                </div>
+                <DeleteAffiliatePayout
+                  partnerId={p.id}
+                  payoutId={po.id}
+                  label={`of ${formatINR(po.grossPaise)} on ${formatIstDate(po.paidAt)}`}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <div className="mt-4 space-y-2 border-t pt-3">
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Record a payout</summary>
+          <div className="pt-2">
+            <AffiliatePayoutForm partnerId={p.id} suggestedPaise={p.balance.payablePaise} todayIst={todayIst} />
+          </div>
+        </details>
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+            Edit details and terms
+          </summary>
+          <div className="pt-2">
+            <AffiliateForm
+              partnerId={p.id}
+              initial={{
+                name: p.name,
+                email: p.email,
+                phone: p.phone,
+                note: p.note,
+                shareBps: p.terms.shareBps,
+                shareMonths: p.terms.shareMonths,
+              }}
+            />
+          </div>
+        </details>
+        <AffiliateStopToggle partnerId={p.id} stopped={p.stoppedAt !== null} />
+      </div>
+    </article>
+  );
+}
