@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { CAN_SET_BILLING, setStaffRole, setVendorSubscription } from "./helpers/billing-db";
 import { registerOwnerAndSignIn } from "./helpers/register-owner";
+import { createVendorSession } from "./helpers/vendor";
+import { BRAND_NAME } from "../lib/brand";
 
 test.describe("Razorpay create-subscription API", () => {
   test("POST without session returns 401", async ({ request }) => {
@@ -116,12 +119,9 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
       await registerOwnerAndSignIn(page, request);
 
       await expect(page.getByRole("heading", { name: /billing/i })).toBeVisible();
-      // The accessible name also carries the price line ("… + GST = ₹765.82").
-      const button = page.getByRole("button", { name: new RegExp(`^starter ${interval}`, "i") });
-      await expect(button).toBeVisible();
-      await expect(button).toContainText("+ GST");
-
-      await button.click();
+      await page.getByRole("radio", { name: new RegExp(`^${interval}`, "i") }).check();
+      await expect(page.getByText(/, exclusive of 18% GST/)).toBeVisible();
+      await page.getByRole("button", { name: new RegExp(`^subscribe — starter ${interval}`, "i") }).click();
 
       await expect.poll(() => createBody, { timeout: 15_000 }).toBeTruthy();
       expect(JSON.parse(createBody!)).toEqual({ plan: "STARTER", interval });
@@ -148,7 +148,8 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
     await mockCheckout(page, "dismiss");
 
     await registerOwnerAndSignIn(page, request);
-    await page.getByRole("button", { name: /^starter yearly/i }).click();
+    await page.getByRole("radio", { name: /^yearly/i }).check();
+    await page.getByRole("button", { name: /^subscribe — starter yearly/i }).click();
     await expect(page.getByText(/payment cancelled/i)).toBeVisible();
 
     const options = await page.evaluate(
@@ -157,7 +158,7 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
     expect(options).toMatchObject({
       key: "rzp_test_e2e_mock",
       subscription_id: "sub_e2e_mock",
-      name: "AwaazOS",
+      name: `${BRAND_NAME}`,
       prefill: { name: "E2E Billing Vendor" },
     });
     expect((options?.prefill as { email?: string }).email).toMatch(/^e2e-rzp-.*@example\.com$/);
@@ -175,7 +176,7 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
     });
 
     await registerOwnerAndSignIn(page, request);
-    const button = page.getByRole("button", { name: /^starter monthly/i });
+    const button = page.getByRole("button", { name: /^subscribe — starter monthly/i });
     await button.click();
 
     await expect(page.getByText(/payment cancelled\. nothing was charged/i)).toBeVisible();
@@ -198,7 +199,7 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
     });
 
     await registerOwnerAndSignIn(page, request);
-    await page.getByRole("button", { name: /^starter monthly/i }).click();
+    await page.getByRole("button", { name: /^subscribe — starter monthly/i }).click();
 
     await expect(page.getByText(/payment received\. your plan will switch on/i)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/please don't pay again/i)).toBeVisible();
@@ -218,7 +219,7 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
     );
 
     await registerOwnerAndSignIn(page, request);
-    await page.getByRole("button", { name: /^starter monthly/i }).click();
+    await page.getByRole("button", { name: /^subscribe — starter monthly/i }).click();
 
     await expect(page.getByRole("alert").filter({ hasText: /couldn't match that payment/i })).toBeVisible();
   });
@@ -228,9 +229,33 @@ test.describe("Billing page — subscribe with in-app Checkout", () => {
     await page.route(CHECKOUT_JS, (route) => route.abort());
 
     await registerOwnerAndSignIn(page, request);
-    await page.getByRole("button", { name: /^starter monthly/i }).click();
+    await page.getByRole("button", { name: /^subscribe — starter monthly/i }).click();
 
     // The mocked short_url points at /pricing.
     await page.waitForURL(/\/pricing/, { timeout: 15_000 });
+  });
+});
+
+test.describe("cancel-subscription API", () => {
+  test("an owner with no subscription on file gets a 400 and nothing calls Razorpay", async ({ page, request }) => {
+    await registerOwnerAndSignIn(page, request);
+    const res = await page.request.post("/api/razorpay/cancel-subscription");
+    expect(res.status()).toBe(400);
+    expect(await res.json()).toEqual({ error: "No Razorpay subscription on file." });
+  });
+
+  test.describe("by staff role", () => {
+    test.skip(!CAN_SET_BILLING, "needs a local throwaway database to change a staff role");
+
+    test("only the owner may cancel: a manager is refused before the subscription is read", async ({
+      page,
+      request,
+    }) => {
+      const creds = await createVendorSession(page, request, "cancel-sub-manager");
+      await setVendorSubscription(creds.email, { razorpaySubId: "sub_e2e_manager", razorpaySubStatus: "active" });
+      await setStaffRole(creds.email, "MANAGER");
+      const res = await page.request.post("/api/razorpay/cancel-subscription");
+      expect(res.status()).toBe(403);
+    });
   });
 });

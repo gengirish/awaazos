@@ -4,7 +4,12 @@ import { z } from "zod";
 
 import { SUPPORTED_VOICE_LANGS } from "@/lib/constants";
 import { deliveryRidersSchema } from "@/lib/delivery-riders";
+import { deliveryAreasSchema } from "@/lib/delivery-areas-schema";
+import { COST_METHOD_SETTINGS } from "@/lib/expense";
+import { FSSAI_NUMBER_MESSAGE, FSSAI_NUMBER_PATTERN } from "@/lib/fssai";
+import { menuSlotsSchema } from "@/lib/menu-slots-schema";
 import { INSTAGRAM_HANDLE_MESSAGE, normaliseInstagramHandle } from "@/lib/instagram";
+import { normaliseWhatsappCommunityUrl, WHATSAPP_COMMUNITY_MESSAGE } from "@/lib/whatsapp-community";
 import { menuOrdersEnableBlocker, type MenuOrdersBlocker } from "@/lib/menu-orders-board";
 import {
   dropWillTakeOrdersWhere,
@@ -55,6 +60,8 @@ const patchSchema = z.object({
     .nullable(),
   upiName: z.string().trim().max(120).optional().nullable(),
   onboardingDone: z.boolean().optional(),
+  // Highest first-run step saved (resumeStep in app/(onboarding)/onboarding/onboarding-steps.ts).
+  onboardingStep: z.number().int().min(1).max(20).optional(),
   whatsappNumber: z.string().trim().max(20).optional().nullable(),
   // Show whatsappNumber to storefront buyers (wa.me links). Off by default.
   acceptWhatsappOrders: z.boolean().optional(),
@@ -73,14 +80,25 @@ const patchSchema = z.object({
     .transform((v) => normaliseInstagramHandle(v))
     .optional()
     .nullable(),
+  // The seller's own WhatsApp group invite or channel link; stored canonical. "" or null clears it.
+  whatsappCommunityUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => normaliseWhatsappCommunityUrl(v) !== null, WHATSAPP_COMMUNITY_MESSAGE)
+    .transform((v) => normaliseWhatsappCommunityUrl(v))
+    .optional()
+    .nullable(),
   voiceLang: z.enum(SUPPORTED_VOICE_LANGS).optional(),
   publishStorefront: z.boolean().optional(),
   // FSSAI registration/licence numbers are exactly 14 digits. "" clears it.
   fssaiNumber: z
-    .union([z.string().trim().regex(/^\d{14}$/, "FSSAI number must be exactly 14 digits"), z.literal("")])
+    .union([z.string().trim().regex(FSSAI_NUMBER_PATTERN, FSSAI_NUMBER_MESSAGE), z.literal("")])
     .optional()
     .nullable(),
   acceptPayOnDelivery: z.boolean().optional(),
+  // How the Profit tab counts cost of goods (lib/expense.ts); AUTO = by store kind.
+  costMethod: z.enum(COST_METHOD_SETTINGS).optional(),
   // Receipts (Settings → Receipts). "" or null clears footer / GSTIN.
   receiptFooter: z.string().trim().max(RECEIPT_FOOTER_MAX).optional().nullable(),
   gstin: z
@@ -101,6 +119,10 @@ const patchSchema = z.object({
   // The seller's own delivery people (Settings → Online orders). The whole
   // list is replaced; [] removes every rider.
   deliveryRiders: deliveryRidersSchema.optional(),
+  // Weekly pickup / delivery slots for menu orders (lib/menu-slots.ts); [] = checkout asks no "when".
+  menuSlots: menuSlotsSchema.optional(),
+  // Where the store delivers (lib/delivery-areas.ts); [] = anywhere.
+  deliveryAreas: deliveryAreasSchema.optional(),
   menuItems: z
     .array(
       z.object({
@@ -260,8 +282,14 @@ export async function PATCH(req: NextRequest) {
 
         // Turning "order from menu" on needs somewhere to order (a published
         // storefront) and a way to pay (Razorpay, UPI ID or pay on delivery).
+        // First-run setup asks how the store takes orders before it asks to
+        // publish (docs/ONBOARDING_PLAN.md, step 4), so an unfinished store
+        // may save the answer early: its storefront stays a 404 until published.
         if (vendorFields.acceptMenuOrders === true) {
-          const blocker = menuOrdersEnableBlocker(after);
+          const blocker = menuOrdersEnableBlocker({
+            ...after,
+            publishStorefront: after.publishStorefront || !ctx.vendor.onboardingDone,
+          });
           if (blocker) throw new SettingsConflict(blocker);
         }
 
@@ -295,7 +323,10 @@ export async function PATCH(req: NextRequest) {
       }
       if (vendorFields.upiId !== undefined) data.upiId = vendorFields.upiId || null;
       if (vendorFields.upiName !== undefined) data.upiName = vendorFields.upiName || null;
+      if (vendorFields.onboardingStep !== undefined) data.onboardingStep = vendorFields.onboardingStep;
       if (vendorFields.onboardingDone !== undefined) data.onboardingDone = vendorFields.onboardingDone;
+      // Finished: nothing left to resume.
+      if (vendorFields.onboardingDone === true) data.onboardingStep = null;
       if (vendorFields.gstin !== undefined) data.gstin = vendorFields.gstin || null;
 
       if (Object.keys(data).length) {
@@ -318,6 +349,9 @@ export async function PATCH(req: NextRequest) {
       if (vendorFields.instagramHandle !== undefined) {
         settingsUpdate.instagramHandle = vendorFields.instagramHandle || null;
       }
+      if (vendorFields.whatsappCommunityUrl !== undefined) {
+        settingsUpdate.whatsappCommunityUrl = vendorFields.whatsappCommunityUrl || null;
+      }
       if (vendorFields.theme !== undefined) {
         settingsUpdate.theme = vendorFields.theme;
       }
@@ -335,6 +369,9 @@ export async function PATCH(req: NextRequest) {
       }
       if (vendorFields.acceptPayOnDelivery !== undefined) {
         settingsUpdate.acceptPayOnDelivery = vendorFields.acceptPayOnDelivery;
+      }
+      if (vendorFields.costMethod !== undefined) {
+        settingsUpdate.costMethod = vendorFields.costMethod;
       }
       if (vendorFields.receiptFooter !== undefined) {
         settingsUpdate.receiptFooter = vendorFields.receiptFooter || null;
@@ -359,6 +396,12 @@ export async function PATCH(req: NextRequest) {
       }
       if (vendorFields.deliveryRiders !== undefined) {
         settingsUpdate.deliveryRiders = vendorFields.deliveryRiders;
+      }
+      if (vendorFields.menuSlots !== undefined) {
+        settingsUpdate.menuSlots = vendorFields.menuSlots;
+      }
+      if (vendorFields.deliveryAreas !== undefined) {
+        settingsUpdate.deliveryAreas = vendorFields.deliveryAreas;
       }
       if (vendorFields.onboardingDone === true && vendorFields.whatsappNumber) {
         settingsUpdate.sendWhatsappReceipt = true;

@@ -62,6 +62,16 @@ const envSchema = z.object({
   INTERNAL_API_KEY: z.string().optional(),
   // Login of the internal account that owns demo stores until handover.
   DEMO_OWNER_EMAIL: z.string().optional(),
+  // "true" offers "Sizes or colours" in a goods store's item form (lib/item-variants.ts).
+  // Read on each /menu render, so it needs no rebuild. Stores that already have them keep them.
+  ITEM_VARIANTS_ENABLED: z.string().optional(),
+  // Public folder of the Help page's films (lib/help-videos.ts): <base>/<id>.mp4 and .jpg.
+  // Unset → /help shows no video buttons. Read on each /help render, so it needs no rebuild.
+  HELP_VIDEO_BASE_URL: z.string().optional(),
+  // Public folder of the pain-point Reels (lib/pain-reels.ts): <base>/<id>.mp4 and .jpg.
+  // Unset → no "Sound familiar?" row on / and every /v/<id> 404s. Those pages are static,
+  // so a change needs a redeploy.
+  PAIN_REEL_BASE_URL: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

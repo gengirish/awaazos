@@ -8,6 +8,8 @@ import type { PaymentSlice } from "@/components/analytics/PaymentMethodBreakdown
 import type { RevenueTrendPoint } from "@/components/analytics/RevenueTrendChart";
 import type { TopItemRow } from "@/components/analytics/TopItemsList";
 import type { AnalyticsRange } from "@/components/analytics/types";
+import { AnalyticsTabs } from "@/components/profit/AnalyticsTabs";
+import { ProfitTab } from "@/components/profit/ProfitTab";
 import {
   addIstCalendarDays,
   clampRangeToPlanHistory,
@@ -19,8 +21,11 @@ import {
 import { getIstTodayStart, istDayRangeFromQuery } from "@/lib/billing-period";
 import { PLAN_LIMITS } from "@/lib/constants";
 import { billableTxnSql, billableTxnWhere } from "@/lib/drops";
+import { istDayKey } from "@/lib/expense";
 import { prisma } from "@/lib/prisma";
+import { resolveProfitPeriod } from "@/lib/profit";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
+import { storeKind } from "@/lib/store-vocabulary";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +65,21 @@ export default async function AnalyticsPage(props: Props) {
 
   const vendorId = ctx.vendor.id;
   const now = new Date();
+
+  // The Profit tab runs its own queries and none of the Sales ones below.
+  if (firstParam(searchParams.tab) === "profit") {
+    const todayKey = istDayKey(now);
+    return (
+      <ProfitTab
+        vendorId={vendorId}
+        vendorName={ctx.vendor.name}
+        kind={storeKind(ctx.vendor.stallType)}
+        period={resolveProfitPeriod(firstParam(searchParams.period), todayKey)}
+        todayKey={todayKey}
+        isOwner={ctx.staff.role === "OWNER"}
+      />
+    );
+  }
   const todayStart = getIstTodayStart(now);
 
   const planCap = planAnalyticsCap(ctx.vendor.plan);
@@ -268,6 +288,7 @@ export default async function AnalyticsPage(props: Props) {
       </header>
 
       <main id="main" className="mx-auto max-w-6xl">
+        <AnalyticsTabs active="sales" />
         <AnalyticsDashboard
           range={range}
           customFrom={customFromResolved}

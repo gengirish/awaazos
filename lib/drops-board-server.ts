@@ -36,6 +36,7 @@ export const boardOrderSelect = {
   fulfilmentType: true,
   fulfilmentStatus: true,
   deliveryAddress: true,
+  deliveryLocality: true,
   notes: true,
   paymentMethod: true,
   paymentStatus: true,
@@ -51,7 +52,9 @@ export const boardOrderSelect = {
   totalPaise: true,
   advancePaidPaise: true,
   fulfilAt: true,
+  fulfilUntil: true,
   isSample: true,
+  readyAt: true,
   outForDeliveryAt: true,
   riderName: true,
   riderToken: true,
@@ -60,7 +63,17 @@ export const boardOrderSelect = {
   buyerReceivedAt: true,
   feedback: { select: { rating: true, comment: true } },
   orderItems: {
-    select: { id: true, dropItemId: true, name: true, qty: true, priceInPaise: true, totalPaise: true },
+    select: {
+      id: true,
+      dropItemId: true,
+      menuItemId: true,
+      variantId: true,
+      name: true,
+      qty: true,
+      priceInPaise: true,
+      totalPaise: true,
+      isGift: true,
+    },
     orderBy: { id: "asc" },
   },
 } satisfies Prisma.TransactionSelect;
@@ -80,6 +93,7 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
     fulfilmentType: row.fulfilmentType,
     fulfilmentStatus: row.fulfilmentStatus,
     deliveryAddress: row.deliveryAddress,
+    deliveryLocality: row.deliveryLocality,
     notes: row.notes,
     paymentMethod: row.paymentMethod,
     paymentStatus: row.paymentStatus,
@@ -94,7 +108,9 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
     totalPaise: row.totalPaise,
     advancePaidPaise: row.advancePaidPaise,
     fulfilAt: row.fulfilAt?.toISOString() ?? null,
+    fulfilUntil: row.fulfilUntil?.toISOString() ?? null,
     isSample: row.isSample,
+    readyAt: row.readyAt?.toISOString() ?? null,
     outForDeliveryAt: row.outForDeliveryAt?.toISOString() ?? null,
     riderName: row.riderName,
     riderToken: row.riderToken,
@@ -112,6 +128,8 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
       fulfilmentStatus: row.fulfilmentStatus,
       paymentIssue,
       onlineStore: vendorTakesOnlinePayment(row.vendor, now),
+      readyAt: row.readyAt,
+      outForDeliveryAt: row.outForDeliveryAt,
     }),
     items: row.orderItems,
   };
@@ -131,7 +149,14 @@ export type BoardDrop = {
   fulfilmentEndsAt: string;
   pickupNote: string | null;
   deliveryFeePaise: number;
-  items: { id: string; name: string; emoji: string | null; maxQty: number | null }[];
+  items: {
+    id: string;
+    name: string;
+    emoji: string | null;
+    maxQty: number | null;
+    /** The product's sizes or colours in the seller's order (lib/item-variants.ts); empty = none. */
+    sizes: { id: string; label: string }[];
+  }[];
 };
 
 export type DropBoard = {
@@ -144,7 +169,15 @@ export type DropBoard = {
 const boardDropInclude = {
   items: {
     orderBy: { sortOrder: "asc" },
-    include: { menuItem: { select: { name: true, emoji: true } } },
+    include: {
+      menuItem: {
+        select: {
+          name: true,
+          emoji: true,
+          variants: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, label: true } },
+        },
+      },
+    },
   },
 } satisfies Prisma.DropInclude;
 
@@ -169,6 +202,7 @@ function toBoardDrop(drop: BoardDropRow, now: Date): BoardDrop {
       name: i.menuItem.name,
       emoji: i.menuItem.emoji,
       maxQty: i.maxQty,
+      sizes: i.menuItem.variants,
     })),
   };
 }

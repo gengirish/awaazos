@@ -7,10 +7,11 @@ import { OFFER_RULE_SELECT, offerToDto } from "@/lib/offers-server";
 import { prisma } from "@/lib/prisma";
 
 import { requireSettingsContext } from "../_context";
+import { BRAND_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Offers · Settings · AwaazOS" };
+export const metadata: Metadata = { title: `Offers · Settings · ${BRAND_NAME}` };
 
 export default async function OffersSettingsPage() {
   const { vendor, canManage, storeKind } = await requireSettingsContext();
@@ -22,7 +23,7 @@ export default async function OffersSettingsPage() {
       select: OFFER_RULE_SELECT,
     }),
     prisma.menuItem.findMany({
-      where: { vendorId: vendor.id, isAvailable: true },
+      where: { vendorId: vendor.id, isAvailable: true, archivedAt: null },
       orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, tags: true },
     }),
@@ -39,7 +40,7 @@ export default async function OffersSettingsPage() {
     <>
       <SettingsPageHeader
         title="Offers"
-        description="Run a sale on some or all items, or give a percentage off when one order has enough of the right items, like a weekly plan."
+        description="Run a sale on some or all items, or reward an order with enough of the right items with a percentage off (a weekly plan) or a free item."
       />
       <SettingsCard
         title="Your offers"

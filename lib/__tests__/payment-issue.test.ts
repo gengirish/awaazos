@@ -92,12 +92,12 @@ describe("issue rules", () => {
 });
 
 describe("the board with an open issue", () => {
-  it("stays in Needs action, even cancelled", () => {
+  it("stays under To accept, even cancelled", () => {
     expect(boardBucket({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED", paymentIssue: "paid_after_cancel" })).toBe(
-      "needs_action",
+      "new",
     );
-    expect(boardBucket({ displayState: "PAID", fulfilmentStatus: "CONFIRMED", paymentIssue: "paid_twice" })).toBe("needs_action");
-    expect(boardBucket({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED", paymentIssue: null })).toBe("closed");
+    expect(boardBucket({ displayState: "PAID", fulfilmentStatus: "CONFIRMED", paymentIssue: "paid_twice" })).toBe("new");
+    expect(boardBucket({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED", paymentIssue: null })).toBe("done");
   });
 
   const order = (paymentIssue: (typeof PAYMENT_ISSUES)[number] | null, fulfilmentStatus: "CANCELLED" | "CONFIRMED") =>

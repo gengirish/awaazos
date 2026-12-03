@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { liveDropOrderWhere, dropErrorResponse, unknownMenuItems, withVendorCookie } from "@/lib/drops-api";
+import {
+  liveDropOrderWhere,
+  dropErrorResponse,
+  unknownMenuItems,
+  withVendorCookie,
+} from "@/lib/drops-api";
 import { effectiveDropStatus } from "@/lib/drops";
 import { dbDateToYmd } from "@/lib/drops-time";
 import { prisma } from "@/lib/prisma";
@@ -52,7 +57,7 @@ export async function POST(req: NextRequest) {
     const body = dropUpsertSchema.parse(await req.json());
 
     const owned = await prisma.menuItem.findMany({
-      where: { vendorId: ctx.vendor.id, id: { in: body.items.map((i) => i.menuItemId) } },
+      where: { vendorId: ctx.vendor.id, archivedAt: null, id: { in: body.items.map((i) => i.menuItemId) } },
       select: { id: true },
     });
     const bad = unknownMenuItems(body.items, new Set(owned.map((m) => m.id)));

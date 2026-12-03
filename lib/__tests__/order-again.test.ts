@@ -56,6 +56,22 @@ describe("planOrderAgain", () => {
     ).toEqual({ kind: "drop", dropId: "soon" });
   });
 
+  it("puts back the same size, on the menu and in a drop, and names a size that can't be had", () => {
+    const sized = [
+      { menuItemId: "kurti", variantId: "m", name: "Kurti – M", qty: 2 },
+      { menuItemId: "kurti", variantId: "l", name: "Kurti – L", qty: 1 },
+      // Ordered before the kurti got sizes, or its size was deleted since.
+      { menuItemId: "kurti", variantId: null, name: "Kurti", qty: 1 },
+    ];
+    expect(planOrderAgain(sized, { ...nothing, menu: new Set(["kurti:m"]) })).toEqual({
+      scope: { kind: "menu" },
+      lines: { "kurti:m": 2 },
+      unavailable: ["Kurti – L", "Kurti"],
+    });
+    const drops = [{ dropId: "d1", items: new Map([["kurti:l", "di-kurti:l"]]) }];
+    expect(planOrderAgain(sized, { ...nothing, drops })?.lines).toEqual({ "di-kurti:l": 1 });
+  });
+
   it("adds up repeated lines and is null when nothing can be ordered", () => {
     const twice = [
       { menuItemId: "chai", name: "Chai", qty: 1 },

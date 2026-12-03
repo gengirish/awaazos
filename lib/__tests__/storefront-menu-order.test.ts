@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   MAX_LINE_QTY,
-  fulfilmentOptionsLabel,
   orderErrorMessage,
   orderStatusLabel,
   toMenuOrderLines,
@@ -33,14 +32,6 @@ describe("toMenuOrderLines", () => {
       paymentMethod: "CASH",
     });
     expect(parsed.success).toBe(true);
-  });
-});
-
-describe("fulfilmentOptionsLabel", () => {
-  it("labels each mode", () => {
-    expect(fulfilmentOptionsLabel(["DELIVERY", "PICKUP"])).toBe("Delivery or pickup");
-    expect(fulfilmentOptionsLabel(["DELIVERY"])).toBe("Delivery only");
-    expect(fulfilmentOptionsLabel(["PICKUP"])).toBe("Pickup only");
   });
 });
 
@@ -79,6 +70,24 @@ describe("orderStatusLabel — out for delivery", () => {
     expect(orderStatusLabel("DELIVERED", "DELIVERED", out).label).toBe("Delivered");
     expect(orderStatusLabel("CANCELLED", "CANCELLED", out).label).toBe("Cancelled");
     expect(orderStatusLabel("AWAITING_PAYMENT", "CONFIRMED", out).label).toBe("Waiting for payment");
+  });
+});
+
+describe("orderStatusLabel — ready for pickup", () => {
+  const ready = { fulfilmentType: "PICKUP" as const, readyForPickup: true };
+
+  it("reads Ready for pickup once the seller marked it ready, keeping the payment line", () => {
+    expect(orderStatusLabel("PAY_ON_DELIVERY", "CONFIRMED", ready)).toEqual({
+      label: "Ready for pickup",
+      hint: "Pay when you collect",
+      tone: "success",
+    });
+    expect(orderStatusLabel("PAID", "CONFIRMED", ready)).toMatchObject({ label: "Ready for pickup", hint: "Paid" });
+  });
+
+  it("not before it is accepted, nor once collected", () => {
+    expect(orderStatusLabel("PAID", "PLACED", ready).label).toBe("Paid");
+    expect(orderStatusLabel("DELIVERED", "DELIVERED", ready).label).toBe("Collected");
   });
 });
 

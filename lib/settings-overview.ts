@@ -96,6 +96,11 @@ export function surveyStatus(answered: boolean): SectionStatus {
   return answered ? { text: "Answered", on: true } : { text: "Not answered yet", on: false };
 }
 
+/** Settings → Help from support (lib/support-access.ts). `until` is the live grant's end, already formatted in IST. */
+export function supportStatus(until: string | null): SectionStatus {
+  return until ? { text: `On until ${until}`, on: true } : { text: "Off", on: false };
+}
+
 /** Settings → Customer feedback. */
 export function feedbackStatus(s: RatingSummary): SectionStatus {
   return s.count > 0
@@ -228,9 +233,9 @@ export function setupChecklist(s: SetupChecklistInput, kind: StoreKind = "food")
   if (s.dropCount <= 0 && !s.acceptMenuOrders) {
     items.push({
       id: "first_drop",
-      text: `Create your first drop or turn on ${vocab.catalogueOrders.toLowerCase()}`,
+      text: `Create your first pre-order or turn on ${vocab.catalogueOrders.toLowerCase()}`,
       href: "/drops/new",
-      linkText: "Create a drop",
+      linkText: "Create a pre-order",
       minRole: "MANAGER",
       hint: `To sell from your everyday ${vocab.catalogue} instead, the owner turns on ${vocab.catalogueOrdersTitle} in Settings → Online orders.`,
     });

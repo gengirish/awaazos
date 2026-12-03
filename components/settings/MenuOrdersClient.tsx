@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { Notice } from "@/components/ui/notice";
 import { RadioOption } from "@/components/ui/radio-option";
 import { Switch } from "@/components/ui/switch";
-import { paiseToRupees, rupeesToPaise } from "@/lib/currency";
+import { paiseToRupees } from "@/lib/currency";
+import { deliveryFeeInputToPaise } from "@/lib/delivery-areas";
 import type { MenuOrdersBlocker } from "@/lib/menu-orders-board";
 import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 import { cn } from "@/lib/utils";
@@ -36,9 +37,6 @@ const MODES: { id: FulfilmentMode; label: string }[] = [
   { id: "BOTH", label: "Both" },
 ];
 
-/** Max delivery fee the API accepts: ₹1,000 (100000 paise). */
-const MAX_FEE_PAISE = 100_000;
-
 const BLOCKER_COPY: Record<MenuOrdersBlocker, { text: string; href: string; link: string }> = {
   storefront_not_published: {
     text: "Publish your store first, so customers have a page to order from.",
@@ -62,14 +60,7 @@ function feeToInput(paise: number, mode: FulfilmentMode): string {
 
 /** "30" / "12.50" / "0" → paise, anything else (empty too) → null (invalid). */
 function feeInputToPaise(raw: string): number | null {
-  const t = raw.trim();
-  if (!/^\d{1,4}(\.\d{1,2})?$/.test(t)) return null;
-  try {
-    const p = rupeesToPaise(Number(t));
-    return p <= MAX_FEE_PAISE ? p : null;
-  } catch {
-    return null;
-  }
+  return deliveryFeeInputToPaise(raw) ?? null;
 }
 
 export function MenuOrdersClient({
@@ -168,10 +159,10 @@ export function MenuOrdersClient({
           <p className="text-xs text-muted-foreground">
             {enabled
               ? `Customers can order available ${catalogueItems} from your store page. New orders show under Orders.`
-              : `Off. Customers can only see your ${vocab.catalogue} (and order from open Drops).`}
+              : `Off. Customers can only see your ${vocab.catalogue} (and order from open pre-orders).`}
           </p>
           <p className="text-xs text-muted-foreground">
-            Hide single items from your store with &ldquo;Show online&rdquo; on the {vocab.catalogueTitle} page. Drops
+            Hide single items from your store with &ldquo;Show online&rdquo; on the {vocab.catalogueTitle} page. Pre-orders
             hide the everyday {vocab.catalogue} unless you turn on &ldquo;Also show my everyday {vocab.catalogue}&rdquo;.
           </p>
           {!isOwner && <p className="text-xs text-muted-foreground">Only the owner can change this.</p>}
@@ -259,7 +250,7 @@ export function MenuOrdersClient({
             id="menu-delivery-fee-hint"
             className={cn("text-xs", feeError ? "text-destructive" : "text-muted-foreground")}
           >
-            {feeError ?? "Added to delivery orders only. Enter 0 for free delivery."}
+            {feeError ?? "Added once to each delivery order. Pickup orders pay nothing. Enter 0 for free delivery. A delivery area with its own fee replaces this one (see Delivery areas)."}
           </p>
         </div>
       )}

@@ -23,6 +23,7 @@ model Vendor {
   upiName            String? // Name shown on UPI screen
   logoUrl            String? // Vercel Blob URL
   bannerUrl          String? // Vercel Blob URL — wide cover photo on /s/[slug] (POST /api/vendor/banner)
+  backgroundUrl      String? // Vercel Blob URL — tile repeated behind /s/[slug] (POST /api/vendor/background, lib/store-background.ts)
   plan               Plan      @default(FREE)
   planExpiresAt      DateTime?
   // End of the 30-day free trial (docs/RAZORPAY_SUBSCRIPTIONS_PLAN.md). Set at
@@ -39,6 +40,10 @@ model Vendor {
   gstin              String? // 15-char GST identifier (optional)
   isActive           Boolean   @default(true)
   onboardingDone     Boolean   @default(false)
+  // Highest first-run setup step saved (app/(onboarding)/onboarding), so a
+  // reload or another phone reopens the right one. Null before step 1 and
+  // again once onboardingDone is set.
+  onboardingStep     Int?
   // Internal demo store built for a prospect by POST /api/internal/demo-stores
   // (lib/demo-store.ts). Owned by the internal demo account until the prospect
   // claims it; excluded from platform metrics and subscriptions; noindex.
@@ -55,6 +60,10 @@ model Vendor {
   updatedAt          DateTime  @updatedAt
 
   menuItems             MenuItem[]
+  itemVariants          ItemVariant[]
+  stockPurchases        StockPurchase[]
+  expenses              Expense[]
+  menuItemImages        MenuItemImage[]
   transactions          Transaction[]
   receipts              Receipt[]
   staff                 StaffMember[]
@@ -73,8 +82,10 @@ model Vendor {
   referrals             Vendor[]             @relation("VendorReferrals")
   referralRewardsEarned ReferralReward[]     @relation("ReferralRewardReferrer")
   referralRewardFrom    ReferralReward?      @relation("ReferralRewardReferred")
+  referralCredits       ReferralCredit[]
   orderFeedback         OrderFeedback[]
   ownerSurveyResponse   OwnerSurveyResponse?
+  supportAccessGrants   SupportAccessGrant[]
 
   @@index([slug])
   @@index([referredByVendorId])
@@ -96,6 +107,7 @@ model VendorSettings {
   // Opt-in: every visitor of /s/<slug> sees a WhatsApp chat link to whatsappNumber.
   showWhatsappOnStore      Boolean        @default(false)
   instagramHandle          String? // bare, lower-case (lib/instagram.ts); linked on the storefront
+  whatsappCommunityUrl     String? // seller's own group invite / channel link, canonical (lib/whatsapp-community.ts); on store + order pages
   tagline                  String?        @db.VarChar(120) // One line under the store name on /s/[slug] (lib/store-tagline.ts)
   voiceLang                String         @default("en-IN") // hi-IN, te-IN, kn-IN, ta-IN
   receiptFooter            String? // "Thanks for visiting!"
@@ -111,6 +123,14 @@ model VendorSettings {
   menuFulfilmentMode       FulfilmentMode @default(PICKUP)
   menuDeliveryFeePaise     Int            @default(0)
   menuPickupNote           String?
+  // Weekly pickup / delivery slots for menu orders: [{ days: [0..6], start: "HH:MM", end: "HH:MM" }]
+  // (IST, 0 = Sunday). Empty = no slots, checkout asks no "when". Read only through
+  // parseMenuSlots (lib/menu-slots.ts).
+  menuSlots                Json           @default("[]")
+  // Where the store delivers: [{ name, feePaise (null = the usual fee) }], at most
+  // MAX_DELIVERY_AREAS. Empty = anywhere. Read only through parseDeliveryAreas
+  // (lib/delivery-areas.ts); drops and menu orders both use it.
+  deliveryAreas            Json           @default("[]")
   // The seller's own delivery people: [{ name, phone (E.164) }], at most
   // MAX_DELIVERY_RIDERS. Read only through parseDeliveryRiders (lib/delivery-riders.ts).
   deliveryRiders           Json           @default("[]")
@@ -130,13 +150,16 @@ model VendorSettings {
   razorpayPublicToken      String? // Checkout key, rzp_(live|test)_oauth_… — public
   razorpayTokenExpiresAt   DateTime? // access token
   razorpayRefreshExpiresAt DateTime? // refresh token; past it the seller must reconnect
-  // Platform SaaS subscription (AwaazOS's own Razorpay account, not the
+  // Platform SaaS subscription (AwaazDo's own Razorpay account, not the
   // vendor's). Written by the subscription webhook / verify route only.
   razorpaySubId            String?
   razorpaySubStatus        String? // created|authenticated|active|pending|halted|cancelled|completed|paused
   razorpaySubCancelAtEnd   Boolean        @default(false)
   billingInterval          String? // monthly | yearly
   razorpayCustomerId       String?
+  // How the Profit tab counts cost of goods (lib/expense.ts resolveCostMethod): AUTO = by
+  // storeKind() (goods ITEM_COST, kitchens SPEND), ITEM_COST = bill-line costs, SPEND = noted stock spend.
+  costMethod               String         @default("AUTO") @db.VarChar(10)
 
   @@index([razorpayAccountId])
   @@map("vendor_settings")
@@ -164,34 +187,136 @@ model SubscriptionEvent {
 
 // ─── MENU ───────────────────────────────────────────────────────────
 
-model MenuItem {
-  id           String   @id @default(cuid())
-  vendorId     String
-  vendor       Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  name         String // Display name
-  slug         String? // URL/log-safe handle, e.g. "mohabbatein-sharbat" (unique per vendor)
-  aliases      String[] @default([]) // Voice recognition aliases (e.g. ["bhel", "lays bhel"])
-  tags         String[] @default([]) // Flexible labels for filtering & Claude context (e.g. ["drinks","cold"])
-  emoji        String   @default("🍽️")
-  category     String   @default("General")
-  priceInPaise Int // ALWAYS store in paise. ₹20 = 2000
-  isAvailable  Boolean  @default(true)
-  showOnline   Boolean  @default(true) // false = counter POS only, hidden from the storefront
-  isPopular    Boolean  @default(false)
-  sortOrder    Int      @default(0)
-  imageUrl     String?
-  unit         String? // Selling unit shown after the price ("kg", "piece"); null = none
-  description  String?  @db.VarChar(200) // One line for buyers under the name on /s/[slug]; never in the voice prompt
-  hsnCode      String? // HSN/SAC; falls back to VendorSettings.hsnDefault
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+// The food mark on a store's item (lib/item-highlights.ts): the FSSAI veg / non-veg symbols, plus egg.
+enum FoodType {
+  VEG
+  NON_VEG
+  EGG
+}
 
-  orderItems OrderItem[]
-  dropItems  DropItem[]
+model MenuItem {
+  id             String    @id @default(cuid())
+  vendorId       String
+  vendor         Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name           String // Display name
+  slug           String? // URL/log-safe handle, e.g. "mohabbatein-sharbat" (unique per vendor)
+  aliases        String[]  @default([]) // Voice recognition aliases (e.g. ["bhel", "lays bhel"])
+  tags           String[]  @default([]) // Flexible labels for filtering & Claude context (e.g. ["drinks","cold"])
+  emoji          String    @default("🍽️")
+  category       String    @default("General")
+  priceInPaise   Int // ALWAYS store in paise. ₹20 = 2000
+  isAvailable    Boolean   @default(true)
+  showOnline     Boolean   @default(true) // false = counter POS only, hidden from the storefront
+  isPopular      Boolean   @default(false)
+  sortOrder      Int       @default(0)
+  imageUrl       String?
+  unit           String? // Selling unit shown after the price ("kg", "piece"); null = none
+  description    String?   @db.VarChar(200) // One line for buyers under the name on /s/[slug]; never in the voice prompt
+  // Detail sheet text (lib/item-highlights.ts): longer text, label / value highlights, and the
+  // food mark (food stores). Never in the voice prompt.
+  details        String?   @db.VarChar(1000)
+  highlights     Json? // [{ label, value }], up to 6
+  foodType       FoodType? // null = not said
+  hsnCode        String? // HSN/SAC; falls back to VendorSettings.hsnDefault
+  // Inventory (lib/inventory.ts): units on hand at the last count; null = stock not tracked.
+  // Left = stockQty − units in stock-holding OrderItems created after stockCountedAt. Never decremented.
+  stockQty       Int?
+  stockCountedAt DateTime?
+  lowStockAt     Int? // "Low stock" from this many left; null = no warning
+  // What one unit costs the seller (lib/item-cost.ts); null = not recorded. MANAGER and up only,
+  // never in a public select or the voice prompt.
+  costInPaise    Int?
+  // Deleted by the seller (DELETE /api/menu/[id]); null = on the menu. The row stays so old
+  // bills, drops and stock records keep resolving; every catalogue list filters it out.
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  orderItems     OrderItem[]
+  dropItems      DropItem[]
+  variants       ItemVariant[]
+  stockPurchases StockPurchase[]
+  images         MenuItemImage[]
 
   @@unique([vendorId, slug])
   @@index([vendorId, isAvailable])
   @@map("menu_items")
+}
+
+// Sizes or colours of one product ("Cotton kurti" in S / M / L). Rules in
+// lib/item-variants.ts. An item with variants is ordered by variant, and its
+// stock is per variant with the same derived rules as MenuItem (lib/inventory.ts);
+// the item's own stockQty is then null.
+model ItemVariant {
+  id             String    @id @default(cuid())
+  vendorId       String
+  vendor         Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  menuItemId     String
+  menuItem       MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  label          String // "M", "Red / M"; unique per item, ignoring case
+  priceInPaise   Int? // null = the item's price
+  isAvailable    Boolean   @default(true)
+  sortOrder      Int       @default(0)
+  stockQty       Int?
+  stockCountedAt DateTime?
+  lowStockAt     Int?
+  costInPaise    Int? // null = the item's cost (lib/item-cost.ts)
+  imageUrl       String? // one of the item's photos, shown when a buyer picks this colour (lib/item-variants.ts rule 8)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  orderItems     OrderItem[]
+  stockPurchases StockPurchase[]
+
+  @@index([menuItemId])
+  @@index([vendorId])
+  @@map("item_variants")
+}
+
+// ─── STOCK PURCHASES ───────────────────────────────────────────────
+//
+// One row each time the seller records stock that came in ("Received"), with
+// what each piece cost. A record only: stock left still comes from the count
+// and the orders (lib/inventory.ts), never from summing these. Rules in
+// lib/stock-purchase.ts.
+
+model StockPurchase {
+  id              String       @id @default(cuid())
+  vendorId        String
+  vendor          Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  menuItemId      String
+  menuItem        MenuItem     @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  variantId       String?
+  variant         ItemVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  variantLabel    String? // Snapshot of the size / colour, kept when it is deleted
+  qty             Int
+  unitCostInPaise Int? // null = no cost recorded for this purchase
+  purchasedAt     DateTime     @default(now())
+  createdByUserId String?
+  createdAt       DateTime     @default(now())
+
+  @@index([vendorId, purchasedAt])
+  @@index([menuItemId, purchasedAt])
+  @@index([variantId])
+  @@map("stock_purchases")
+}
+
+// Extra photos of one item, after its cover (lib/item-photos.ts). MenuItem.imageUrl stays the cover
+// and is always the first photo, so the POS, voice, receipts and link previews read nothing new.
+// At most MAX_ITEM_PHOTOS in all, cover included. Public on the store page.
+model MenuItemImage {
+  id         String   @id @default(cuid())
+  vendorId   String
+  vendor     Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  url        String
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([vendorId, menuItemId])
+  @@index([menuItemId, sortOrder])
+  @@map("menu_item_images")
 }
 
 // ─── OFFERS (quantity-based plan discounts) ────────────────────────
@@ -214,7 +339,9 @@ model Offer {
   requiredTag     String? // Optional: at least requiredTagQty of the eligible units carry this tag
   requiredTagQty  Int               @default(0)
   discountType    OfferDiscountType @default(PERCENT)
-  percentBps      Int // 1000 = 10%
+  percentBps      Int // 1000 = 10%; 0 for FREE_ITEM
+  freeItemId      String? // MenuItem given free, when discountType = FREE_ITEM (no FK: a deleted item just stops the offer)
+  freeItemQty     Int               @default(1)
   onMenuOrders    Boolean           @default(true) // Storefront "order from menu"
   onDrops         Boolean           @default(true)
   onPos           Boolean           @default(true)
@@ -261,6 +388,7 @@ model Drop {
 
   items        DropItem[]
   transactions Transaction[]
+  expenses     Expense[]
 
   @@index([vendorId, date])
   @@index([vendorId, status])
@@ -293,13 +421,16 @@ model DropItem {
 // Tokens and session ids are stored only as SHA-256 hashes.
 
 model Customer {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String?
-  phone        String? // E.164; PII
-  savedAddress String? // PII
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  phone         String? // E.164; PII
+  savedAddress  String? // PII. The address line; locality / landmark / pincode beside it.
+  savedLocality String? // PII
+  savedLandmark String? // PII
+  savedPincode  String?  @db.VarChar(6) // PII
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   sessions     CustomerSession[]
   loginTokens  CustomerLoginToken[]
@@ -408,10 +539,13 @@ model Transaction {
   // When the buyer wants it (cake for a party): a menu order's own date. Drop
   // orders use the drop's window instead. Null = as soon as ready.
   fulfilAt          DateTime?
+  // End of the slot the buyer picked (lib/menu-slots.ts); fulfilAt is its start.
+  // Null with fulfilAt = a single time (demo orders), both null = no slot chosen.
+  fulfilUntil       DateTime?
   // Demo-store sample order (lib/demo-store.ts). On handover they are archived
   // (archivedAt set, hidden from every list) or deleted.
   isSample          Boolean       @default(false)
-  // Where a storefront order came from (lib/order-channel.ts): "instagram" or null.
+  // Where a storefront order came from (lib/order-channel.ts): "instagram", "whatsapp", "facebook" or null.
   orderChannel      String?       @db.VarChar(20)
   archivedAt        DateTime?
 
@@ -420,9 +554,16 @@ model Transaction {
   drop             Drop?             @relation(fields: [dropId], references: [id], onDelete: SetNull)
   fulfilmentStatus FulfilmentStatus?
   fulfilmentType   FulfilmentType?
-  deliveryAddress  String? // PII — never logged, never sent to an LLM
+  deliveryAddress  String? // PII — never logged, never sent to an LLM. The full address as one text (lib/delivery-address.ts).
+  // Its parts, from checkouts since 2026-11 (older orders have deliveryAddress only).
+  deliveryLocality String? // PII
+  deliveryLandmark String? // PII
+  deliveryPincode  String?           @db.VarChar(6) // PII
   deliveryFeePaise Int               @default(0)
   orderToken       String?           @unique // Unguessable handle for the buyer's order page
+  // A pickup order packed and waiting ("Mark ready"), the board's Ready stage.
+  // A stamp like outForDeliveryAt: the order stays CONFIRMED. Cleared by "Not ready".
+  readyAt          DateTime?
   // A delivery order handed to a rider ("Out for delivery"). A stamp, not a
   // FulfilmentStatus: the order stays CONFIRMED for stock, payment and lists.
   outForDeliveryAt DateTime?
@@ -433,9 +574,17 @@ model Transaction {
   riderToken       String?           @unique
   // The buyer tapped "I've received my order" on their order page.
   buyerReceivedAt  DateTime?
+  // When the order was marked DELIVERED (cleared by undeliver). Inventory counts use it:
+  // an order handed over after a stock count left the shelf the count included (lib/inventory.ts).
+  deliveredAt      DateTime?
   customerId       String?
   customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
   cancelledAt      DateTime?
+
+  // Counter cash sale: what the customer handed over and the change returned
+  // (lib/cash-tender.ts). Null when the vendor didn't enter it, and for UPI.
+  cashReceivedPaise Int?
+  changeGivenPaise  Int?
 
   // POS offline outbox (docs/PWA_OFFLINE_PLAN.md): device-generated uuid for a
   // counter sale. Dedupes replays for as long as the row exists, unlike the
@@ -523,20 +672,26 @@ model CustomRazorpayPlan {
 }
 
 model OrderItem {
-  id            String      @id @default(cuid())
+  id            String       @id @default(cuid())
   transactionId String
-  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  transaction   Transaction  @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   menuItemId    String?
-  menuItem      MenuItem?   @relation(fields: [menuItemId], references: [id])
+  menuItem      MenuItem?    @relation(fields: [menuItemId], references: [id])
   dropItemId    String? // Set on storefront orders; drives stock counts
-  dropItem      DropItem?   @relation(fields: [dropItemId], references: [id], onDelete: SetNull)
+  dropItem      DropItem?    @relation(fields: [dropItemId], references: [id], onDelete: SetNull)
+  variantId     String? // The size / colour sold (lib/item-variants.ts); its stock counts per variant
+  variant       ItemVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
   name          String // Snapshot at time of sale
   priceInPaise  Int
-  qty           Int         @default(1)
+  qty           Int          @default(1)
   totalPaise    Int // priceInPaise * qty
-  discountPaise Int         @default(0) // This line's share of Transaction.discountPaise
+  discountPaise Int          @default(0) // This line's share of Transaction.discountPaise
+  isGift        Boolean      @default(false) // A FREE_ITEM offer's gift: priced 0, never re-ordered
+  costInPaise   Int? // Per unit, snapshot of the item's or size's cost when the line was created; null = none recorded
 
   @@index([transactionId])
+  @@index([menuItemId])
+  @@index([variantId])
   @@map("order_items")
 }
 
@@ -893,6 +1048,7 @@ enum OfferDiscountType {
   PERCENT
   FIXED_AMOUNT // Reserved; not accepted yet
   BUNDLE_PRICE // Reserved; not accepted yet
+  FREE_ITEM // freeItemId given free once the order qualifies (lib/offers.ts)
 }
 
 enum PaymentMethod {
@@ -916,7 +1072,7 @@ enum PaymentStatus {
 }
 
 enum OrderSource {
-  VOICE // Via AI voice (AwaazOS core)
+  VOICE // Via AI voice (AwaazDo core)
   MANUAL // Quick-add tap grid
   WHATSAPP // Future: WhatsApp ordering
   STOREFRONT // Pre-order placed by a buyer on /s/[slug]
@@ -964,8 +1120,10 @@ model ReferralReward {
   referrerVendorId String
   referredVendorId String               @unique
   months           Int // 1, or 2 when the referred store paid yearly
+  // Of `months`, how many a refund of the referrer's own charge has used (ReferralCredit).
+  monthsUsed       Int                  @default(0)
   status           ReferralRewardStatus @default(EARNED)
-  // How it was redeemed: "trial_extension" | "subscribe_start"; null while EARNED.
+  // How it was redeemed: "trial_extension" | "subscribe_start" | "charge_refund"; null while EARNED.
   redeemedVia      String?
   // The referred store's first-charge event (SubscriptionEvent.razorpayEventId).
   sourceEventId    String
@@ -983,4 +1141,165 @@ model ReferralReward {
 enum ReferralRewardStatus {
   EARNED // banked, not yet applied
   REDEEMED // applied as free time
+}
+
+/// A paying referrer's free month: one of its own subscription charges, refunded
+/// (lib/referral.ts, "Free months for a paying store"). Written in the charge's
+/// transaction; the Razorpay refund runs after commit (settleReferralCredit).
+model ReferralCredit {
+  id               String               @id @default(cuid())
+  vendorId         String
+  // The charge being refunded. Unique, so one payment is credited once.
+  paymentId        String               @unique
+  // SubscriptionEvent.razorpayEventId of that charge.
+  sourceEventId    String               @unique
+  chargePaise      Int
+  refundPaise      Int
+  months           Int
+  status           ReferralCreditStatus @default(PENDING)
+  razorpayRefundId String?
+  // Razorpay's error description from the last failed attempt; never buyer data.
+  lastError        String?
+  createdAt        DateTime             @default(now())
+  refundedAt       DateTime?
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([vendorId, createdAt])
+  @@map("referral_credits")
+}
+
+enum ReferralCreditStatus {
+  PENDING // recorded, refund not yet confirmed by Razorpay
+  REFUNDED
+}
+
+// ─── /admin/bets (docs/admin-redesign/PHASE-4.md) ─────────────────────────────
+
+enum BetComparator {
+  GTE // the metric must reach the target or more
+  LTE // the metric must stay at the target or less
+}
+
+enum BetDecision {
+  PENDING
+  KEEP
+  KILL
+}
+
+enum TimelineMarkerKind {
+  OUTREACH
+  EVENT
+  LAUNCH
+}
+
+// A product bet the founders track on /admin/bets: a hypothesis tied to one metric
+// (lib/admin-bets.ts), a target and a deadline, then a keep / kill decision.
+// Platform data, not tenant data: no vendorId.
+model AdminBet {
+  id          String        @id @default(cuid())
+  title       String        @db.VarChar(80)
+  hypothesis  String        @db.VarChar(500)
+  metricKey   String        @db.VarChar(40)
+  // In the metric's unit (BET_METRICS): basis points for a share, a count, or paise.
+  targetValue Int
+  comparator  BetComparator
+  // IST calendar day, inclusive: "by 15/12/2026" means through the end of that day.
+  deadline    DateTime      @db.Date
+  decision    BetDecision   @default(PENDING)
+  notes       String?       @db.VarChar(1000)
+  // The admin's User.id, as written; no relation, so deleting an admin keeps the bet.
+  createdById String?
+  updatedById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([deadline])
+  @@map("admin_bets")
+}
+
+// A go-to-market moment an admin marks on the /admin/bets timeline (an outreach
+// push, an event, a launch). Demo stores and first paid bills are marked
+// automatically from their own rows and are not stored here.
+model AdminTimelineMarker {
+  id          String             @id @default(cuid())
+  kind        TimelineMarkerKind
+  label       String             @db.VarChar(60)
+  note        String?            @db.VarChar(300)
+  // IST calendar day.
+  occurredOn  DateTime           @db.Date
+  createdById String?
+  createdAt   DateTime           @default(now())
+
+  @@index([occurredOn])
+  @@map("admin_timeline_markers")
+}
+
+// ─── EXPENSES (docs/PROFIT_AND_LOSS_PLAN.md) ────────────────────────
+
+// Money a seller spent running the store (packaging, gas, rider, ads, rent…), or
+// on stock / ingredients. Rules in lib/expense.ts. A repeating cost is one row,
+// counted once per IST month on read (expandExpenses); nothing writes next
+// month's row. Profit is derived on read (lib/profit.ts), never stored.
+model Expense {
+  id              String    @id @default(cuid())
+  vendorId        String
+  vendor          Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  amountPaise     Int
+  category        String    @db.VarChar(20) // EXPENSE_CATEGORIES in lib/expense.ts
+  spentOn         DateTime  @db.Date // IST calendar day
+  note            String?   @db.VarChar(120)
+  // Spent on this pre-order (phase 3). Never on a repeating row.
+  dropId          String?
+  drop            Drop?     @relation(fields: [dropId], references: [id], onDelete: SetNull)
+  repeatsMonthly  Boolean   @default(false)
+  endedOn         DateTime? @db.Date // Repeating row stopped: last IST day it still counts
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([vendorId, spentOn])
+  @@index([dropId])
+  @@map("expenses")
+}
+
+// ─── SUPPORT ACCESS (docs/SUPPORT_VIEW_PLAN.md) ──────────────────────
+// The store's OWNER lets platform support look at the store, read-only, until
+// `endsAt` (Settings → Help from support). Live while now < endsAt and
+// revokedAt is null, compared on every read: nothing is written when it ends.
+// Rules in lib/support-access.ts.
+model SupportAccessGrant {
+  id              String             @id @default(cuid())
+  vendorId        String
+  vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  // The OWNER who switched it on. Plain id: the record outlives the account.
+  grantedByUserId String
+  startsAt        DateTime           @default(now())
+  endsAt          DateTime
+  // The owner tapped "Turn off now".
+  revokedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  logs            SupportAccessLog[]
+
+  @@index([vendorId, endsAt])
+  @@map("support_access_grants")
+}
+
+// One row per support page view under a grant, shown to the owner under the
+// switch. Screen and time only: never a query string or buyer data.
+model SupportAccessLog {
+  id          String             @id @default(cuid())
+  grantId     String
+  grant       SupportAccessGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  // Denormalised for the owner's list.
+  vendorId    String
+  adminUserId String
+  // lib/support-access.ts SUPPORT_VIEWS
+  view        String
+  createdAt   DateTime           @default(now())
+
+  @@index([vendorId, createdAt])
+  @@index([grantId])
+  @@map("support_access_logs")
 }

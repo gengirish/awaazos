@@ -12,6 +12,9 @@
  * of onboarding, the manifest's `start_url` — points at HOME_PATH instead. An
  * explicit `callbackUrl` or deep link never goes through here, so it still wins.
  *
+ * The first line is enforced beyond landings too: every vendor page sends an
+ * unfinished store to /onboarding (app/(vendor)/_shell-context.ts).
+ *
  * Not routed through here: the "a cashier can't open this page" bounces on the
  * drops pages. Those are permission fallbacks, not landings, and stay on /pos
  * (a page every role can open, whatever the store's setup state).
@@ -34,4 +37,25 @@ export type HomeInput = {
 export function resolveHomePath(input: HomeInput): HomeDestination {
   if (!input.onboardingDone) return "/onboarding";
   return input.publishStorefront === true ? "/orders" : "/pos";
+}
+
+/**
+ * Where to go after sign-in or sign-up: `?callbackUrl=` when it is a path on
+ * this site, otherwise HOME_PATH. Anything that could leave the origin
+ * (`//evil.com`, `/\evil.com`, `https://…`, encoded slashes, control
+ * characters) is refused, so the link can't be used as an open redirect.
+ */
+export function safeCallbackPath(raw: string | null | undefined): string {
+  if (!raw || raw.length > 512) return HOME_PATH;
+  if (!raw.startsWith("/") || raw.startsWith("//")) return HOME_PATH;
+  if (raw.includes("\\") || /%(2f|5c)/i.test(raw)) return HOME_PATH;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\s]/.test(raw)) return HOME_PATH;
+  const base = "https://awaazos.invalid";
+  try {
+    const url = new URL(raw, base);
+    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : HOME_PATH;
+  } catch {
+    return HOME_PATH;
+  }
 }

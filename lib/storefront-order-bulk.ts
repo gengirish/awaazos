@@ -41,6 +41,10 @@ const FAILURE_CODE: Record<OrderActionErrorCode, BulkFailureCode> = {
   // Neither can happen: money actions never go through bulk.
   manager_required: "error",
   refund_failed: "error",
+  // Corrective actions only, which bulk never runs.
+  paid_online: "invalid_state",
+  sold_out: "invalid_state",
+  out_of_stock: "invalid_state",
 };
 
 export async function runBulkStorefrontOrderAction(args: {

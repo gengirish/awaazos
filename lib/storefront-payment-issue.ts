@@ -5,7 +5,8 @@
  *
  * Normally that is `markOrderPaid`. The three ways it goes wrong stay on the order
  * for the seller to answer. Everything is decided inside one transaction under the
- * drop's row lock (the lock placement takes), so "oversold" can't race a new order.
+ * locks placement takes (the drop row, then tracked items, then tracked sizes), so
+ * "oversold" can't race a new order.
  * The first issue recorded stays until it is answered; the push goes out once.
  */
 
@@ -13,6 +14,13 @@ import type { Prisma } from "@prisma/client";
 
 import { markOrderPaid, orderHoldsStock, soldQtyByDropItem } from "@/lib/drops";
 import { bumpOrderSignal } from "@/lib/drops-signal";
+import {
+  lockTrackedMenuItems,
+  lockTrackedVariants,
+  stockLeftByMenuItem,
+  stockLeftByVariant,
+  type TrackedItem,
+} from "@/lib/inventory-server";
 import { issueForUnappliedCapture, type PaymentIssue } from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
 import { notifyVendorInBackground, paymentIssuePayload } from "@/lib/push";
@@ -38,6 +46,25 @@ async function dropIsOversold(
   if (items.length === 0) return false;
   const sold = await soldQtyByDropItem(tx, dropId, now);
   return items.some((i) => (sold.get(i.id) ?? 0) > (i.maxQty ?? 0));
+}
+
+/**
+ * Tracked stock (lib/inventory.ts) this paid order took below zero. Its units count
+ * again once it is paid, so "left < 0" means the shelf can't cover it. A count the
+ * counter had already oversold flags too: either way the seller has to look.
+ */
+async function trackedStockIsOversold(
+  tx: Prisma.TransactionClient,
+  vendorId: string,
+  items: TrackedItem[],
+  variants: TrackedItem[],
+  now: Date,
+): Promise<boolean> {
+  const left = [
+    ...(items.length ? (await stockLeftByMenuItem(tx, vendorId, items, now)).values() : []),
+    ...(variants.length ? (await stockLeftByVariant(tx, vendorId, variants, now)).values() : []),
+  ];
+  return left.some((n) => n < 0);
 }
 
 export async function applyRazorpayCapture(args: {
@@ -74,18 +101,38 @@ export async function applyRazorpayCapture(args: {
         razorpayPaymentId: true,
         paymentIssue: true,
         paymentIssuePaymentId: true,
-        orderItems: { select: { dropItemId: true } },
+        orderItems: { select: { dropItemId: true, menuItemId: true, variantId: true } },
       },
     });
     const holdLapsed = !orderHoldsStock(order, now);
+    // A lapsed hold gave its stock back, so paying now can take more than is left.
+    // Lock tracked rows in placement's order (after the drop row): items, then sizes.
+    let trackedItems: TrackedItem[] = [];
+    let trackedVariants: TrackedItem[] = [];
+    if (holdLapsed) {
+      trackedItems = await lockTrackedMenuItems(
+        tx,
+        vendorId,
+        order.orderItems.flatMap((i) => (i.menuItemId ? [i.menuItemId] : [])),
+      );
+      trackedVariants = await lockTrackedVariants(
+        tx,
+        vendorId,
+        order.orderItems.flatMap((i) => (i.variantId ? [i.variantId] : [])),
+      );
+    }
 
     const marked = await markOrderPaid(tx, { vendorId, transactionId, razorpayOrderId, razorpayPaymentId, now });
 
     let issue: PaymentIssue | null = null;
     if (marked) {
-      // A menu order has no stock to oversell, so a late payment is just a payment.
+      // A late payment oversells a drop's cap or tracked stock (menu or drop); else it is just a payment.
       const itemIds = order.orderItems.flatMap((i) => (i.dropItemId ? [i.dropItemId] : []));
-      if (holdLapsed && head.dropId && (await dropIsOversold(tx, head.dropId, itemIds, now))) {
+      if (
+        holdLapsed &&
+        ((head.dropId && (await dropIsOversold(tx, head.dropId, itemIds, now))) ||
+          (await trackedStockIsOversold(tx, vendorId, trackedItems, trackedVariants, now)))
+      ) {
         issue = "paid_late_oversold";
       }
     } else {

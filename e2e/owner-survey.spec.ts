@@ -43,6 +43,10 @@ test.describe("owner survey", () => {
     await page.getByLabel(/Anything else we should build/).fill("Rider tracking");
     await page.getByRole("button", { name: "Send my answers" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible();
+    // A seller gets the Help film for the job that hurts most (lib/survey-film.ts), not a sign-up Reel.
+    const film = page.getByRole("region", { name: /For “Checking who has paid”: Check a UPI payment/ });
+    await expect(film.locator("video")).toHaveAttribute("src", "/help-videos/b4-check-upi-payment.mp4");
+    await expect(film.getByRole("link", { name: "More videos in Help" })).toHaveAttribute("href", "/help");
 
     await page.goto("/orders");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
@@ -112,6 +116,32 @@ test.describe("public survey link", () => {
     await expect(page.getByRole("button", { name: "Send my answers" })).toHaveCount(0);
   });
 
+  test("the thank-you answers with the Reel for the problem that hurts most", async ({ page }) => {
+    await page.goto("/survey");
+    await page.getByLabel("Checking who has paid").check();
+    await page.getByRole("group", { name: /how many orders/ }).getByLabel("10 to 30").check();
+    await page.getByRole("group", { name: /most orders you can handle/ }).getByLabel("30 to 80").check();
+    await page.getByRole("group", { name: /what would you pay/ }).getByLabel("₹199 to ₹499").check();
+    await page.getByRole("button", { name: "Send my answers" }).click();
+
+    const thanks = page.getByRole("region", { name: "Thank you. We read every answer." });
+    await expect(thanks.getByRole("heading", { name: "Thank you. We read every answer." })).toBeFocused();
+    await expect(thanks).toContainText("Here's how sellers fix “Checking who has paid”");
+    const video = thanks.locator("video");
+    await expect(video).toHaveAttribute("src", "/pain-reels/payment_matching.mp4");
+    await expect(video).toHaveAttribute("preload", "none");
+    // No store type is asked, so the other stores' versions are a link away.
+    await expect(thanks.getByRole("link", { name: "Watch the jewellery version" })).toHaveAttribute(
+      "href",
+      "/v/jewellery-payment_matching",
+    );
+    await expect(thanks.getByRole("link", { name: "Watch the clothing version" })).toHaveAttribute(
+      "href",
+      "/v/clothing-payment_matching",
+    );
+    await expect(thanks.getByRole("link", { name: /^Start / })).toHaveAttribute("href", "/sign-up");
+  });
+
   test("the API rejects a bad answer and takes a good one", async ({ request }) => {
     const bad = await request.post("/api/survey", {
       data: { ...ANSWERS, topPain: "overselling" },
@@ -163,7 +193,10 @@ test.describe("a store's own price", () => {
       const ownerContext = await browser.newContext(CONTEXT_OPTIONS);
       const ownerPage = await ownerContext.newPage();
       await signIn(ownerPage, store, "/settings/billing");
-      await expect(ownerPage.getByRole("button", { name: /Starter monthly/ })).toContainText("₹765.82");
+      // The plan picker states the price with GST in one line; the button only names the plan.
+      const youPay = ownerPage.getByText(/You pay .* with GST/);
+      await expect(ownerPage.getByRole("button", { name: /Starter monthly/ })).toBeVisible();
+      await expect(youPay).toContainText("₹765.82");
 
       const saved = await ownerPage.request.put("/api/vendor/survey", {
         data: { ...ANSWERS, comment: "Rider tracking" },
@@ -188,6 +221,8 @@ test.describe("a store's own price", () => {
       const answer = page.getByRole("listitem").filter({ hasText: store.stallName });
       await expect(answer).toContainText("Rider tracking");
       await answer.getByRole("link", { name: "Set price" }).click();
+      // The link opens the stores page; wait for it so the row below isn't the survey's own list item.
+      await page.waitForURL(/\/admin\/vendors/);
 
       const row = page.getByRole("listitem").filter({ hasText: store.stallName });
       await expect(row).toContainText("Booking delivery and briefing riders");
@@ -210,15 +245,18 @@ test.describe("a store's own price", () => {
 
       // The owner's billing page now carries the store's price, both cycles.
       await ownerPage.reload();
-      await expect(ownerPage.getByRole("button", { name: /Starter monthly/ })).toContainText("₹234.82");
-      await expect(ownerPage.getByRole("button", { name: /Starter yearly/ })).toContainText("₹2,348.20");
+      await expect(youPay).toContainText("₹234.82");
+      await ownerPage.getByRole("radio", { name: /Yearly/ }).check();
+      await expect(ownerPage.getByRole("button", { name: /Starter yearly/ })).toBeVisible();
+      await expect(youPay).toContainText("₹2,348.20");
 
       // And back: the list price again.
       await row.getByRole("button", { name: "Back to list price" }).click();
       await dialog.getByRole("button", { name: "Save price" }).click();
       await expect(row).toContainText("On the list price");
       await ownerPage.reload();
-      await expect(ownerPage.getByRole("button", { name: /Starter monthly/ })).toContainText("₹765.82");
+      await ownerPage.getByRole("radio", { name: "Monthly" }).check();
+      await expect(youPay).toContainText("₹765.82");
 
       await ownerContext.close();
     });

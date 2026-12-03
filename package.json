@@ -4,14 +4,19 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && node scripts/check-migrations.mjs && next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "demo:record": "playwright test --config playwright.demo.config.ts",
+    "demo:render": "node scripts/demo-videos/render.mjs",
+    "demo:voice:prep": "node scripts/demo-videos/voice.mjs prep",
+    "demo:voice": "node scripts/demo-videos/voice.mjs narrate",
     "db:push": "prisma db push",
+    "db:check": "node scripts/check-migrations.mjs --force",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "worker": "tsx workers/index.ts",
@@ -23,6 +28,9 @@
     "razorpay:create-plans": "tsx scripts/razorpay-create-plans.ts",
     "billing:keep-signup-price": "tsx scripts/keep-signup-price.ts",
     "seed:quiche-plans": "tsx scripts/seed-quiche-plans.ts",
+    "seed:demo-store": "tsx scripts/seed-demo-store.ts",
+    "demo:fix-store-kind": "tsx scripts/fix-demo-store-kind.ts",
+    "help-videos:publish": "tsx scripts/publish-help-videos.ts",
     "test:golden": "vitest run tests/golden/parse-order/live.test.ts",
     "test:golden:validate": "vitest run tests/golden/parse-order/validate.test.ts",
     "test:golden:drop": "vitest run tests/golden/parse-drop/live.test.ts",
@@ -31,17 +39,19 @@
     "test:golden:menu:validate": "vitest run tests/golden/parse-menu/validate.test.ts",
     "test:golden:stt": "vitest run tests/golden/stt/live.test.ts",
     "test:golden:stt:validate": "vitest run tests/golden/stt/validate.test.ts",
-    "test:drops:db": "node -e \"process.env.DROPS_DB_TEST='1';process.exit(require('child_process').spawnSync('npx vitest run --no-file-parallelism lib/__tests__/drops.db.test.ts lib/__tests__/drop-open-publish.db.test.ts lib/__tests__/menu-orders.db.test.ts lib/__tests__/menu-visibility.db.test.ts lib/__tests__/everyday-menu-control.db.test.ts lib/__tests__/storefront-orders.db.test.ts lib/__tests__/push.db.test.ts lib/__tests__/push-routes.db.test.ts lib/__tests__/payment-guard.db.test.ts lib/__tests__/menu-bulk.db.test.ts lib/__tests__/subscription-webhook.db.test.ts lib/__tests__/subscription-verify.db.test.ts lib/__tests__/offers.db.test.ts lib/__tests__/admin-free-access.db.test.ts lib/__tests__/demo-stores.db.test.ts lib/__tests__/demo-store-image.db.test.ts lib/__tests__/admin-store-insights.db.test.ts lib/__tests__/admin-outreach.db.test.ts lib/__tests__/demo-pipeline.db.test.ts lib/__tests__/rider-delivery.db.test.ts lib/__tests__/referral.db.test.ts lib/__tests__/trial-alerts.db.test.ts lib/__tests__/order-channel.db.test.ts lib/__tests__/owner-survey.db.test.ts',{stdio:'inherit',shell:true}).status ?? 1)\"",
+    "test:drops:db": "node -e \"process.env.DROPS_DB_TEST='1';process.exit(require('child_process').spawnSync('npx vitest run --no-file-parallelism lib/__tests__/drops.db.test.ts lib/__tests__/drop-open-publish.db.test.ts lib/__tests__/menu-orders.db.test.ts lib/__tests__/inventory.db.test.ts lib/__tests__/item-variants.db.test.ts lib/__tests__/item-cost.db.test.ts lib/__tests__/stock-purchase.db.test.ts lib/__tests__/expense.db.test.ts lib/__tests__/menu-visibility.db.test.ts lib/__tests__/everyday-menu-control.db.test.ts lib/__tests__/storefront-orders.db.test.ts lib/__tests__/push.db.test.ts lib/__tests__/push-routes.db.test.ts lib/__tests__/payment-guard.db.test.ts lib/__tests__/menu-bulk.db.test.ts lib/__tests__/subscription-webhook.db.test.ts lib/__tests__/subscription-verify.db.test.ts lib/__tests__/offers.db.test.ts lib/__tests__/admin-free-access.db.test.ts lib/__tests__/demo-stores.db.test.ts lib/__tests__/demo-store-image.db.test.ts lib/__tests__/admin-store-insights.db.test.ts lib/__tests__/admin-outreach.db.test.ts lib/__tests__/demo-pipeline.db.test.ts lib/__tests__/rider-delivery.db.test.ts lib/__tests__/referral.db.test.ts lib/__tests__/trial-alerts.db.test.ts lib/__tests__/order-channel.db.test.ts lib/__tests__/owner-survey.db.test.ts lib/__tests__/retention.db.test.ts',{stdio:'inherit',shell:true}).status ?? 1)\"",
     "test:referrals:db": "node -e \"process.env.DROPS_DB_TEST='1';process.exit(require('child_process').spawnSync('npx vitest run --no-file-parallelism lib/__tests__/referral.db.test.ts',{stdio:'inherit',shell:true}).status ?? 1)\"",
     "perf:budget": "node scripts/check-bundle-budget.mjs",
     "perf:lighthouse": "node scripts/perf-lighthouse.mjs",
     "precommit:checks": "lint-staged",
-    "prepare": "husky"
+    "prepare": "husky",
+    "pain-reels:render": "tsx scripts/render-pain-reels.ts",
+    "pain-reels:publish": "tsx scripts/publish-pain-reels.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.132.1",
     "@auth/prisma-adapter": "^2.11.3",
-    "@hookform/resolvers": "^3.9.1",
+    "@hookform/resolvers": "^7.0.9",
     "@khmyznikov/pwa-install": "0.7.0",
     "@prisma/client": "^6.3.1",
     "@radix-ui/react-dialog": "^1.1.4",
@@ -53,7 +63,7 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@sentry/nextjs": "^10.50.0",
     "@sentry/node": "^10.50.0",
-    "@upstash/redis": "^1.37.0",
+    "@upstash/redis": "^1.41.0",
     "@vercel/blob": "^2.8.1",
     "@vercel/functions": "^3.9.11",
     "bcryptjs": "^2.4.3",
@@ -71,7 +81,7 @@
     "razorpay": "^2.9.5",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-hook-form": "^7.54.2",
+    "react-hook-form": "^7.91.0",
     "recharts": "^2.15.0",
     "sonner": "^1.7.1",
     "tailwind-merge": "^2.6.0",
@@ -81,8 +91,9 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3.3.7",
-    "@next/bundle-analyzer": "^15.5.27",
+    "@next/bundle-analyzer": "^16.4.6",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/bcryptjs": "^2.4.6",
@@ -117,6 +128,9 @@
     },
     "@next/eslint-plugin-next": {
       "fast-glob": "npm:tinyglobby@^0.2.17"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.5"
     }
   }
 }

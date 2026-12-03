@@ -16,6 +16,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
 import { paiseToRupees, rupeesToPaise } from "@/lib/currency";
+import { isCommitEnter } from "@/lib/ime-enter";
 import type { StoreVocabulary } from "@/lib/store-vocabulary";
 
 /** The menu row the drop form needs for a dish added from here. */
@@ -124,7 +125,7 @@ export function AddMenuItemDialog({ spokenName, onClose, onAdded, vocab }: AddMe
   }
 
   function saveOnEnter(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key !== "Enter") return;
+    if (!isCommitEnter(e)) return;
     e.preventDefault();
     void save();
   }
@@ -135,7 +136,7 @@ export function AddMenuItemDialog({ spokenName, onClose, onAdded, vocab }: AddMe
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Add to your {vocab.catalogue}</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            It is saved to your {vocab.catalogue} and ticked for this drop. You can add a photo and more on the{" "}
+            It is saved to your {vocab.catalogue} and ticked for this pre-order. You can add a photo and more on the{" "}
             {vocab.catalogueTitle} page later.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>

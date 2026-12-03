@@ -40,6 +40,14 @@ describe("sendDemoClaimEmail", () => {
     expect(body.labels).toEqual(["demo-claim", "transactional"]);
   });
 
+  it("says how to reach us and sends replies to the support inbox", async () => {
+    await sendDemoClaimEmail(INPUT);
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(body.reply_to).toEqual(["hello@awaazdo.store"]);
+    expect(body.text).toContain("WhatsApp us on +91 85559 60837");
+    expect(body.html).toContain('href="https://wa.me/918555960837?text=');
+  });
+
   it("escapes the store name in the HTML", async () => {
     await sendDemoClaimEmail(INPUT);
     const { html } = JSON.parse(fetchMock.mock.calls[0]![1].body as string);

@@ -4,13 +4,20 @@ import {
   applyOffers,
   discountLabel,
   formatPercentBps,
+  giftBaseName,
+  giftLineName,
   isSaleOffer,
   OFFER_NAME_MAX,
+  offerGiftText,
   offerIsLive,
   offerNudgeText,
+  offerRuleSummary,
+  offerSetAsideText,
   offerSummary,
+  overlappingOffers,
   resolveOffers,
   salePriceFor,
+  withGiftsThatFit,
   type OfferLine,
   type OfferRule,
 } from "@/lib/offers";
@@ -39,6 +46,8 @@ function rule(over: Partial<OfferRule> & Pick<OfferRule, "id" | "name">): OfferR
     requiredTagQty: 1,
     discountType: "PERCENT",
     percentBps: 1000,
+    freeItemId: null,
+    freeItemQty: 1,
     onMenuOrders: true,
     onDrops: true,
     onPos: true,
@@ -303,6 +312,19 @@ describe("sales — offers that need no quantity", () => {
     const tie = applyOffers(four, offers([QUICHE_10, WEEKLY]));
     expect(tie.applied!.offerId).toBe("quiche10");
     expect(tie.discountTotalPaise).toBe(2800);
+    expect(tie.setAsideSales).toBeNull();
+  });
+
+  it("says which sale a winning plan set aside, so the cart can explain its prices", () => {
+    const four = cart({ q_pcc: 1, q_rbz: 1, q_pcz: 1, q_psp: 1 });
+    const q5 = sale({ id: "q5", name: "Quiche 5%", eligibility: "TAG", eligibleTag: "quiche", percentBps: 500 });
+    const r = applyOffers(four, offers([q5, WEEKLY]));
+    expect(r.setAsideSales).toMatchObject({ offerId: "q5", name: "Quiche 5%", discountPaise: 1400 });
+    expect(offerSetAsideText(r)).toBe("Weekly Plan (₹28.00 off) instead of Quiche 5% (₹14.00 off): offers don't combine.");
+    // No plan in play: nothing was set aside.
+    const salesOnly = applyOffers(four, offers([q5]));
+    expect(salesOnly.setAsideSales).toBeNull();
+    expect(offerSetAsideText(salesOnly)).toBeNull();
   });
 
   it("only nudges toward a plan that beats the sale already in the cart", () => {
@@ -342,8 +364,211 @@ describe("offer copy", () => {
     );
   });
 
+  it("summarises a stored offer for the Settings list", () => {
+    const all = rule({ id: "a", name: "A", eligibility: "ALL", eligibleTag: null, requiredTag: null, requiredTagQty: 0 });
+    expect(offerRuleSummary(all)).toBe("10% off 4 or more items");
+    expect(offerRuleSummary(WEEKLY)).toBe('10% off 4 or more items tagged "quiche", including 1 tagged "paneer"');
+    expect(offerRuleSummary({ ...all, eligibility: "ITEMS", eligibleItemIds: ["x", "y", "z"] })).toBe(
+      "10% off 4 or more of 3 chosen items",
+    );
+    expect(offerRuleSummary({ ...all, minQty: 1, percentBps: 3500 })).toBe("Sale · 35% off all items");
+    expect(offerRuleSummary({ ...all, minQty: 1, eligibility: "ITEMS", eligibleItemIds: ["x"] })).toBe(
+      "Sale · 10% off 1 chosen item",
+    );
+    const gift = { ...all, minQty: 2, discountType: "FREE_ITEM" as const, percentBps: 0 };
+    expect(offerRuleSummary(gift, "Bhel with Image")).toBe("Free Bhel with Image with 2 or more items");
+    expect(offerRuleSummary({ ...gift, freeItemQty: 2 }, "Bhel")).toBe("2 free Bhel with 2 or more items");
+    expect(offerRuleSummary(gift, null)).toBe("A free item no longer listed with 2 or more items");
+  });
+
   it("labels the discount row", () => {
     expect(discountLabel("Weekly Plan")).toBe("Discount (Weekly Plan)");
     expect(discountLabel(null)).toBe("Discount");
+  });
+});
+
+describe("free-item plans", () => {
+  // A wellness store: "4+ items → free Evil Eye Bracelet", beside "5+ items → 20% off".
+  const STORE = [
+    { id: "mala", name: "Karungali Mala", priceInPaise: 79900, tags: [] },
+    { id: "rose", name: "Rose Quartz Bracelet", priceInPaise: 65000, tags: [] },
+    { id: "jasper", name: "Red Jasper", priceInPaise: 45000, tags: [] },
+    { id: "evil", name: "Evil Eye Bracelet", priceInPaise: 25000, tags: [] },
+  ];
+  const GIFT = rule({
+    id: "gift",
+    name: "Festive gift",
+    eligibility: "ALL",
+    eligibleTag: null,
+    requiredTag: null,
+    requiredTagQty: 0,
+    discountType: "FREE_ITEM",
+    percentBps: 0,
+    freeItemId: "evil",
+  });
+  const TWENTY = rule({
+    id: "twenty",
+    name: "Festive offer",
+    eligibility: "ALL",
+    eligibleTag: null,
+    requiredTag: null,
+    requiredTagQty: 0,
+    minQty: 5,
+    percentBps: 2000,
+    createdAt: new Date("2026-10-02T00:00:00Z"),
+  });
+  const resolve = (rules: OfferRule[], channel: "MENU" | "DROP" | "POS" = "MENU") =>
+    resolveOffers(rules, STORE, { channel, now: NOW });
+  const lines = (qtyById: Record<string, number>): OfferLine[] =>
+    Object.entries(qtyById).map(([id, qty]) => ({
+      key: id,
+      menuItemId: id,
+      priceInPaise: STORE.find((m) => m.id === id)!.priceInPaise,
+      qty,
+    }));
+
+  it("adds the gift at 4 items and takes nothing off the bill", () => {
+    const r = applyOffers(lines({ jasper: 4 }), resolve([GIFT]));
+    expect(r.gift).toEqual({
+      offerId: "gift",
+      offerName: "Festive gift",
+      menuItemId: "evil",
+      name: "Evil Eye Bracelet",
+      qty: 1,
+      valuePaise: 25000,
+    });
+    expect(r.subtotalPaise).toBe(180000);
+    expect(r.discountTotalPaise).toBe(0);
+    expect(r.totalPaise).toBe(180000);
+    expect(r.lines.every((l) => l.discountPaise === 0)).toBe(true);
+    expect(r.applied).toMatchObject({ offerId: "gift", name: "Festive gift", discountPaise: 0 });
+  });
+
+  it("does not count the gift toward the minimum", () => {
+    const r = applyOffers(lines({ jasper: 3 }), resolve([GIFT]));
+    expect(r.gift).toBeNull();
+    expect(offerNudgeText(r.nudge!)).toBe("Add 1 more item to get a free Evil Eye Bracelet (Festive gift)");
+  });
+
+  it("counts a paid copy of the gift item like any other item", () => {
+    const r = applyOffers(lines({ evil: 2, jasper: 2 }), resolve([GIFT]));
+    expect(r.gift?.qty).toBe(1);
+    expect(r.totalPaise).toBe(140000);
+  });
+
+  it("never stacks with a percentage plan: the bigger saving wins", () => {
+    // 5 × ₹450 = ₹2,250; 20% = ₹450 beats the ₹250 bracelet.
+    const r = applyOffers(lines({ jasper: 5 }), resolve([GIFT, TWENTY]));
+    expect(r.gift).toBeNull();
+    expect(r.discountTotalPaise).toBe(45000);
+    expect(r.applied?.name).toBe("Festive offer");
+  });
+
+  it("keeps the gift when it is worth more than the percentage", () => {
+    const cheap = rule({ ...TWENTY, id: "five", name: "5% off", percentBps: 500 });
+    // 5% of ₹2,250 = ₹112.50 < ₹250.
+    const r = applyOffers(lines({ jasper: 5 }), resolve([GIFT, cheap]));
+    expect(r.gift?.offerId).toBe("gift");
+    expect(r.discountTotalPaise).toBe(0);
+  });
+
+  it("nudges toward the gift only when it beats what the cart already saves", () => {
+    const sale = rule({ ...TWENTY, id: "sale", name: "Big sale", minQty: 1, percentBps: 5000 });
+    // 3 × ₹450 at 50% saves ₹675, more than the bracelet.
+    const r = applyOffers(lines({ jasper: 3 }), resolve([GIFT, sale]));
+    expect(r.nudge).toBeNull();
+  });
+
+  it("explains a gift that replaced the sale prices on the cards", () => {
+    const small = rule({ ...TWENTY, id: "small", name: "Small sale", minQty: 1, percentBps: 1000 });
+    // 4 × ₹450 at 10% saves ₹180, less than the ₹250 bracelet: the cart goes back to list prices.
+    const r = applyOffers(lines({ jasper: 4 }), resolve([GIFT, small]));
+    expect(r.gift?.offerId).toBe("gift");
+    expect(r.totalPaise).toBe(180000);
+    expect(r.setAsideSales).toMatchObject({ offerId: "small", discountPaise: 18000 });
+    expect(offerSetAsideText(r)).toBe(
+      "Free Evil Eye Bracelet (worth ₹250.00) instead of Small sale (₹180.00 off): offers don't combine.",
+    );
+    expect(applyOffers(lines({ jasper: 4 }), resolve([GIFT])).setAsideSales).toBeNull();
+  });
+
+  it("gives several when the seller asks", () => {
+    const two = rule({ ...GIFT, freeItemQty: 2 });
+    const r = applyOffers(lines({ jasper: 4 }), resolve([two]));
+    expect(r.gift).toMatchObject({ qty: 2, valuePaise: 50000 });
+    expect(offerSummary(resolve([two])[0]!)).toBe("Festive gift: 4+ items → 2 free Evil Eye Bracelet");
+  });
+
+  it("is never a sale, even at a minimum of 1", () => {
+    const one = resolve([rule({ ...GIFT, minQty: 1 })])[0]!;
+    expect(isSaleOffer(one)).toBe(false);
+    expect(salePriceFor([one], "jasper", 45000)).toBeNull();
+  });
+
+  it("is left out on the counter and when its item is gone", () => {
+    expect(resolve([GIFT], "POS")).toEqual([]);
+    expect(resolve([rule({ ...GIFT, freeItemId: "deleted" })])).toEqual([]);
+    expect(offerIsLive(GIFT, NOW)).toBe(true);
+  });
+
+  it("drops an offer whose gift does not fit", () => {
+    const resolved = resolve([GIFT, TWENTY]);
+    expect(withGiftsThatFit(resolved, () => false).map((o) => o.id)).toEqual(["twenty"]);
+    expect(withGiftsThatFit(resolved, () => true).map((o) => o.id)).toEqual(["gift", "twenty"]);
+  });
+
+  it("reads as a free item in the chip and the cart", () => {
+    expect(offerSummary(resolve([GIFT])[0]!)).toBe("Festive gift: 4+ items → free Evil Eye Bracelet");
+    const r = applyOffers(lines({ jasper: 4 }), resolve([GIFT]));
+    expect(offerGiftText(r.gift!)).toBe("Festive gift: free Evil Eye Bracelet added.");
+    expect(giftLineName("Evil Eye Bracelet")).toBe("Evil Eye Bracelet (free gift)");
+    expect(giftBaseName(giftLineName("Evil Eye Bracelet"))).toBe("Evil Eye Bracelet");
+    expect(giftBaseName("Bhel")).toBe("Bhel");
+  });
+});
+
+describe("overlappingOffers", () => {
+  const base = {
+    isActive: true,
+    discountType: "PERCENT" as const,
+    eligibility: "ALL" as const,
+    eligibleItemIds: [],
+    eligibleTag: null,
+    minQty: 5,
+    requiredTagQty: 0,
+    onMenuOrders: true,
+    onDrops: false,
+    onPos: false,
+    dropIds: [],
+    startsOn: null,
+    endsOn: null,
+  };
+  const twenty = { ...base, id: "twenty", name: "Festive offer" };
+  const gift = { ...base, id: "gift", name: "Festive gift", discountType: "FREE_ITEM" as const, minQty: 4 };
+  const names = (pairs: ReturnType<typeof overlappingOffers>) => pairs.map(([a, b]) => `${a.name} + ${b.name}`);
+
+  it("warns when a gift and a percentage plan can meet in one order", () => {
+    expect(names(overlappingOffers([twenty, gift]))).toEqual(["Festive offer + Festive gift"]);
+  });
+
+  it("stays quiet when they cannot", () => {
+    expect(overlappingOffers([twenty, { ...gift, isActive: false }])).toEqual([]);
+    expect(overlappingOffers([twenty, { ...gift, onMenuOrders: false, onDrops: true }])).toEqual([]);
+    expect(overlappingOffers([{ ...twenty, endsOn: "2026-11-01" }, { ...gift, startsOn: "2026-11-02" }])).toEqual([]);
+    expect(
+      overlappingOffers([
+        { ...twenty, eligibility: "TAG", eligibleTag: "malas" },
+        { ...gift, eligibility: "TAG", eligibleTag: "bracelets" },
+      ]),
+    ).toEqual([]);
+    // Two sales: each item takes its deepest, nothing to warn about.
+    expect(overlappingOffers([{ ...twenty, minQty: 1 }, { ...twenty, id: "b", name: "B", minQty: 1 }])).toEqual([]);
+    // A gift is never on the counter, so an overlap only there doesn't count.
+    expect(
+      overlappingOffers([
+        { ...twenty, onMenuOrders: false, onPos: true },
+        { ...gift, onMenuOrders: false, onPos: true },
+      ]),
+    ).toEqual([]);
   });
 });

@@ -2,18 +2,23 @@ import { CalendarClock, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { DeliveryAreasClient } from "@/components/settings/DeliveryAreasClient";
 import { DeliveryRidersClient } from "@/components/settings/DeliveryRidersClient";
 import { MenuOrdersClient } from "@/components/settings/MenuOrdersClient";
+import { MenuSlotsClient } from "@/components/settings/MenuSlotsClient";
 import { SettingsCard, SettingsPageHeader } from "@/components/settings/SettingsChrome";
 import { WhatsappOrdersClient } from "@/components/settings/WhatsappOrdersClient";
+import { parseDeliveryAreas } from "@/lib/delivery-areas";
 import { parseDeliveryRiders } from "@/lib/delivery-riders";
+import { parseMenuSlots } from "@/lib/menu-slots";
 import { prisma } from "@/lib/prisma";
 
 import { requireSettingsContext } from "../_context";
+import { BRAND_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Online orders · Settings · AwaazOS" };
+export const metadata: Metadata = { title: `Online orders · Settings · ${BRAND_NAME}` };
 
 export default async function OrdersSettingsPage() {
   const { vendor, isOwner, storeKind, vocab } = await requireSettingsContext();
@@ -29,6 +34,8 @@ export default async function OrdersSettingsPage() {
       acceptWhatsappOrders: true,
       showWhatsappOnStore: true,
       deliveryRiders: true,
+      menuSlots: true,
+      deliveryAreas: true,
     },
   });
 
@@ -36,7 +43,7 @@ export default async function OrdersSettingsPage() {
     <>
       <SettingsPageHeader
         title="Online orders"
-        description={`Let customers order your everyday ${vocab.catalogue} from your store page, any time. No Drop needed.`}
+        description={`Let customers order your everyday ${vocab.catalogue} from your store page, any time. No pre-order needed.`}
       />
       <div className="space-y-4">
         <SettingsCard title={vocab.catalogueOrdersTitle}>
@@ -61,6 +68,23 @@ export default async function OrdersSettingsPage() {
         </SettingsCard>
 
         <SettingsCard
+          title="Pickup and delivery times"
+          description={`When customers can get an order from your everyday ${vocab.catalogue}. With times set, checkout asks them to pick one, and the time shows on the order. Pre-orders keep their own handover time.`}
+        >
+          <MenuSlotsClient initialSlots={parseMenuSlots(settings?.menuSlots)} isOwner={isOwner} />
+        </SettingsCard>
+
+        <SettingsCard
+          title="Delivery areas"
+          description="The localities you deliver to, each with its own fee if you like. With areas set, customers pick one at checkout, and the store page lists them. Leave it empty to deliver anywhere."
+        >
+          <DeliveryAreasClient
+            initialAreas={parseDeliveryAreas(settings?.deliveryAreas)}
+            isOwner={isOwner}
+          />
+        </SettingsCard>
+
+        <SettingsCard
           title="Delivery riders"
           description="Save the people who deliver for you. Delivery orders then get a “Send to” button that opens WhatsApp to the rider with the address, items and amount to collect."
         >
@@ -80,13 +104,13 @@ export default async function OrdersSettingsPage() {
               Daily pre-orders
             </h2>
             <p className="text-sm text-muted-foreground">
-              Pre-orders with a cut-off time and limited stock are set up per drop.
+              Pre-orders with a cut-off time and limited stock are set up on the Pre-orders screen.
             </p>
             <Link
               href="/drops"
               className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Go to Drops
+              Go to Pre-orders
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>

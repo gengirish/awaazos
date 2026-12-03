@@ -104,15 +104,15 @@ test.describe("delivery riders", () => {
 
     // ── Tapping it hands the order over: out for delivery, with Ramesh ─
     await send.click();
-    // It was a new order, so it moves to Confirmed: follow it there.
-    await page.getByRole("tab", { name: /^Confirmed/ }).click();
-    // Collapsed on Confirmed: the summary line already says so; the details give the time.
-    await expect(order).toContainText("Out for delivery with Ramesh");
+    // It was a new order; gone out, it moves to To hand over: follow it there.
+    await page.getByRole("tab", { name: /^To hand over/ }).click();
+    // Collapsed on To hand over: the summary line already says so; the details give the time.
+    await expect(order).toContainText("On the way with Ramesh");
     await order.getByRole("button", { name: /Show details/ }).click();
-    await expect(order).toContainText(/Out for delivery · .+ · with Ramesh/);
-    // Gone out: no separate "Out for delivery" button any more; Delivered is next.
-    await expect(order.getByRole("button", { name: "Out for delivery" })).toHaveCount(0);
-    await expect(order.getByRole("button", { name: /Delivered · ₹300\.00 collected/ })).toBeVisible();
+    await expect(order).toContainText(/On the way with Ramesh · left .+/);
+    // Gone out: no "Mark out for delivery" button any more; Mark delivered is next.
+    await expect(order.getByRole("button", { name: "Mark out for delivery" })).toHaveCount(0);
+    await expect(order.getByRole("button", { name: /Mark delivered · ₹300\.00 collected/ })).toBeVisible();
 
     // ── The buyer sees "On the way" (and never the rider's name) ───────
     const buyerCtx = await browser.newContext(CONTEXT_OPTIONS);
@@ -131,7 +131,7 @@ test.describe("delivery riders", () => {
     await page.getByRole("button", { name: "Remove Ramesh" }).click();
     await expect(page.getByRole("region", { name: "Delivery riders" }).getByText("No riders saved yet.")).toBeVisible();
     await page.goto("/orders");
-    await page.getByRole("tab", { name: /^Confirmed/ }).click();
+    await page.getByRole("tab", { name: /^To hand over/ }).click();
     const after = page.getByRole("article", { name: /Asha Rider-Test/ });
     await after.getByRole("button", { name: /Show details/ }).click();
     await expect(after.getByRole("button", { name: /Copy for rider/ })).toBeVisible();
@@ -190,14 +190,14 @@ test.describe("delivery riders", () => {
 
     // ── The seller's board: delivered, cash collected ──────────────────
     await page.goto("/orders");
-    await page.getByRole("tab", { name: /^Delivered/ }).click();
+    await page.getByRole("tab", { name: /^Done/ }).click();
     await expect(page.getByRole("article", { name: /Kiran Door-Test/ })).toBeVisible();
 
     // ── A buyer says they got theirs (pay on delivery: seller still collects) ─
     const token = await placeDeliveryOrder(request, slug, menuItemId, "Meena Got-It");
     await page.goto("/orders");
-    await page.getByRole("article", { name: /Meena Got-It/ }).getByRole("button", { name: "Confirm" }).click();
-    await expect(page.getByRole("tab", { name: /^Confirmed \(1\)/ })).toBeVisible();
+    await page.getByRole("article", { name: /Meena Got-It/ }).getByRole("button", { name: "Accept order" }).click();
+    await expect(page.getByRole("tab", { name: /^To make \(1\)/ })).toBeVisible();
 
     const buyerCtx = await browser.newContext(CONTEXT_OPTIONS);
     try {
@@ -210,10 +210,10 @@ test.describe("delivery riders", () => {
     }
 
     await page.goto("/orders");
-    await page.getByRole("tab", { name: /^Confirmed/ }).click();
+    await page.getByRole("tab", { name: /^To make/ }).click();
     const got = page.getByRole("article", { name: /Meena Got-It/ });
     await expect(got).toContainText("Customer got it");
     await got.getByRole("button", { name: /Show details/ }).click();
-    await expect(got).toContainText("Collect the payment, then tap Delivered.");
+    await expect(got).toContainText("Collect the payment, then tap Mark delivered.");
   });
 });

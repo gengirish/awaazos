@@ -13,7 +13,7 @@
         "overflow": false,
         "tapTargets": {
           "button \"Install app\"": { "count": 1, "size": "89x44" },
-          "link \"AwaazOS\"": { "count": 1, "size": "80x44" },
+          "link \"AwaazDo\"": { "count": 1, "size": "80x44" },
           "link \"DPDP rights\"": { "count": 1, "size": "79x44" },
           "link \"How it works\"": { "count": 1, "size": "96x44" },
           "link \"Pricing\"": { "count": 1, "size": "61x44" },
@@ -22,15 +22,14 @@
           "link \"See pricing\"": { "count": 1, "size": "135x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/@390": {
         "overflow": false,
         "tapTargets": {
           "button \"Install app\"": { "count": 1, "size": "89x44" },
-          "link \"AwaazOS\"": { "count": 1, "size": "80x44" },
+          "link \"AwaazDo\"": { "count": 1, "size": "80x44" },
           "link \"DPDP rights\"": { "count": 1, "size": "79x44" },
           "link \"How it works\"": { "count": 1, "size": "96x44" },
           "link \"Pricing\"": { "count": 1, "size": "61x44" },
@@ -39,15 +38,14 @@
           "link \"See pricing\"": { "count": 1, "size": "135x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/@768": {
         "overflow": false,
         "tapTargets": {
           "button \"Install app\"": { "count": 1, "size": "89x44" },
-          "link \"AwaazOS\"": { "count": 1, "size": "80x44" },
+          "link \"AwaazDo\"": { "count": 1, "size": "80x44" },
           "link \"DPDP rights\"": { "count": 1, "size": "79x44" },
           "link \"Home\"": { "count": 1, "size": "62x44" },
           "link \"How it works\"": { "count": 1, "size": "108x44" },
@@ -57,8 +55,7 @@
           "link \"See pricing\"": { "count": 1, "size": "135x44" },
           "link \"Sign in\"": { "count": 1, "size": "67x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "155x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/analytics@360": {
@@ -112,13 +109,11 @@
           "input[radio] \"Delivery\"": { "count": 1, "size": "93x44" },
           "input[radio] \"Pickup\"": { "count": 1, "size": "93x44" },
           "input[text] \"Delivery fee (₹)\"": { "count": 1, "size": "294x44" },
-          "input[text] \"Title\"": { "count": 1, "size": "294x44" },
+          "input[text] \"Pickup instructions (optional)\"": { "count": 1, "size": "294x44" },
           "input[time] \"From\"": { "count": 1, "size": "141x44" },
           "input[time] \"Order cut-off time\"": { "count": 1, "size": "294x44" },
           "input[time] \"Until\"": { "count": 1, "size": "141x44" },
-          "link \"Cancel\"": { "count": 1, "size": "69x44" },
-          "switch \"Also show my everyday menu while this drop is open\"": { "count": 1, "size": "56x44" },
-          "switch \"Start taking orders later, not as soon as I open the drop\"": { "count": 1, "size": "56x44" }
+          "link \"Cancel\"": { "count": 1, "size": "69x44" }
         }
       },
       "/drops/new@390": {
@@ -136,13 +131,11 @@
           "input[radio] \"Delivery\"": { "count": 1, "size": "103x44" },
           "input[radio] \"Pickup\"": { "count": 1, "size": "103x44" },
           "input[text] \"Delivery fee (₹)\"": { "count": 1, "size": "324x44" },
-          "input[text] \"Title\"": { "count": 1, "size": "324x44" },
+          "input[text] \"Pickup instructions (optional)\"": { "count": 1, "size": "324x44" },
           "input[time] \"From\"": { "count": 1, "size": "156x44" },
           "input[time] \"Order cut-off time\"": { "count": 1, "size": "324x44" },
           "input[time] \"Until\"": { "count": 1, "size": "156x44" },
-          "link \"Cancel\"": { "count": 1, "size": "69x44" },
-          "switch \"Also show my everyday menu while this drop is open\"": { "count": 1, "size": "56x44" },
-          "switch \"Start taking orders later, not as soon as I open the drop\"": { "count": 1, "size": "56x44" }
+          "link \"Cancel\"": { "count": 1, "size": "69x44" }
         }
       },
       "/drops/new@768": {
@@ -160,47 +153,54 @@
           "input[radio] \"Delivery\"": { "count": 1, "size": "189x44" },
           "input[radio] \"Pickup\"": { "count": 1, "size": "189x44" },
           "input[text] \"Delivery fee (₹)\"": { "count": 1, "size": "582x44" },
-          "input[text] \"Title\"": { "count": 1, "size": "582x44" },
+          "input[text] \"Pickup instructions (optional)\"": { "count": 1, "size": "582x44" },
           "input[time] \"From\"": { "count": 1, "size": "285x44" },
           "input[time] \"Order cut-off time\"": { "count": 1, "size": "285x44" },
           "input[time] \"Until\"": { "count": 1, "size": "285x44" },
-          "link \"Cancel\"": { "count": 1, "size": "69x44" },
-          "switch \"Also show my everyday menu while this drop is open\"": { "count": 1, "size": "56x44" },
-          "switch \"Start taking orders later, not as soon as I open the drop\"": { "count": 1, "size": "56x44" }
+          "link \"Cancel\"": { "count": 1, "size": "69x44" }
         }
       },
       "/drops@360": {
         "overflow": false,
         "tapTargets": {
-          "button \"Copy Weekend bakes for tomorrow\"": { "count": 1, "size": "177x44" },
+          "button \"Duplicate pre-order: Weekend bakes\"": { "count": 1, "size": "62x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Share this drop: Weekend bakes\"": { "count": 1, "size": "294x44" },
+          "button \"Share this pre-order: Weekend bakes\"": { "count": 1, "size": "44x44" },
           "link \"Answer now\"": { "count": 1, "size": "112x44" },
-          "link \"Edit Weekend bakes\"": { "count": 1, "size": "109x44" },
-          "link \"New drop\"": { "count": 1, "size": "328x44" }
+          "link \"Edit Weekend bakes\"": { "count": 1, "size": "44x44" },
+          "link \"New pre-order\"": { "count": 1, "size": "328x44" },
+          "link \"Orders for Weekend bakes\"": { "count": 1, "size": "47x44" },
+          "link \"Print prep sheet for Weekend bakes\"": { "count": 1, "size": "64x44" },
+          "link \"Weekend bakes\"": { "count": 1, "size": "174x44" }
         }
       },
       "/drops@390": {
         "overflow": false,
         "tapTargets": {
-          "button \"Copy Weekend bakes for tomorrow\"": { "count": 1, "size": "177x44" },
+          "button \"Duplicate pre-order: Weekend bakes\"": { "count": 1, "size": "62x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Share this drop: Weekend bakes\"": { "count": 1, "size": "324x44" },
+          "button \"Share this pre-order: Weekend bakes\"": { "count": 1, "size": "44x44" },
           "link \"Answer now\"": { "count": 1, "size": "112x44" },
-          "link \"Edit Weekend bakes\"": { "count": 1, "size": "139x44" },
-          "link \"New drop\"": { "count": 1, "size": "358x44" }
+          "link \"Edit Weekend bakes\"": { "count": 1, "size": "44x44" },
+          "link \"New pre-order\"": { "count": 1, "size": "358x44" },
+          "link \"Orders for Weekend bakes\"": { "count": 1, "size": "47x44" },
+          "link \"Print prep sheet for Weekend bakes\"": { "count": 1, "size": "64x44" },
+          "link \"Weekend bakes\"": { "count": 1, "size": "204x44" }
         }
       },
       "/drops@768": {
         "overflow": false,
         "tapTargets": {
-          "button \"Copy Weekend bakes for tomorrow\"": { "count": 1, "size": "291x44" },
+          "button \"Duplicate pre-order: Weekend bakes\"": { "count": 1, "size": "62x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Share this drop: Weekend bakes\"": { "count": 1, "size": "582x44" },
+          "button \"Share this pre-order: Weekend bakes\"": { "count": 1, "size": "44x44" },
           "link \"Add your FSSAI number so buyers can trust your foodGo to Onl…\"": { "count": 1, "size": "614x44" },
           "link \"Answer now\"": { "count": 1, "size": "112x44" },
-          "link \"Edit Weekend bakes\"": { "count": 1, "size": "283x44" },
-          "link \"New drop\"": { "count": 1, "size": "119x44" }
+          "link \"Edit Weekend bakes\"": { "count": 1, "size": "44x44" },
+          "link \"New pre-order\"": { "count": 1, "size": "150x44" },
+          "link \"Orders for Weekend bakes\"": { "count": 1, "size": "47x44" },
+          "link \"Print prep sheet for Weekend bakes\"": { "count": 1, "size": "64x44" },
+          "link \"Weekend bakes\"": { "count": 1, "size": "323x44" }
         }
       },
       "/menu (add item dialog)@390": {
@@ -329,9 +329,9 @@
           "button \"Cancel order\"": { "count": 1, "size": "120x44" },
           "button \"More actions\"": { "count": 1, "size": "90x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Picked up · ₹##.## collected\"": { "count": 1, "size": "294x44" },
+          "button \"Mark picked up · ₹##.## collected\"": { "count": 1, "size": "294x44" },
           "button \"Refresh\"": { "count": 1, "size": "107x44" },
-          "button \"Share this drop\"": { "count": 1, "size": "95x44" },
+          "button \"Share this pre-order\"": { "count": 1, "size": "95x44" },
           "combobox \"Show orders from\"": { "count": 1, "size": "254x44" },
           "input[checkbox] \"Select order AWZ-########-#### from Priya Buyer\"": { "count": 1, "size": "44x44" },
           "link \"Answer now\"": { "count": 1, "size": "112x44" },
@@ -346,9 +346,9 @@
           "button \"Cancel order\"": { "count": 1, "size": "120x44" },
           "button \"More actions\"": { "count": 1, "size": "90x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Picked up · ₹##.## collected\"": { "count": 1, "size": "324x44" },
+          "button \"Mark picked up · ₹##.## collected\"": { "count": 1, "size": "324x44" },
           "button \"Refresh\"": { "count": 1, "size": "107x44" },
-          "button \"Share this drop\"": { "count": 1, "size": "95x44" },
+          "button \"Share this pre-order\"": { "count": 1, "size": "95x44" },
           "combobox \"Show orders from\"": { "count": 1, "size": "284x44" },
           "input[checkbox] \"Select order AWZ-########-#### from Priya Buyer\"": { "count": 1, "size": "44x44" },
           "link \"Answer now\"": { "count": 1, "size": "112x44" },
@@ -362,9 +362,9 @@
         "tapTargets": {
           "button \"Cancel order\"": { "count": 1, "size": "120x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Picked up · ₹##.## collected\"": { "count": 1, "size": "582x44" },
+          "button \"Mark picked up · ₹##.## collected\"": { "count": 1, "size": "582x44" },
           "button \"Refresh\"": { "count": 1, "size": "107x44" },
-          "button \"Share this drop\"": { "count": 1, "size": "453x44" },
+          "button \"Share this pre-order\"": { "count": 1, "size": "453x44" },
           "button \"Sound on — tap to enable\"": { "count": 1, "size": "223x44" },
           "combobox \"Show orders from\"": { "count": 1, "size": "236x44" },
           "input[checkbox] \"Select order AWZ-########-#### from Priya Buyer\"": { "count": 1, "size": "44x44" },
@@ -387,7 +387,7 @@
           "button \"Cancel order\"": { "count": 2, "size": "120x44" },
           "button \"More actions\"": { "count": 1, "size": "90x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Picked up · ₹##.## collected\"": { "count": 2, "size": "294x44" },
+          "button \"Mark picked up · ₹##.## collected\"": { "count": 2, "size": "294x44" },
           "button \"Refresh\"": { "count": 1, "size": "107x44" },
           "combobox \"Show orders from\"": { "count": 1, "size": "254x44" },
           "input[checkbox] \"Select all (#)\"": { "count": 1, "size": "148x44" },
@@ -404,7 +404,7 @@
           "button \"Cancel order\"": { "count": 2, "size": "120x44" },
           "button \"More actions\"": { "count": 1, "size": "90x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Picked up · ₹##.## collected\"": { "count": 2, "size": "324x44" },
+          "button \"Mark picked up · ₹##.## collected\"": { "count": 2, "size": "324x44" },
           "button \"Refresh\"": { "count": 1, "size": "107x44" },
           "combobox \"Show orders from\"": { "count": 1, "size": "284x44" },
           "input[checkbox] \"Select all (#)\"": { "count": 1, "size": "148x44" },
@@ -420,7 +420,7 @@
         "tapTargets": {
           "button \"Cancel order\"": { "count": 2, "size": "120x44" },
           "button \"Not now\"": { "count": 1, "size": "86x44" },
-          "button \"Picked up · ₹##.## collected\"": { "count": 2, "size": "582x44" },
+          "button \"Mark picked up · ₹##.## collected\"": { "count": 2, "size": "582x44" },
           "button \"Refresh\"": { "count": 1, "size": "107x44" },
           "button \"Share store link\"": { "count": 1, "size": "284x44" },
           "button \"Sound on — tap to enable\"": { "count": 1, "size": "223x44" },
@@ -474,7 +474,7 @@
       "/pricing@360": {
         "overflow": false,
         "tapTargets": {
-          "link \"AwaazOS\"": { "count": 1, "size": "80x44" },
+          "link \"AwaazDo\"": { "count": 1, "size": "80x44" },
           "link \"DPDP rights\"": { "count": 1, "size": "79x44" },
           "link \"How it works\"": { "count": 1, "size": "96x44" },
           "link \"Pricing\"": { "count": 1, "size": "61x44" },
@@ -482,14 +482,13 @@
           "link \"Refunds\"": { "count": 1, "size": "52x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/pricing@390": {
         "overflow": false,
         "tapTargets": {
-          "link \"AwaazOS\"": { "count": 1, "size": "80x44" },
+          "link \"AwaazDo\"": { "count": 1, "size": "80x44" },
           "link \"DPDP rights\"": { "count": 1, "size": "79x44" },
           "link \"How it works\"": { "count": 1, "size": "96x44" },
           "link \"Pricing\"": { "count": 1, "size": "61x44" },
@@ -497,14 +496,13 @@
           "link \"Refunds\"": { "count": 1, "size": "52x44" },
           "link \"Sign in\"": { "count": 1, "size": "69x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "147x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/pricing@768": {
         "overflow": false,
         "tapTargets": {
-          "link \"AwaazOS\"": { "count": 1, "size": "80x44" },
+          "link \"AwaazDo\"": { "count": 1, "size": "80x44" },
           "link \"DPDP rights\"": { "count": 1, "size": "79x44" },
           "link \"Home\"": { "count": 1, "size": "62x44" },
           "link \"How it works\"": { "count": 1, "size": "108x44" },
@@ -513,8 +511,7 @@
           "link \"Refunds\"": { "count": 1, "size": "52x44" },
           "link \"Sign in\"": { "count": 1, "size": "67x44" },
           "link \"Start ## days free\"": { "count": 2, "size": "155x44" },
-          "link \"Terms\"": { "count": 1, "size": "44x44" },
-          "link \"contact@intelliforge.tech\"": { "count": 1, "size": "158x44" }
+          "link \"Terms\"": { "count": 1, "size": "44x44" }
         }
       },
       "/s/[slug]@360": {
@@ -531,7 +528,7 @@
           "button \"Share\"": { "count": 1, "size": "84x44" },
           "link \"Back to the top of Sweep Kitchen\"": { "count": 1, "size": "44x44" },
           "link \"Drinks\"": { "count": 1, "size": "76x44" },
-          "link \"Powered by AwaazOS · Start your own store\"": { "count": 1, "size": "278x44" },
+          "link \"Powered by AwaazDo · Start your own store\"": { "count": 1, "size": "278x44" },
           "link \"Pre-order · closes tomorrow #:## pm\"": { "count": 1, "size": "312x44" },
           "link \"Pre-order\"": { "count": 1, "size": "119x44" },
           "link \"Sign in\"": { "count": 1, "size": "89x44" },
@@ -552,7 +549,7 @@
           "button \"Share\"": { "count": 1, "size": "84x44" },
           "link \"Back to the top of Sweep Kitchen\"": { "count": 1, "size": "44x44" },
           "link \"Drinks\"": { "count": 1, "size": "76x44" },
-          "link \"Powered by AwaazOS · Start your own store\"": { "count": 1, "size": "278x44" },
+          "link \"Powered by AwaazDo · Start your own store\"": { "count": 1, "size": "278x44" },
           "link \"Pre-order · closes tomorrow #:## pm\"": { "count": 1, "size": "312x44" },
           "link \"Pre-order\"": { "count": 1, "size": "119x44" },
           "link \"Sign in\"": { "count": 1, "size": "89x44" },
@@ -573,7 +570,7 @@
           "button \"Share\"": { "count": 1, "size": "84x44" },
           "link \"Back to the top of Sweep Kitchen\"": { "count": 1, "size": "72x44" },
           "link \"Drinks\"": { "count": 1, "size": "76x44" },
-          "link \"Powered by AwaazOS · Start your own store\"": { "count": 1, "size": "278x44" },
+          "link \"Powered by AwaazDo · Start your own store\"": { "count": 1, "size": "278x44" },
           "link \"Pre-order · closes tomorrow #:## pm\"": { "count": 1, "size": "312x44" },
           "link \"Pre-order\"": { "count": 1, "size": "119x44" },
           "link \"Sign in\"": { "count": 1, "size": "89x44" },
@@ -687,7 +684,7 @@
           "input[radio] \"Pickup\"": { "count": 1, "size": "93x44" },
           "input[tel] \"WhatsApp number\"": { "count": 2, "size": "294x44" },
           "input[text] \"Name\"": { "count": 1, "size": "294x44" },
-          "link \"Go to Drops\"": { "count": 1, "size": "96x44" },
+          "link \"Go to Pre-orders\"": { "count": 1, "size": "96x44" },
           "link \"Open my store\"": { "count": 1, "size": "143x44" },
           "link \"See online orders\"": { "count": 1, "size": "136x44" },
           "link \"Settings\"": { "count": 1, "size": "88x44" },
@@ -704,7 +701,7 @@
           "input[radio] \"Pickup\"": { "count": 1, "size": "103x44" },
           "input[tel] \"WhatsApp number\"": { "count": 2, "size": "324x44" },
           "input[text] \"Name\"": { "count": 1, "size": "324x44" },
-          "link \"Go to Drops\"": { "count": 1, "size": "96x44" },
+          "link \"Go to Pre-orders\"": { "count": 1, "size": "96x44" },
           "link \"Open my store\"": { "count": 1, "size": "143x44" },
           "link \"See online orders\"": { "count": 1, "size": "136x44" },
           "link \"Settings\"": { "count": 1, "size": "88x44" },
@@ -723,7 +720,7 @@
           "input[text] \"Name\"": { "count": 1, "size": "149x44" },
           "link \"Counter & voice\"": { "count": 1, "size": "224x44" },
           "link \"Customer feedback\"": { "count": 1, "size": "224x44" },
-          "link \"Go to Drops\"": { "count": 1, "size": "96x44" },
+          "link \"Go to Pre-orders\"": { "count": 1, "size": "96x44" },
           "link \"Notifications\"": { "count": 1, "size": "224x44" },
           "link \"Offers\"": { "count": 1, "size": "224x44" },
           "link \"Online orders\"": { "count": 1, "size": "224x44" },

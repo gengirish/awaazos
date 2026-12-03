@@ -1,9 +1,10 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { z } from "zod";
 
+import { isValidPincode, LANDMARK_MAX, LOCALITY_MAX } from "@/lib/delivery-address";
 import { PER_ORDER_OVER_MAX } from "@/lib/drops-builder";
 import { istToUtc, ymdToDbDate } from "@/lib/drops-time";
-import { INSTAGRAM_SRC } from "@/lib/order-channel";
+import { ORDER_SRCS } from "@/lib/order-channel";
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24h)");
@@ -150,20 +151,43 @@ export const indianPhoneE164 = z
     return parsed.number; // E.164
   });
 
+/**
+ * The parts of a delivery address (lib/delivery-address.ts) beside the address
+ * line. Optional on the wire so a checkout loaded before they existed still
+ * places its order; the checkout itself requires the locality.
+ */
+const deliveryAddressPartsShape = {
+  deliveryLocality: z.string().trim().max(LOCALITY_MAX).nullish(),
+  deliveryLandmark: z.string().trim().max(LANDMARK_MAX).nullish(),
+  deliveryPincode: z
+    .string()
+    .trim()
+    .nullish()
+    .refine((v) => !v || isValidPincode(v), "A pincode has 6 digits"),
+};
+
 /** Public storefront order body. Prices are never accepted from the client. */
 export const storefrontOrderSchema = z.object({
   dropId: z.string().min(1),
   items: z
-    .array(z.object({ dropItemId: z.string().min(1), qty: z.number().int().min(1).max(99) }))
+    .array(
+      z.object({
+        dropItemId: z.string().min(1),
+        // A size or colour of the item (lib/item-variants.ts); required when it has any.
+        variantId: z.string().min(1).max(64).nullish(),
+        qty: z.number().int().min(1).max(99),
+      }),
+    )
     .min(1)
     .max(50),
   customerName: z.string().trim().min(1).max(80),
   customerPhone: indianPhoneE164,
   fulfilmentType: z.enum(["DELIVERY", "PICKUP"]),
   deliveryAddress: z.string().trim().max(500).nullish(),
+  ...deliveryAddressPartsShape,
   notes: z.string().trim().max(280).nullish(),
   paymentMethod: z.enum(["UPI", "CASH"]),
-  src: z.literal(INSTAGRAM_SRC).optional(),
+  src: z.enum(ORDER_SRCS).optional(),
 });
 
 export type StorefrontOrderInput = z.infer<typeof storefrontOrderSchema>;
@@ -187,16 +211,26 @@ export const utrSubmitSchema = z.object({
 /** Public "order from menu" body (no drop). Prices are never accepted from the client. */
 export const storefrontMenuOrderSchema = z.object({
   items: z
-    .array(z.object({ menuItemId: z.string().min(1), qty: z.number().int().min(1).max(99) }))
+    .array(
+      z.object({
+        menuItemId: z.string().min(1),
+        /** The size / colour, for an item that has them (lib/item-variants.ts). */
+        variantId: z.string().min(1).max(64).nullish(),
+        qty: z.number().int().min(1).max(99),
+      }),
+    )
     .min(1)
     .max(50),
   customerName: z.string().trim().min(1).max(80),
   customerPhone: indianPhoneE164,
   fulfilmentType: z.enum(["DELIVERY", "PICKUP"]),
   deliveryAddress: z.string().trim().max(500).nullish(),
+  ...deliveryAddressPartsShape,
   notes: z.string().trim().max(280).nullish(),
   paymentMethod: z.enum(["UPI", "CASH"]),
-  src: z.literal(INSTAGRAM_SRC).optional(),
+  src: z.enum(ORDER_SRCS).optional(),
+  /** Start of the picked slot (lib/menu-slots.ts `MenuSlot.key`); the server re-derives the slot. */
+  slotStart: z.string().datetime().nullish(),
 });
 
 export type StorefrontMenuOrderInput = z.infer<typeof storefrontMenuOrderSchema>;

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { HOME_PATH } from "@/lib/home";
+import { BRAND_NAME } from "@/lib/brand";
 
 /**
  * Web app manifest, served at /manifest.webmanifest.
@@ -13,8 +14,8 @@ import { HOME_PATH } from "@/lib/home";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "AwaazOS",
-    short_name: "AwaazOS",
+    name: `${BRAND_NAME}`,
+    short_name: `${BRAND_NAME}`,
     description: "Orders, UPI billing and receipts for home kitchens that sell on Instagram and WhatsApp.",
     // `id` is the app's identity: changing it would make every installed copy a
     // different app. `start_url` can move underneath it.
@@ -31,7 +32,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // the app shell's tabs (lib/app-nav.ts); each page enforces its own role.
     shortcuts: [
       { name: "Orders", url: "/orders", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
-      { name: "New drop", url: "/drops/new", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
+      { name: "New pre-order", url: "/drops/new", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
       { name: "Sell", url: "/pos", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
     ],
     icons: [

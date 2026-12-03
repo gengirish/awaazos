@@ -19,6 +19,8 @@ import type {
 
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
 import { issueOffersRefund, type PaymentIssue } from "@/lib/payment-issue";
+import { formatFulfilmentWindow } from "@/lib/drops-time";
+import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 
 export const ORDER_DISPLAY_STATES: readonly OrderDisplayState[] = [
   "AWAITING_PAYMENT",
@@ -33,10 +35,16 @@ export const ORDER_DISPLAY_STATES: readonly OrderDisplayState[] = [
 export type BoardOrderItem = {
   id: string;
   dropItemId: string | null;
+  /** The catalogue item; null once it was deleted (the line keeps its snapshot name). */
+  menuItemId?: string | null;
+  /** The size or colour (lib/item-variants.ts); null for an item without, or once deleted. */
+  variantId?: string | null;
   name: string;
   qty: number;
   priceInPaise: number;
   totalPaise: number;
+  /** A free-item offer's ₹0 gift line (lib/offers.ts). */
+  isGift?: boolean;
 };
 
 /** One storefront order as the vendor board sees it (JSON-safe: dates are ISO strings). */
@@ -51,6 +59,8 @@ export type BoardOrder = {
   fulfilmentType: FulfilmentType | null;
   fulfilmentStatus: FulfilmentStatus | null;
   deliveryAddress: string | null;
+  /** The area part of the address (lib/delivery-address.ts); null on older orders. */
+  deliveryLocality?: string | null;
   notes: string | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -67,10 +77,17 @@ export type BoardOrder = {
   totalPaise: number;
   /** Paid up front while the order is still unpaid; absent or 0 when none. */
   advancePaidPaise?: number;
-  /** When the buyer wants it (ISO), for a menu order that has a date; null = none. */
+  /**
+   * When the buyer wants it (ISO), for a menu order: the start of the slot they
+   * picked (lib/menu-slots.ts), with `fulfilUntil` its end; a demo order may have
+   * a single time. Null = none chosen. Drop orders use the drop's window.
+   */
   fulfilAt?: string | null;
+  fulfilUntil?: string | null;
   /** A demo store's sample order (lib/demo-store.ts). */
   isSample?: boolean;
+  /** Packed and waiting for pickup ("Mark ready", ISO); absent or null when not yet. */
+  readyAt?: string | null;
   /** Handed to a rider (ISO), and who it went with; absent or null when not yet. */
   outForDeliveryAt?: string | null;
   riderName?: string | null;
@@ -99,19 +116,32 @@ export function balanceDuePaise(o: Pick<BoardOrder, "paymentStatus" | "totalPais
   return Math.max(0, o.totalPaise - advance);
 }
 
-// ─── Filter buckets ─────────────────────────────────────────────────
+// ─── Stages (the board's tabs) ──────────────────────────────────────
 
-/** `awaiting_online` has no tab of its own: those orders are only listed under All. */
-export type BoardBucket = "needs_action" | "confirmed" | "delivered" | "closed" | "awaiting_online";
-export type BoardFilter = Exclude<BoardBucket, "awaiting_online"> | "all";
+/**
+ * Where an order is in its life, one tab each, named after the seller's next job:
+ * To accept → To make (To pack) → To hand over → Done. The ids stay the code's words.
+ * `awaiting_online` has no tab and no count: it is listed at the end of To accept
+ * under its own heading (`boardSections`), so the count matches the cards above it.
+ */
+export type BoardBucket = "new" | "preparing" | "ready" | "done" | "awaiting_online";
+export type BoardFilter = Exclude<BoardBucket, "awaiting_online">;
 
-export const BOARD_FILTERS: { id: BoardFilter; label: string }[] = [
-  { id: "needs_action", label: "Needs action" },
-  { id: "confirmed", label: "Confirmed" },
-  { id: "delivered", label: "Delivered" },
-  { id: "closed", label: "Cancelled / Expired" },
-  { id: "all", label: "All" },
-];
+export const BOARD_FILTER_IDS: readonly BoardFilter[] = ["new", "preparing", "ready", "done"];
+
+/** A tab's name. `kind` is the store's (`storeKind`): a kitchen makes its orders, a product seller packs them. */
+export function boardFilterLabel(id: BoardFilter, kind: StoreKind = "food"): string {
+  switch (id) {
+    case "new":
+      return "To accept";
+    case "preparing":
+      return vocabularyForKind(kind).toMakeTab;
+    case "ready":
+      return "To hand over";
+    case "done":
+      return "Done";
+  }
+}
 
 /**
  * A new order on a Razorpay store that the buyer hasn't paid yet. There is nothing
@@ -128,47 +158,143 @@ export function isAwaitingOnlinePay(o: {
 }
 
 /**
- * Which tab an order lives under. "Needs action" = the vendor has something to
- * do: accept a new order, or check / chase a UPI payment (even on a confirmed
- * order — she still has to tick "paid"). `onlineStore`: the store takes Razorpay.
+ * Which tab an order lives under. Payment is never a stage (the card shows it as
+ * a badge): a confirmed order waiting for its UPI money is Preparing, a handed-over
+ * one still unpaid is Done with "Payment due" (and in To collect).
+ *   - New: not accepted yet, or the buyer says they paid and the seller hasn't answered.
+ *   - Preparing: accepted.
+ *   - Ready: packed for pickup (`readyAt`) or out for delivery (`outForDeliveryAt`).
+ *   - Done: handed over, cancelled or expired.
+ * `onlineStore`: the store takes Razorpay.
  */
 export function boardBucket(o: {
   displayState: OrderDisplayState;
   fulfilmentStatus: FulfilmentStatus | null;
   paymentIssue?: PaymentIssue | null;
   onlineStore?: boolean;
+  readyAt?: string | Date | null;
+  outForDeliveryAt?: string | Date | null;
 }): BoardBucket {
-  // Razorpay has the money, whatever became of the order: even a cancelled one needs an answer.
-  if (o.paymentIssue) return "needs_action";
+  // Razorpay has the money, whatever became of the order: even a cancelled one needs an answer,
+  // so it waits under To accept with the seller's other answers.
+  if (o.paymentIssue) return "new";
   if (isAwaitingOnlinePay({ ...o, onlineStore: o.onlineStore ?? false })) return "awaiting_online";
   switch (o.displayState) {
     case "CANCELLED":
     case "EXPIRED":
-      return "closed";
     case "DELIVERED":
-      return "delivered";
+      return "done";
     case "PAYMENT_SUBMITTED":
-    case "AWAITING_PAYMENT":
-      return "needs_action";
+      return "new";
     default:
-      return o.fulfilmentStatus === "PLACED" ? "needs_action" : "confirmed";
+      if (o.fulfilmentStatus === "PLACED") return "new";
+      return o.readyAt || o.outForDeliveryAt ? "ready" : "preparing";
   }
 }
 
+/** A tab's orders. New also lists the orders waiting for an online payment, last (nothing to do on them). */
 export function filterOrders<T extends { bucket: BoardBucket }>(orders: T[], filter: BoardFilter): T[] {
-  return filter === "all" ? orders : orders.filter((o) => o.bucket === filter);
+  if (filter === "new") {
+    return [...orders.filter((o) => o.bucket === "new"), ...orders.filter((o) => o.bucket === "awaiting_online")];
+  }
+  return orders.filter((o) => o.bucket === filter);
 }
 
 export function countByFilter(orders: { bucket: BoardBucket }[]): Record<BoardFilter, number> {
-  const out: Record<BoardFilter, number> = {
-    needs_action: 0,
-    confirmed: 0,
-    delivered: 0,
-    closed: 0,
-    all: orders.length,
-  };
+  const out: Record<BoardFilter, number> = { new: 0, preparing: 0, ready: 0, done: 0 };
   for (const o of orders) if (o.bucket !== "awaiting_online") out[o.bucket] += 1;
   return out;
+}
+
+export type BoardSectionId =
+  | "to_accept"
+  | "waiting_online"
+  | "to_make"
+  | "waiting_pickup"
+  | "ready_to_send"
+  | "on_the_way"
+  | "handed_over"
+  | "closed";
+
+export type BoardSection<T> = {
+  id: BoardSectionId;
+  heading: string;
+  /** Show the heading even when it is the tab's only group: these cards are not the tab's job. */
+  showHeading: boolean;
+  orders: T[];
+};
+
+type SectionOrder = {
+  bucket: BoardBucket;
+  displayState: OrderDisplayState;
+  fulfilmentType: FulfilmentType | null;
+  readyAt?: string | Date | null;
+  outForDeliveryAt?: string | Date | null;
+};
+
+const SECTION_HEADING: Record<BoardSectionId, string> = {
+  to_accept: "To accept",
+  waiting_online: "Waiting for online payment",
+  to_make: "To make",
+  waiting_pickup: "Waiting for pickup",
+  ready_to_send: "Ready to send",
+  on_the_way: "On the way",
+  handed_over: "Handed over",
+  closed: "Cancelled or not paid in time",
+};
+
+/** Groups that are never the tab's own job: their heading shows even when they are alone. */
+const ALWAYS_HEADED: ReadonlySet<BoardSectionId> = new Set(["waiting_online", "closed"]);
+
+function sectionOf(o: SectionOrder): BoardSectionId {
+  switch (o.bucket) {
+    case "awaiting_online":
+      return "waiting_online";
+    case "new":
+      return "to_accept";
+    case "preparing":
+      return "to_make";
+    case "ready":
+      if (o.outForDeliveryAt) return "on_the_way";
+      return o.fulfilmentType === "PICKUP" ? "waiting_pickup" : "ready_to_send";
+    case "done":
+      return o.displayState === "DELIVERED" ? "handed_over" : "closed";
+  }
+}
+
+const SECTION_ORDER: BoardSectionId[] = [
+  "to_accept",
+  "waiting_online",
+  "to_make",
+  "waiting_pickup",
+  "ready_to_send",
+  "on_the_way",
+  "handed_over",
+  "closed",
+];
+
+/**
+ * A tab's list in groups, each keeping the list's order. To accept ends with the
+ * orders waiting for an online payment; To hand over splits into waiting for
+ * pickup, ready to send and on the way; Done puts cancelled and lapsed orders
+ * apart from the handed-over ones. Empty groups are left out. A heading shows
+ * once a tab has two groups, and always on the groups that aren't the tab's job.
+ */
+export function boardSections<T extends SectionOrder>(orders: T[], kind: StoreKind = "food"): BoardSection<T>[] {
+  const byId = new Map<BoardSectionId, T[]>();
+  for (const o of orders) {
+    const id = sectionOf(o);
+    const list = byId.get(id);
+    if (list) list.push(o);
+    else byId.set(id, [o]);
+  }
+  const present = SECTION_ORDER.filter((id) => byId.has(id));
+  return present.map((id) => ({
+    id,
+    heading: id === "to_make" ? boardFilterLabel("preparing", kind) : SECTION_HEADING[id],
+    showHeading: present.length > 1 || ALWAYS_HEADED.has(id),
+    orders: byId.get(id)!,
+  }));
 }
 
 // ─── Search and handover filter (client-side, over the loaded list) ──
@@ -208,7 +334,7 @@ export function filterByHandover<T extends { fulfilmentType: FulfilmentType | nu
 
 export type BoardSummary = {
   counts: Record<OrderDisplayState, number>;
-  /** Orders still to finish: not delivered / picked up, cancelled or expired (the Needs action + Confirmed tabs). */
+  /** Orders still to finish: not delivered / picked up, cancelled or expired (New, Preparing and Ready). */
   activeOrders: number;
   /** Sum of totals already paid (excludes refunded / cancelled). */
   paidPaise: number;
@@ -250,48 +376,80 @@ export type PrepDropItem = {
   name: string;
   emoji: string | null;
   maxQty: number | null;
+  /** The product's sizes or colours, in the seller's order; absent or empty = none. */
+  sizes?: { id: string; label: string }[];
 };
+
+/** One size's share of a prep row; `variantId` null = lines that name no size (or a deleted one). */
+export type PrepSize = { variantId: string | null; label: string; qty: number };
 
 export type PrepRow = {
   dropItemId: string;
   name: string;
   emoji: string | null;
+  /** Paid and free together: everything to cook. */
   qtyOrdered: number;
+  /** How many of `qtyOrdered` are free-item gifts (lib/offers.ts). */
+  qtyFree: number;
   maxQty: number | null;
   /** null = unlimited. Same rule as `remainingQty` in lib/drops.ts (never negative). */
   remaining: number | null;
+  /** For an item with sizes: how many of `qtyOrdered` are each size, in the seller's order; else []. */
+  sizes: PrepSize[];
 };
+
+/** Lines that name no size of an item that has sizes (ordered before it got them, or the size was deleted). */
+export const PREP_NO_SIZE_LABEL = "Size not given";
 
 type PrepOrderInput = {
   holdsStock: boolean;
   displayState: OrderDisplayState;
-  items: { dropItemId: string | null; qty: number }[];
+  items: { dropItemId: string | null; variantId?: string | null; qty: number; isGift?: boolean }[];
 };
 
 /**
  * Quantity to cook per drop item: only orders that hold stock and are not
- * cancelled. Mirrors `soldQtyByDropItem`, so "remaining" here matches what the
+ * cancelled. A free-item gift is a line on the gift's own drop item, so it
+ * counts in `qtyOrdered` and again in `qtyFree`. Mirrors `soldQtyByDropItem`, so "remaining" here matches what the
  * storefront is enforcing. Order lines whose drop item was deleted are skipped
  * (they still appear on the packing list via the order itself).
  */
 export function prepFromOrders(dropItems: PrepDropItem[], orders: PrepOrderInput[]): PrepRow[] {
   const qty = new Map<string, number>();
+  const free = new Map<string, number>();
+  // "dropItemId:variantId" (or the bare drop item id) → units.
+  const bySize = new Map<string, number>();
   for (const o of orders) {
     if (!o.holdsStock || o.displayState === "CANCELLED") continue;
     for (const it of o.items) {
       if (!it.dropItemId) continue;
       qty.set(it.dropItemId, (qty.get(it.dropItemId) ?? 0) + it.qty);
+      if (it.isGift) free.set(it.dropItemId, (free.get(it.dropItemId) ?? 0) + it.qty);
+      const key = it.variantId ? `${it.dropItemId}:${it.variantId}` : it.dropItemId;
+      bySize.set(key, (bySize.get(key) ?? 0) + it.qty);
     }
   }
   return dropItems.map((d) => {
     const ordered = qty.get(d.id) ?? 0;
+    const sizes: PrepSize[] = [];
+    if (d.sizes && d.sizes.length > 0) {
+      let named = 0;
+      for (const v of d.sizes) {
+        const n = bySize.get(`${d.id}:${v.id}`) ?? 0;
+        named += n;
+        if (n > 0) sizes.push({ variantId: v.id, label: v.label, qty: n });
+      }
+      if (ordered - named > 0) sizes.push({ variantId: null, label: PREP_NO_SIZE_LABEL, qty: ordered - named });
+    }
     return {
       dropItemId: d.id,
       name: d.name,
       emoji: d.emoji,
       qtyOrdered: ordered,
+      qtyFree: free.get(d.id) ?? 0,
       maxQty: d.maxQty,
       remaining: d.maxQty === null ? null : Math.max(0, d.maxQty - ordered),
+      sizes,
     };
   });
 }
@@ -336,9 +494,13 @@ export const ORDER_ACTIONS = [
   "mark_paid",
   "reject_payment",
   "cancel",
+  "mark_ready",
+  "unready",
   "dispatch",
   "deliver",
   "undeliver",
+  "mark_unpaid",
+  "uncancel",
   "refund_payment_issue",
   "keep_payment_issue",
 ] as const;
@@ -348,14 +510,17 @@ export type OrderAction = (typeof ORDER_ACTIONS)[number];
 const FROZEN_ALLOWED: ReadonlySet<OrderAction> = new Set<OrderAction>([
   "mark_paid",
   "reject_payment",
+  "mark_ready",
+  "unready",
   "dispatch",
   "deliver",
   "undeliver",
+  "mark_unpaid",
   "refund_payment_issue",
   "keep_payment_issue",
 ]);
 
-export type ActionCheck = { ok: true } | { ok: false; error: "drop_frozen" | "invalid_state" };
+export type ActionCheck = { ok: true } | { ok: false; error: "drop_frozen" | "invalid_state" | "paid_online" };
 
 /**
  * Pre-flight for a vendor action. The route still uses conditional
@@ -375,6 +540,8 @@ export function checkOrderAction(
     paymentIssue?: PaymentIssue | null;
     /** `isAwaitingOnlinePay`: only cancel applies, so nothing holds its stock for good. */
     awaitingOnlinePay?: boolean;
+    /** Razorpay took the payment (`razorpayPaymentId`): mark_unpaid and uncancel never apply. */
+    paidOnline?: boolean;
   },
 ): ActionCheck {
   // A late payment that oversold a locked list can still come off it: that is the seller's answer.
@@ -383,6 +550,9 @@ export function checkOrderAction(
     return { ok: false, error: "drop_frozen" };
   }
   if (o.awaitingOnlinePay && action !== "cancel") return { ok: false, error: "invalid_state" };
+  // A Razorpay payment is Razorpay's record, not the seller's tap: it is never
+  // taken back by hand, and its cancelled order (refunded or to be refunded) stays closed.
+  if (o.paidOnline && (action === "mark_unpaid" || action === "uncancel")) return { ok: false, error: "paid_online" };
   const fs = o.fulfilmentStatus;
   const ok = (() => {
     switch (action) {
@@ -395,6 +565,12 @@ export function checkOrderAction(
         return fs !== "CANCELLED" && o.paymentStatus === "PENDING";
       case "cancel":
         return fs === "PLACED" || fs === "CONFIRMED";
+      case "mark_ready":
+        // Packed and waiting; marking it again restamps.
+        return fs === "PLACED" || fs === "CONFIRMED";
+      case "unready":
+        // Whether it was ready or out is checked by the conditional write.
+        return fs === "CONFIRMED";
       case "dispatch":
         // Handing a delivery to a rider; sending it again (another rider) restamps it.
         return o.fulfilmentType === "DELIVERY" && (fs === "PLACED" || fs === "CONFIRMED");
@@ -402,6 +578,12 @@ export function checkOrderAction(
         return fs === "PLACED" || fs === "CONFIRMED";
       case "undeliver":
         return fs === "DELIVERED";
+      case "mark_unpaid":
+        // Undo a wrong "Payment received" (a cancelled paid order is REFUNDED, not PAID).
+        return fs !== "CANCELLED" && o.paymentStatus === "PAID";
+      case "uncancel":
+        // Reopen a cancelled order; whether it still fits is checked under the locks.
+        return fs === "CANCELLED";
       case "refund_payment_issue":
         return issueOffersRefund(o.paymentIssue);
       case "keep_payment_issue":
@@ -418,7 +600,11 @@ export function checkOrderAction(
  * delivered. "Not received" (`reject_payment`) is only offered while the buyer's
  * "I've paid" claim is waiting for an answer, and then "Confirm" is not: being
  * marked paid confirms the order too (`markOrderPaid`), so "Payment received"
- * is the one answer. An `awaiting_online` order offers only Cancel. Bulk selection
+ * is the one answer. "Mark ready" is for an order the buyer collects (a delivery
+ * goes "Out for delivery" instead); "Not ready" takes either stamp back. An
+ * `awaiting_online` order offers only Cancel. "Not paid yet" (`mark_unpaid`) and "Reopen
+ * order" (`uncancel`) are the card's mistake fixes (`fixStatusActions`), never for an
+ * order Razorpay paid. Bulk selection
  * (lib/order-bulk.ts) builds on the same list, so the card and the bulk bar never
  * disagree about what an order can do.
  */
@@ -429,9 +615,14 @@ export function availableOrderActions(
     paymentMethod: PaymentMethod;
     displayState?: OrderDisplayState;
     fulfilmentType?: FulfilmentType | null;
+    readyAt?: string | null;
     outForDeliveryAt?: string | null;
     paymentIssue?: PaymentIssue | null;
+    /** The buyer tapped "I've received my order": the handover is the next step. */
+    buyerReceivedAt?: string | null;
     bucket?: BoardBucket;
+    /** Razorpay took the payment: no "Not paid yet", no "Reopen order". */
+    paidOnline?: boolean;
   },
   frozen: boolean,
 ): Set<OrderAction> {
@@ -447,31 +638,57 @@ export function availableOrderActions(
     out.add("mark_paid");
   }
   if (o.displayState === "PAYMENT_SUBMITTED") out.add("reject_payment");
+  if (live && o.fulfilmentType !== "DELIVERY" && !o.readyAt) out.add("mark_ready");
+  if (fs === "CONFIRMED" && (o.readyAt || o.outForDeliveryAt)) out.add("unready");
   if (live && o.fulfilmentType === "DELIVERY" && !o.outForDeliveryAt) out.add("dispatch");
   if (live) out.add("deliver");
   if (fs === "DELIVERED") out.add("undeliver");
   if (live && (!frozen || o.paymentIssue === "paid_late_oversold")) out.add("cancel");
   if (issueOffersRefund(o.paymentIssue)) out.add("refund_payment_issue");
   if (o.paymentIssue) out.add("keep_payment_issue");
+  if (fs !== "CANCELLED" && o.paymentStatus === "PAID" && !o.paidOnline) out.add("mark_unpaid");
+  if (fs === "CANCELLED" && !frozen && !o.paidOnline) out.add("uncancel");
   return out;
+}
+
+/**
+ * The corrective actions, in the order the card's "Fix status" list shows them.
+ * Never bulk (lib/order-bulk.ts stays forward-only), never the card's big button.
+ */
+export const FIX_STATUS_ACTIONS = ["unready", "undeliver", "mark_unpaid", "uncancel"] as const satisfies readonly OrderAction[];
+export type FixStatusAction = (typeof FIX_STATUS_ACTIONS)[number];
+
+/**
+ * What the card's "Fix status" list offers for this order right now: the
+ * corrective actions `availableOrderActions` allows, so it never offers one the
+ * server would refuse on state alone (stock for a reopen is checked on the server).
+ */
+export function fixStatusActions(o: CardOrder, frozen: boolean): FixStatusAction[] {
+  const all = availableOrderActions(o, frozen);
+  return FIX_STATUS_ACTIONS.filter((a) => all.has(a));
 }
 
 type CardOrder = Parameters<typeof availableOrderActions>[0];
 
 /**
- * The one button a card draws as its next step; every other action is outline.
- * Always one of `availableOrderActions`, so it can never offer something the
- * card (or the bulk bar) would not:
- *   - a buyer's "I've paid" claim is waiting → answer it ("Payment received",
- *     which also confirms a new order);
- *   - a new order → "Confirm";
- *   - a confirmed order → hand it over ("Delivered" / "… collected");
- *   - handed over but still unpaid → "Payment received".
+ * The one big button on a card: the next step of its stage. Always one of
+ * `availableOrderActions`, so it can never offer something the card's menu (or
+ * the bulk bar) would not:
+ *   - a buyer's "I've paid" claim is waiting → answer it ("Yes, received",
+ *     which also accepts a new order);
+ *   - New → "Accept order";
+ *   - Preparing → "Mark ready" (pickup) / "Out for delivery" (delivery);
+ *   - Ready, or the buyer says it arrived → hand it over ("Picked up" /
+ *     "Delivered", "… collected" for cash);
+ *   - Done but still unpaid → "Payment received".
  */
 export function primaryOrderAction(o: CardOrder, frozen: boolean): OrderAction | null {
   const actions = availableOrderActions(o, frozen);
   if (o.displayState === "PAYMENT_SUBMITTED" && actions.has("mark_paid")) return "mark_paid";
   if (actions.has("confirm")) return "confirm";
+  if (o.buyerReceivedAt && actions.has("deliver")) return "deliver";
+  if (actions.has("mark_ready")) return "mark_ready";
+  if (actions.has("dispatch")) return "dispatch";
   if (actions.has("deliver")) return "deliver";
   if (actions.has("mark_paid")) return "mark_paid";
   return null;
@@ -547,7 +764,8 @@ export function whatsappHref(phoneE164: string, text?: string): string {
  * for the seller to finish, so it carries no link.
  */
 export function buyerUpdateMessage(
-  o: Pick<BoardOrder, "billNumber" | "customerName" | "fulfilmentType" | "fulfilmentStatus" | "outForDeliveryAt">,
+  o: Pick<BoardOrder, "billNumber" | "customerName" | "fulfilmentType" | "fulfilmentStatus" | "outForDeliveryAt"> &
+    Partial<Pick<BoardOrder, "fulfilAt" | "fulfilUntil">>,
   vendorName: string,
   orderUrl: string | null,
   ready = false,
@@ -561,7 +779,12 @@ export function buyerUpdateMessage(
     return withLink(`${order} was ${o.fulfilmentType === "PICKUP" ? "picked up" : "delivered"}. Thank you!`);
   }
   if (o.fulfilmentStatus === "CONFIRMED") {
-    return withLink(`${order} ${o.outForDeliveryAt ? "is on the way" : "is confirmed"}.`);
+    if (o.outForDeliveryAt) return withLink(`${order} is on the way.`);
+    // A menu order's slot, with its date: the buyer reads this later.
+    const when = o.fulfilAt
+      ? ` for ${formatFulfilmentWindow(new Date(o.fulfilAt), new Date(o.fulfilUntil ?? o.fulfilAt))}`
+      : "";
+    return withLink(`${order} is confirmed${when}.`);
   }
   return `Hi ${name}, about your order ${o.billNumber} from ${vendorName}: `;
 }
@@ -580,15 +803,6 @@ export function liveEffectiveStatus(
   if (drop.opensAt && now.getTime() < new Date(drop.opensAt).getTime()) return "SCHEDULED";
   return "OPEN";
 }
-
-export const DROP_STATUS_LABEL: Record<EffectiveDropStatus, string> = {
-  DRAFT: "Draft",
-  SCHEDULED: "Opens later",
-  OPEN: "Taking orders",
-  CLOSED: "Orders closed",
-  FROZEN: "Orders locked",
-  FULFILLED: "Done",
-};
 
 /** Board polls the KV signal only while a drop can still receive orders. */
 export function shouldPollForOrders(status: EffectiveDropStatus): boolean {
@@ -628,31 +842,130 @@ export function newOrderIds(prev: ArrivingOrder[], next: ArrivingOrder[]): strin
     .filter((o) => {
       if (o.bucket === "awaiting_online") return false;
       if (!before.has(o.id)) return true;
-      return before.get(o.id) === "awaiting_online" && o.bucket !== "closed";
+      return before.get(o.id) === "awaiting_online" && o.bucket !== "done";
     })
     .map((o) => o.id);
 }
 
 /** Where "N new orders — show" lands. An order paid online is already confirmed. */
-export function newOrdersTab(unseen: { bucket: BoardBucket }[]): "needs_action" | "confirmed" {
-  return unseen.length > 0 && unseen.every((o) => o.bucket === "confirmed") ? "confirmed" : "needs_action";
+export function newOrdersTab(unseen: { bucket: BoardBucket }[]): "new" | "preparing" {
+  return unseen.length > 0 && unseen.every((o) => o.bucket === "preparing") ? "preparing" : "new";
 }
 
-export const DISPLAY_STATE_LABEL: Record<OrderDisplayState, string> = {
-  AWAITING_PAYMENT: "Awaiting payment",
-  PAYMENT_SUBMITTED: "Customer says paid",
-  PAY_ON_DELIVERY: "Pay on delivery",
-  PAID: "Paid",
-  DELIVERED: "Delivered",
-  CANCELLED: "Cancelled",
-  EXPIRED: "Expired (unpaid)",
+
+// ─── What a card says ───────────────────────────────────────────────
+
+export type OrderStatusKind =
+  | "waiting_online"
+  | "check_payment"
+  | "to_accept"
+  | "preparing"
+  | "ready"
+  | "on_the_way"
+  | "handed_over"
+  | "cancelled"
+  | "lapsed";
+
+/**
+ * The card's status line: where the order is and what comes next, in the
+ * seller's words. It is the first thing a card says, open or folded, so a card
+ * found by search reads right outside its tab. Payment has its own badge
+ * (`paymentBadge`); this line never talks about money except when the next step
+ * is answering the buyer's "I've paid". `kind` is the store's (`storeKind`):
+ * a kitchen's accepted order is "Being made", a product seller's "Being packed".
+ */
+export function orderStatusLine(
+  o: {
+    displayState: OrderDisplayState;
+    fulfilmentStatus: FulfilmentStatus | null;
+    fulfilmentType: FulfilmentType | null;
+    readyAt?: string | Date | null;
+    outForDeliveryAt?: string | Date | null;
+    riderName?: string | null;
+    bucket?: BoardBucket;
+  },
+  kind: StoreKind = "food",
+): { kind: OrderStatusKind; label: string } {
+  const isPickup = o.fulfilmentType === "PICKUP";
+  if (o.bucket === "awaiting_online") return { kind: "waiting_online", label: "Waiting for online payment" };
+  switch (o.displayState) {
+    case "CANCELLED":
+      return { kind: "cancelled", label: "Cancelled" };
+    case "EXPIRED":
+      return { kind: "lapsed", label: "Not paid in time" };
+    case "DELIVERED":
+      return { kind: "handed_over", label: isPickup ? "Picked up" : "Delivered" };
+    case "PAYMENT_SUBMITTED":
+      return { kind: "check_payment", label: "Check payment" };
+  }
+  // A stamp says more than "not accepted": an order can be sent out or packed before Accept.
+  if (o.outForDeliveryAt) {
+    const rider = o.riderName?.trim();
+    return { kind: "on_the_way", label: rider ? `On the way with ${rider}` : "On the way" };
+  }
+  if (o.readyAt) return { kind: "ready", label: isPickup ? "Ready for pickup" : "Ready to send" };
+  if (o.fulfilmentStatus === "PLACED") return { kind: "to_accept", label: "Waiting for you to accept" };
+  return { kind: "preparing", label: kind === "goods" ? "Being packed" : "Being made" };
+}
+
+export type PaymentBadgeKind = "paid" | "due" | "check" | "cash" | "unpaid";
+
+/**
+ * The payment badge on an order card: where the money stands, and only that.
+ * Words always, colour only repeats them. A handed-over order still unpaid is
+ * "Payment due", the one that must not be forgotten. No badge on a cancelled or
+ * lapsed order, or one waiting for an online payment: the status line says it
+ * all, and there is no money to act on.
+ */
+export function paymentBadge(o: {
+  displayState: OrderDisplayState;
+  paymentStatus: PaymentStatus;
+  fulfilmentType: FulfilmentType | null;
+  paidOnline?: boolean;
+  bucket?: BoardBucket;
+}): { kind: PaymentBadgeKind; label: string } | null {
+  if (o.displayState === "CANCELLED" || o.displayState === "EXPIRED") return null;
+  if (o.paymentStatus === "PAID") return { kind: "paid", label: o.paidOnline ? "Paid online" : "Paid" };
+  if (o.bucket === "awaiting_online") return null;
+  if (o.displayState === "DELIVERED") return { kind: "due", label: "Payment due" };
+  if (o.displayState === "PAYMENT_SUBMITTED") return { kind: "check", label: "Customer says paid" };
+  if (o.displayState === "PAY_ON_DELIVERY") {
+    return { kind: "cash", label: o.fulfilmentType === "PICKUP" ? "Collect at pickup" : "Collect on delivery" };
+  }
+  return { kind: "unpaid", label: "Not paid yet" };
+}
+
+export type OrderProgressStep = {
+  key: "accepted" | "ready" | "on_the_way" | "handed_over";
+  label: string;
+  done: boolean;
 };
 
-/** `DISPLAY_STATE_LABEL`, except a handed-over pickup order reads "Picked up". */
-export function orderStateLabel(o: {
+/**
+ * The open card's progress row: the handover steps only, payment stays the badge.
+ * A pickup is Accepted · Ready · Picked up; a delivery Accepted · On the way ·
+ * Delivered. A later step done means the earlier ones are too (an order can be
+ * sent out before Accept). None once there is no step left to take: handed over,
+ * cancelled or lapsed, or waiting for an online payment (nothing to do yet).
+ */
+export function orderProgressSteps(o: {
   displayState: OrderDisplayState;
+  fulfilmentStatus: FulfilmentStatus | null;
   fulfilmentType: FulfilmentType | null;
-}): string {
-  if (o.displayState === "DELIVERED" && o.fulfilmentType === "PICKUP") return "Picked up";
-  return DISPLAY_STATE_LABEL[o.displayState];
+  readyAt?: string | Date | null;
+  outForDeliveryAt?: string | Date | null;
+  bucket?: BoardBucket;
+}): OrderProgressStep[] | null {
+  if (o.bucket === "awaiting_online") return null;
+  if (o.displayState === "CANCELLED" || o.displayState === "EXPIRED" || o.displayState === "DELIVERED") return null;
+  const isPickup = o.fulfilmentType === "PICKUP";
+  const middle = isPickup ? Boolean(o.readyAt) : Boolean(o.outForDeliveryAt);
+  const accepted = o.fulfilmentStatus !== "PLACED" || middle;
+  return [
+    { key: "accepted", label: "Accepted", done: accepted },
+    isPickup
+      ? { key: "ready", label: "Ready", done: middle }
+      : { key: "on_the_way", label: "On the way", done: middle },
+    { key: "handed_over", label: isPickup ? "Picked up" : "Delivered", done: false },
+  ];
 }

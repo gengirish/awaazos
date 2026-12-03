@@ -196,6 +196,44 @@ export function dropToFormInput(drop: StoredDropForForm): DropUpsertInput {
   };
 }
 
+/**
+ * What a new drop keeps from the store's last one: how buyers get it and when,
+ * which rarely change between batches. Day, cut-off and items stay fresh, and so
+ * does the everyday-menu choice, which sits out of sight under "More options".
+ */
+export function lastDropDefaults(last: {
+  fulfilmentMode: DropUpsertInput["fulfilmentMode"];
+  fulfilmentStartsAt: Date;
+  fulfilmentEndsAt: Date;
+  pickupNote: string | null;
+  deliveryFeePaise: number;
+}): Pick<DropUpsertInput, "fulfilmentMode" | "fulfilmentStart" | "fulfilmentEnd" | "pickupNote" | "deliveryFeePaise"> {
+  return {
+    fulfilmentMode: last.fulfilmentMode,
+    fulfilmentStart: utcToIstParts(last.fulfilmentStartsAt).hm,
+    fulfilmentEnd: utcToIstParts(last.fulfilmentEndsAt).hm,
+    pickupNote: last.pickupNote,
+    deliveryFeePaise: last.deliveryFeePaise,
+  };
+}
+
+/**
+ * A store's first drop, with no last one to copy: how buyers get it comes from
+ * the store's own answer for menu orders (first-run setup step 5, Settings →
+ * Online orders), so it isn't asked twice. The handover times stay the form's.
+ */
+export function storeHandoverDefaults(settings: {
+  menuFulfilmentMode: DropUpsertInput["fulfilmentMode"];
+  menuPickupNote: string | null;
+  menuDeliveryFeePaise: number;
+}): Pick<DropUpsertInput, "fulfilmentMode" | "pickupNote" | "deliveryFeePaise"> {
+  return {
+    fulfilmentMode: settings.menuFulfilmentMode,
+    pickupNote: settings.menuPickupNote,
+    deliveryFeePaise: settings.menuDeliveryFeePaise,
+  };
+}
+
 type CopyableDrop = DropSchedule & {
   title: string;
   note: string | null;
@@ -239,13 +277,22 @@ export function planDropItemRemoval(
   };
 }
 
-/** Upcoming = cooking day today or later (nearest first); past = earlier (newest first). */
+/** How many past drops `/drops` lists: enough to copy last week's, no long history. */
+export const PAST_DROPS_SHOWN = 2;
+
+/**
+ * Upcoming = cooking day today or later (nearest first); past = earlier (newest first),
+ * only the latest `PAST_DROPS_SHOWN`.
+ */
 export function groupDropsByDay<T extends { date: string }>(
   drops: T[],
   todayYmd: string,
 ): { upcoming: T[]; past: T[] } {
   const upcoming = drops.filter((d) => d.date >= todayYmd).sort((a, b) => a.date.localeCompare(b.date));
-  const past = drops.filter((d) => d.date < todayYmd).sort((a, b) => b.date.localeCompare(a.date));
+  const past = drops
+    .filter((d) => d.date < todayYmd)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, PAST_DROPS_SHOWN);
   return { upcoming, past };
 }
 
@@ -267,16 +314,18 @@ export const PER_ORDER_OVER_MAX = "Max per order can't be more than how many you
 
 /** Plain-language messages for the 409 codes the drops API returns. */
 export const DROP_CONFLICT_MESSAGE: Record<string, string> = {
-  invalid_transition: "That change isn't possible from the drop's current state. Refresh and try again.",
+  invalid_transition: "That change isn't possible from the pre-order's current state. Refresh and try again.",
   move_cutoff_first: "The order cut-off has already passed. Move the cut-off later, save, then reopen orders.",
   no_items: "Add at least one item before opening orders.",
+  has_deleted_items:
+    "This pre-order has an item you deleted, so it can't take orders again. Use \"Duplicate\" on the Pre-orders list instead: the copy leaves that item out.",
   no_payment_method:
     "Customers have no way to pay yet. Add your UPI ID, or allow pay on delivery, in Settings → Payments.",
   storefront_not_published:
-    "Your store is private, so customers can't see this drop. Switch on \"Publish my store\" in Settings → Online store.",
+    "Your store is private, so customers can't see this pre-order. Switch on \"Publish my store\" in Settings → Online store.",
   owner_required: "Only the owner can publish the store.",
-  drop_locked: "Orders are locked, so this drop can no longer be edited.",
+  drop_locked: "Orders are locked, so this pre-order can no longer be edited.",
   item_has_orders: "Customers have already ordered this item, so it can't be removed. Lower its quantity instead.",
-  has_orders: "This drop has orders, so it can't be deleted. Close orders instead.",
-  stale: "This drop was changed somewhere else. Refresh and try again.",
+  has_orders: "This pre-order has orders, so it can't be deleted. Close orders instead.",
+  stale: "This pre-order was changed somewhere else. Refresh and try again.",
 };

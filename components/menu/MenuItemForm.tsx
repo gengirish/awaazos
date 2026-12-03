@@ -1,15 +1,18 @@
 "use client";
 
-import type { MenuItem } from "@prisma/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Image from "next/image";
-import { ChevronDown } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { ItemDetailFields, itemDetailDraftFrom, type ItemDetailDraft } from "@/components/menu/ItemDetailFields";
+import { ItemPhotosField } from "@/components/menu/ItemPhotosField";
+import { ItemSizesEditor } from "@/components/menu/ItemSizesEditor";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Form,
   FormControl,
@@ -31,73 +34,28 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
 import { paiseToRupees } from "@/lib/currency";
+import { normaliseHighlights } from "@/lib/item-highlights";
+import type { PhotoRef } from "@/lib/item-photos";
+import {
+  sizeDraftsFrom,
+  sizeDraftsToBody,
+  variantsErrorMessage,
+  type SizeDraft,
+  type SizeDraftError,
+  type VariantsBody,
+} from "@/lib/item-variants-form";
+import { costLine, parseCostInput } from "@/lib/item-cost";
+import { deleteItemTitle, inOpenDropMessage } from "@/lib/menu-archive";
+import { MENU_CHANGED_EVENT } from "@/lib/menu-events";
+import { onShelfCount, parseStockInput, setAsideHint, type MenuRow, type MenuStockFields } from "@/lib/menu-stock";
 import { suggestEmoji } from "@/lib/menu-suggestions";
 import { isValidMenuUnit, MENU_UNIT_MAX, MENU_UNIT_MESSAGE, normaliseMenuUnit } from "@/lib/menu-unit";
+import { DEFAULT_EMOJI, defaultEmoji, emojiChoices } from "@/lib/menu-emoji";
 import { categoryOptions, paiseToRupeeInput, parseRupeeInput } from "@/lib/menu-voice";
+import { purchaseLine, type PurchaseRow } from "@/lib/stock-purchase";
 import { vocabularyForKind, type StoreVocabulary } from "@/lib/store-vocabulary";
 import { cn } from "@/lib/utils";
 import { MENU_DESCRIPTION_MAX, menuItemCreateInputSchema, menuItemUpdateSchema } from "@/lib/zod-menu";
-
-/** Starter emoji grid, shared with the voice menu builder's review rows. */
-export const FOOD_EMOJIS = [
-  "🍽️",
-  "🥘",
-  "🍛",
-  "🍜",
-  "🍲",
-  "🥗",
-  "🥪",
-  "🌯",
-  "🌮",
-  "🥙",
-  "🍕",
-  "🍔",
-  "🌭",
-  "🥨",
-  "🥐",
-  "🍞",
-  "🥖",
-  "🧀",
-  "🍳",
-  "🥞",
-] as const;
-
-/** The starter grid for a store that doesn't sell food (lib/store-vocabulary.ts). */
-export const GOODS_EMOJIS = [
-  "🛍️",
-  "📦",
-  "🎁",
-  "🌿",
-  "🍃",
-  "🌸",
-  "🫙",
-  "🍯",
-  "🫖",
-  "🧴",
-  "🧼",
-  "💊",
-  "🕯️",
-  "🪔",
-  "🧘",
-  "💆",
-  "👕",
-  "👜",
-  "💍",
-  "✨",
-] as const;
-
-const DEFAULT_EMOJI = "🍽️";
-const DEFAULT_GOODS_EMOJI = "🛍️";
-
-/** The emoji grid this store is offered. */
-export function emojiChoices(vocab: StoreVocabulary): readonly string[] {
-  return vocab.foodArt ? FOOD_EMOJIS : GOODS_EMOJIS;
-}
-
-/** The emoji a new row gets when nothing suggests one. */
-export function defaultEmoji(vocab: StoreVocabulary): string {
-  return vocab.foodArt ? DEFAULT_EMOJI : DEFAULT_GOODS_EMOJI;
-}
 
 /** Mirrors the server-side allowlist in app/api/menu/[id]/image/route.ts. */
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -144,7 +102,7 @@ const defaultCreateValues: MenuItemFormValues = {
 type MenuItemFormProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  item: MenuItem | null;
+  item: MenuRow | null;
   onSaved: () => void;
   /** Create only: pre-fill the name (e.g. a dish heard by the voice drop builder). */
   defaultName?: string;
@@ -152,11 +110,32 @@ type MenuItemFormProps = {
   categories?: readonly string[];
   /** The store's words (lib/store-vocabulary.ts); a kitchen when not given. */
   vocab?: StoreVocabulary;
+  /** Offer "Sizes or colours" to a goods store (`ITEM_VARIANTS_ENABLED`, lib/item-variants.ts). */
+  sizesEnabled?: boolean;
+  /** Show and send the cost price: MANAGER and up (lib/item-cost.ts rule 2). */
+  canSeeCost?: boolean;
+  /** Offer "Delete dish" on edit: MANAGER and up (lib/menu-archive.ts rule 1). */
+  canDelete?: boolean;
 };
 
 const FOOD_VOCAB = vocabularyForKind("food");
 
 const NO_CATEGORIES: readonly string[] = [];
+
+/** "Cost ₹250 · Margin ₹150" once both figures are typed and valid, else null. */
+function costHint(priceText: string, costText: string): string | null {
+  const price = parseRupeeInput(priceText);
+  const cost = parseCostInput(costText);
+  if ("error" in price || "error" in cost) return null;
+  return costLine(price.paise, cost.paise);
+}
+
+/** "In stock now" as first shown: the pieces on the shelf (lib/menu-stock.ts `onShelfCount`), or blank when untracked. */
+function initialStockText(item: MenuRow | null): string {
+  if (!item || item.stockQty === null) return "";
+  if (item.stockLeft === null) return String(item.stockQty);
+  return String(onShelfCount(item));
+}
 
 export function MenuItemForm({
   open,
@@ -166,6 +145,9 @@ export function MenuItemForm({
   defaultName = "",
   categories = NO_CATEGORIES,
   vocab = FOOD_VOCAB,
+  sizesEnabled = false,
+  canSeeCost = false,
+  canDelete = false,
 }: MenuItemFormProps) {
   const baseEmoji = defaultEmoji(vocab);
   const starterEmojis = emojiChoices(vocab);
@@ -177,10 +159,12 @@ export function MenuItemForm({
   const categorySuggestions = useMemo(() => categoryOptions(categories), [categories]);
   // Aliases, tags, HSN/SAC and the emoji: rarely needed, so they start folded away.
   const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // The photo is not part of the RHF schema: it round-trips through
-  // /api/menu/[id]/image, which needs an item id. On edit we upload
-  // immediately; on create we hold the file and upload once the id exists.
+  // /api/menu/[id]/image, which needs an item id. On create we hold the file and
+  // upload once the id exists; an existing item's photos are ItemPhotosField.
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
@@ -190,6 +174,35 @@ export function MenuItemForm({
   // an existing item's emoji is the vendor's data.
   const [emojiPicked, setEmojiPicked] = useState(false);
   const [emojiSuggested, setEmojiSuggested] = useState(false);
+  // Stock (lib/menu-stock.ts) sits beside the RHF fields: a count is only sent
+  // when the seller changes it, since sending one records a fresh count.
+  const [trackStock, setTrackStock] = useState(false);
+  const [stockText, setStockText] = useState("");
+  const [lowText, setLowText] = useState("");
+  const [stockError, setStockError] = useState<{ field: "stock" | "low"; message: string } | null>(null);
+  const stockInputRef = useRef<HTMLInputElement>(null);
+  const lowInputRef = useRef<HTMLInputElement>(null);
+  // Cost price (lib/item-cost.ts): blank = none recorded.
+  const [costText, setCostText] = useState("");
+  // The last few times stock came in (lib/stock-purchase.ts); MANAGER and up, existing items only.
+  const [purchases, setPurchases] = useState<PurchaseRow[]>([]);
+  const [costError, setCostError] = useState<string | null>(null);
+  const costInputRef = useRef<HTMLInputElement>(null);
+  // Sizes or colours (lib/item-variants-form.ts): saved after the item, by PUT /api/menu/[id]/variants.
+  const [sizes, setSizes] = useState<SizeDraft[]>([]);
+  // The item's photos as ItemPhotosField last loaded them: each colour can pick one (lib/item-variants.ts rule 8).
+  // Kept with the item's id, so another item's list is never offered while this one's loads.
+  const [loadedPhotos, setLoadedPhotos] = useState<{ itemId: string; photos: PhotoRef[] } | null>(null);
+  const itemPhotos = item && loadedPhotos?.itemId === item.id ? loadedPhotos.photos : undefined;
+  const onItemPhotos = useCallback((photos: PhotoRef[], itemId: string) => setLoadedPhotos({ itemId, photos }), []);
+  // Highlights, details and the food mark (lib/item-highlights.ts): sent with the item.
+  const [detail, setDetail] = useState<ItemDetailDraft>(() => itemDetailDraftFrom(null));
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [sizeError, setSizeError] = useState<SizeDraftError | null>(null);
+  const hadSizes = (item?.variants?.length ?? 0) > 0;
+  // Goods stores, while the feature is switched on; an item that already has sizes always shows them.
+  const showSizes = hadSizes || (sizesEnabled && vocab.kind === "goods");
+  const counted = showSizes && sizes.length > 0;
 
   const form = useForm<MenuItemFormValues>({
     resolver: zodResolver(menuItemFormSchema),
@@ -200,6 +213,25 @@ export function MenuItemForm({
   const moreShown =
     moreOpen || Boolean(errors.aliasesCsv || errors.tagsCsv || errors.hsnCode || errors.emoji);
 
+  // Read when the form opens on an existing item; nothing polls.
+  const itemId = item?.id;
+  useEffect(() => {
+    setPurchases([]);
+    if (!open || !itemId || !canSeeCost) return;
+    let stale = false;
+    fetch(`/api/menu/${itemId}/purchases`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { data?: PurchaseRow[] } | null) => {
+        if (!stale && body?.data) setPurchases(body.data);
+      })
+      .catch(() => {
+        // The list is extra: the form works without it.
+      });
+    return () => {
+      stale = true;
+    };
+  }, [open, itemId, canSeeCost]);
+
   useEffect(() => {
     if (!open) return;
     setImageUrl(item?.imageUrl ?? null);
@@ -207,6 +239,16 @@ export function MenuItemForm({
     setImageBusy(false);
     setEmojiPicked(false);
     setEmojiSuggested(false);
+    setTrackStock(item?.stockQty != null);
+    setStockText(initialStockText(item));
+    setLowText(item?.lowStockAt != null ? String(item.lowStockAt) : "");
+    setStockError(null);
+    setDetail(itemDetailDraftFrom(item));
+    setDetailError(null);
+    setCostText(item?.costInPaise != null ? paiseToRupeeInput(item.costInPaise) : "");
+    setCostError(null);
+    setSizes(sizeDraftsFrom(item?.variants));
+    setSizeError(null);
     // On edit, open "More options" when one of its text fields is in use.
     setMoreOpen(Boolean(item && (item.aliases.length > 0 || item.tags.length > 0 || item.hsnCode)));
     if (item) {
@@ -225,7 +267,7 @@ export function MenuItemForm({
         description: item.description ?? "",
       });
     } else {
-      const suggestion = defaultName ? suggestEmoji(defaultName) : null;
+      const suggestion = defaultName ? suggestEmoji(defaultName, vocab.kind) : null;
       form.reset({
         ...defaultCreateValues,
         name: defaultName,
@@ -233,7 +275,7 @@ export function MenuItemForm({
       });
       setEmojiSuggested(suggestion !== null);
     }
-  }, [open, item, form, defaultName, baseEmoji]);
+  }, [open, item, form, defaultName, baseEmoji, vocab.kind]);
 
   function validateImage(file: File): string | null {
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) return "Use a JPEG, PNG or WebP photo";
@@ -264,46 +306,50 @@ export function MenuItemForm({
       toast.error(problem);
       return;
     }
-    if (isEdit && item) {
-      setImageBusy(true);
-      try {
-        const url = await uploadImage(item.id, file);
-        if (url) {
-          setImageUrl(url);
-          toast.success("Photo updated");
-          onSaved();
-        }
-      } catch {
-        toast.error("Could not upload photo");
-      } finally {
-        setImageBusy(false);
-      }
-    } else {
-      setPendingFile(file);
-    }
+    // Existing items save their photos in ItemPhotosField; a new one holds its file until it has an id.
+    setPendingFile(file);
   }
 
-  async function removePhoto() {
-    if (pendingFile) {
-      setPendingFile(null);
-      return;
+  function removePhoto() {
+    setPendingFile(null);
+  }
+
+
+  /** The stock keys to send, or null after showing an error on the field. */
+  function stockBody(): MenuStockFields | null {
+    // Counted per size instead: saving the sizes stops the item's own count (lib/item-variants.ts rule 4).
+    if (counted) return {};
+    const wasTracked = item?.stockQty != null;
+    if (!trackStock) return wasTracked ? { stockQty: null } : {};
+    const count = parseStockInput(stockText);
+    if ("error" in count || count.value === null) {
+      setStockError({ field: "stock", message: "error" in count ? count.error : "Enter how many you have" });
+      stockInputRef.current?.focus();
+      return null;
     }
-    if (!item || !imageUrl) return;
-    setImageBusy(true);
-    try {
-      const res = await fetch(`/api/menu/${item.id}/image`, { method: "DELETE" });
-      if (!res.ok) {
-        toast.error("Could not remove photo");
-        return;
-      }
-      setImageUrl(null);
-      toast.success("Photo removed");
-      onSaved();
-    } catch {
-      toast.error("Could not remove photo");
-    } finally {
-      setImageBusy(false);
+    const low = parseStockInput(lowText);
+    if ("error" in low) {
+      setStockError({ field: "low", message: low.error });
+      lowInputRef.current?.focus();
+      return null;
     }
+    const out: MenuStockFields = {};
+    if (!wasTracked || stockText.trim() !== initialStockText(item)) out.stockQty = count.value;
+    if (low.value !== (item?.lowStockAt ?? null)) out.lowStockAt = low.value;
+    return out;
+  }
+
+  /** PUT the size list; false (after a toast) when it was refused. */
+  async function saveSizes(itemId: string, body: VariantsBody): Promise<boolean> {
+    const res = await fetch(`/api/menu/${itemId}/variants`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) return true;
+    const json = await res.json().catch(() => ({}));
+    toast.error(variantsErrorMessage(json.error));
+    return false;
   }
 
   /** `addAnother` (create only): keep the sheet open, cleared, for the next item. */
@@ -313,6 +359,41 @@ export function MenuItemForm({
       form.setError("priceInRupees", { message: price.error }, { shouldFocus: true });
       return;
     }
+    // Sent only by someone who may set it; blank clears it.
+    let cost: { costInRupees?: number | null } = {};
+    if (canSeeCost) {
+      const parsed = parseCostInput(costText);
+      if ("error" in parsed) {
+        setCostError(parsed.error);
+        costInputRef.current?.focus();
+        return;
+      }
+      cost = { costInRupees: parsed.paise === null ? null : paiseToRupees(parsed.paise) };
+    }
+    const stock = stockBody();
+    if (!stock) return;
+    let sizesBody: VariantsBody | null = null;
+    if (showSizes && (sizes.length > 0 || hadSizes)) {
+      const built = sizeDraftsToBody(sizes, { cost: canSeeCost, photos: itemPhotos?.map((p) => p.url) });
+      if ("error" in built) {
+        setSizeError(built.error);
+        return;
+      }
+      sizesBody = built.body;
+    }
+    // Refused here with the server's own rule, so the seller sees it by the field.
+    const highlights = normaliseHighlights(detail.highlights);
+    if (!highlights.ok) {
+      setDetailError(highlights.error);
+      return;
+    }
+    setDetailError(null);
+    const detailFields = {
+      highlights: highlights.value,
+      details: detail.details,
+      // The food mark is a kitchen's; a goods store leaves whatever is stored alone.
+      ...(vocab.kind === "food" ? { foodType: detail.foodType } : {}),
+    };
     const fields = {
       name: values.name,
       priceInRupees: paiseToRupees(price.paise),
@@ -325,6 +406,7 @@ export function MenuItemForm({
       showOnline: values.showOnline,
       unit: normaliseMenuUnit(values.unit),
       description: values.description ?? "",
+      ...detailFields,
     };
     try {
       if (isEdit && item) {
@@ -332,19 +414,21 @@ export function MenuItemForm({
         const res = await fetch(`/api/menu/${item.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ ...body, ...stock, ...cost }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
           toast.error(typeof json.error === "string" ? json.error : "Could not update item");
           return;
         }
+        // A refused size list keeps the sheet open: saving again is safe on edit.
+        if (sizesBody && !(await saveSizes(item.id, sizesBody))) return;
         toast.success(`${itemNoun} updated`);
       } else {
         const res = await fetch("/api/menu", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...fields, hsnCode: values.hsnCode ?? "" }),
+          body: JSON.stringify({ ...fields, hsnCode: values.hsnCode ?? "", ...stock, ...cost }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -357,6 +441,8 @@ export function MenuItemForm({
         if (pendingFile && typeof json?.data?.id === "string") {
           await uploadImage(json.data.id, pendingFile);
         }
+        // Same for the sizes: a refusal has toasted, and the seller can add them from Edit.
+        if (sizesBody && typeof json?.data?.id === "string") await saveSizes(json.data.id, sizesBody);
         if (addAnother) {
           // Same category again: sellers add a whole section in one go.
           form.reset({ ...defaultCreateValues, emoji: baseEmoji, category: values.category?.trim() ?? "" });
@@ -364,6 +450,13 @@ export function MenuItemForm({
           setEmojiPicked(false);
           setEmojiSuggested(false);
           setMoreOpen(false);
+          setTrackStock(false);
+          setStockText("");
+          setLowText("");
+          setCostText("");
+          setSizes([]);
+          setSizeError(null);
+          setDetail(itemDetailDraftFrom(null));
           onSaved();
           form.setFocus("name");
           return;
@@ -373,6 +466,37 @@ export function MenuItemForm({
       onSaved();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Something went wrong");
+    }
+  }
+
+  /** DELETE /api/menu/[id]: archives the item (lib/menu-archive.ts). No undo. */
+  async function deleteItem() {
+    if (!item) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/menu/${item.id}`, { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 409 && json?.error === "in_open_drop") {
+        const titles: string[] = Array.isArray(json.drops)
+          ? json.drops.map((d: { title?: unknown }) => (typeof d?.title === "string" ? d.title : ""))
+          : [];
+        toast.error(`Could not delete ${item.name}`, { description: inOpenDropMessage(titles) });
+        return;
+      }
+      // 404: already gone (deleted on another phone); the list catches up all the same.
+      if (!res.ok && res.status !== 404) {
+        toast.error(`Could not delete ${item.name}`);
+        return;
+      }
+      toast.success(`${item.name} deleted`);
+      onOpenChange(false);
+      // The list reads its rows itself (see MenuScreen): router.refresh() alone is sometimes not applied.
+      window.dispatchEvent(new Event(MENU_CHANGED_EVENT));
+      onSaved();
+    } catch {
+      toast.error(`Could not delete ${item.name}. Check your connection and try again.`);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -407,7 +531,7 @@ export function MenuItemForm({
                         onChange={(e) => {
                           field.onChange(e);
                           if (isEdit || emojiPicked) return;
-                          const suggestion = suggestEmoji(e.target.value);
+                          const suggestion = suggestEmoji(e.target.value, vocab.kind);
                           form.setValue("emoji", suggestion ?? baseEmoji);
                           setEmojiSuggested(suggestion !== null);
                         }}
@@ -444,6 +568,7 @@ export function MenuItemForm({
                   </FormItem>
                 )}
               />
+              <ItemDetailFields value={detail} onChange={setDetail} vocab={vocab} error={detailError} />
               <FormField
                 control={form.control}
                 name="priceInRupees"
@@ -458,6 +583,46 @@ export function MenuItemForm({
                   </FormItem>
                 )}
               />
+              {canSeeCost ? (
+                <div className="space-y-2">
+                  <label htmlFor="costInRupees" className="block text-sm font-medium">
+                    Cost price (₹, optional)
+                  </label>
+                  <Input
+                    ref={costInputRef}
+                    id="costInRupees"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="e.g. 250"
+                    value={costText}
+                    aria-invalid={costError ? true : undefined}
+                    aria-describedby={costError ? "costInRupees-error costInRupees-help" : "costInRupees-help"}
+                    onChange={(e) => {
+                      setCostText(e.target.value);
+                      setCostError(null);
+                    }}
+                  />
+                  {costError ? (
+                    <p id="costInRupees-error" className="text-sm font-medium text-destructive">
+                      {costError}
+                    </p>
+                  ) : null}
+                  <p id="costInRupees-help" className="text-xs text-muted-foreground">
+                    {costHint(form.watch("priceInRupees"), costText) ??
+                      `What one ${vocab.item} costs you. Buyers and cashiers never see it.`}
+                  </p>
+                </div>
+              ) : null}
+              {purchases.length > 0 ? (
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">Stock received</p>
+                  <ul className="space-y-0.5 text-xs text-muted-foreground">
+                    {purchases.map((p) => (
+                      <li key={p.id}>{purchaseLine(p)}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <FormField
                 control={form.control}
                 name="unit"
@@ -480,83 +645,87 @@ export function MenuItemForm({
                   </FormItem>
                 )}
               />
-              <div className="space-y-2" role="group" aria-labelledby="menu-item-photo-label">
-                <p className="text-sm font-medium leading-none" id="menu-item-photo-label">
-                  Photo (optional)
-                </p>
-                {imageUrl ? (
-                  <Image
-                    src={imageUrl}
-                    alt={`Current photo of ${item?.name ?? "this item"}`}
-                    width={96}
-                    height={96}
-                    sizes="96px"
-                    className="h-24 w-24 rounded-md border object-cover"
-                  />
-                ) : null}
-                {pendingFile ? (
-                  <p className="text-sm text-foreground" aria-live="polite">
-                    Selected: {pendingFile.name} — uploads when you create the item.
+              {isEdit && item ? (
+                <ItemPhotosField itemId={item.id} itemName={item.name} onChanged={onSaved} onPhotos={onItemPhotos} />
+              ) : (
+                <div className="space-y-2" role="group" aria-labelledby="menu-item-photo-label">
+                  <p className="text-sm font-medium leading-none" id="menu-item-photo-label">
+                    Photo (optional)
                   </p>
-                ) : null}
-                <div className="flex flex-wrap gap-2">
-                  <label
-                    htmlFor="menu-item-photo"
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium ring-offset-background transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2"
-                  >
-                    {imageUrl || pendingFile ? "Change photo" : "Choose photo"}
-                  </label>
-                  <input
-                    id="menu-item-photo"
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    disabled={imageBusy}
-                    onChange={onPickFile}
-                  />
-                  {/*
-                    Separate camera input: `capture` restricts the picker to the
-                    camera on both iOS and Android, so it cannot be the only entry
-                    point — vendors also need the gallery.
-                  */}
-                  <input
-                    ref={cameraInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="sr-only"
-                    aria-hidden
-                    tabIndex={-1}
-                    disabled={imageBusy}
-                    onChange={onPickFile}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11 sm:hidden"
-                    disabled={imageBusy}
-                    onClick={() => cameraInputRef.current?.click()}
-                  >
-                    Take photo
-                  </Button>
-                  {imageUrl || pendingFile ? (
+                  {imageUrl ? (
+                    <Image
+                      src={imageUrl}
+                      alt={`Current photo of ${item?.name ?? "this item"}`}
+                      width={96}
+                      height={96}
+                      sizes="96px"
+                      className="h-24 w-24 rounded-md border object-cover"
+                    />
+                  ) : null}
+                  {pendingFile ? (
+                    <p className="text-sm text-foreground" aria-live="polite">
+                      Selected: {pendingFile.name} — uploads when you create the item.
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    <label
+                      htmlFor="menu-item-photo"
+                      className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium ring-offset-background transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2"
+                    >
+                      {imageUrl || pendingFile ? "Change photo" : "Choose photo"}
+                    </label>
+                    <input
+                      id="menu-item-photo"
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      disabled={imageBusy}
+                      onChange={onPickFile}
+                    />
+                    {/*
+                      Separate camera input: `capture` restricts the picker to the
+                      camera on both iOS and Android, so it cannot be the only entry
+                      point — vendors also need the gallery.
+                    */}
+                    <input
+                      ref={cameraInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      aria-hidden
+                      tabIndex={-1}
+                      disabled={imageBusy}
+                      onChange={onPickFile}
+                    />
                     <Button
                       type="button"
                       variant="outline"
-                      className="min-h-11"
+                      className="min-h-11 sm:hidden"
                       disabled={imageBusy}
-                      onClick={removePhoto}
+                      onClick={() => cameraInputRef.current?.click()}
                     >
-                      Remove photo
+                      Take photo
                     </Button>
-                  ) : null}
+                    {imageUrl || pendingFile ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={imageBusy}
+                        onClick={removePhoto}
+                      >
+                        Remove photo
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-muted-foreground" aria-live="polite">
+                    {imageBusy
+                      ? "Uploading photo…"
+                      : "JPEG, PNG or WebP, up to 4MB. Shown on your store page and at the counter. Add more photos after you create it."}
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground" aria-live="polite">
-                  {imageBusy
-                    ? "Uploading photo…"
-                    : "JPEG, PNG or WebP, up to 4MB. Shown on your store page and at the counter."}
-                </p>
-              </div>
+              )}
               <FormField
                 control={form.control}
                 name="category"
@@ -753,6 +922,99 @@ export function MenuItemForm({
                   </FormItem>
                 )}
               />
+              {counted ? (
+                <p className="text-sm text-muted-foreground">Stock is counted for each size or colour below.</p>
+              ) : (
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      id="trackStock"
+                      checked={trackStock}
+                      onCheckedChange={(on) => {
+                        setTrackStock(on);
+                        setStockError(null);
+                      }}
+                      aria-describedby="trackStock-help"
+                    />
+                    <label htmlFor="trackStock" className="cursor-pointer text-sm">
+                      Track stock
+                    </label>
+                  </div>
+                  <p id="trackStock-help" className="text-xs text-muted-foreground">
+                    {trackStock
+                      ? `Every sale takes one off. Online orders stop when this ${vocab.item} runs out.`
+                      : `Off: no count kept for this ${vocab.item}.`}
+                  </p>
+                </div>
+                {trackStock ? (
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <label htmlFor="stockQty" className="block text-sm font-medium">
+                        In stock now
+                      </label>
+                      <Input
+                        ref={stockInputRef}
+                        id="stockQty"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={stockText}
+                        aria-invalid={stockError?.field === "stock" ? true : undefined}
+                        aria-describedby={stockError?.field === "stock" ? "stockQty-help stockQty-error" : "stockQty-help"}
+                        onChange={(e) => {
+                          setStockText(e.target.value);
+                          setStockError(null);
+                        }}
+                      />
+                      <p id="stockQty-help" className="text-xs text-muted-foreground">
+                        {setAsideHint(item?.stockSetAside ?? null)}
+                      </p>
+                      {stockError?.field === "stock" ? (
+                        <p id="stockQty-error" className="text-xs text-destructive">
+                          {stockError.message}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="lowStockAt" className="block text-sm font-medium">
+                        Warn me when this many are left (optional)
+                      </label>
+                      <Input
+                        ref={lowInputRef}
+                        id="lowStockAt"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="e.g. 3"
+                        value={lowText}
+                        aria-invalid={stockError?.field === "low" ? true : undefined}
+                        aria-describedby={stockError?.field === "low" ? "lowStockAt-error" : undefined}
+                        onChange={(e) => {
+                          setLowText(e.target.value);
+                          setStockError(null);
+                        }}
+                      />
+                      {stockError?.field === "low" ? (
+                        <p id="lowStockAt-error" className="text-xs text-destructive">
+                          {stockError.message}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+              )}
+              {showSizes ? (
+                <ItemSizesEditor
+                  drafts={sizes}
+                  onChange={(next) => {
+                    setSizes(next);
+                    setSizeError(null);
+                  }}
+                  error={sizeError}
+                  showCost={canSeeCost}
+                  photos={isEdit ? itemPhotos : undefined}
+                />
+              ) : null}
               <FormField
                 control={form.control}
                 name="showOnline"
@@ -775,6 +1037,33 @@ export function MenuItemForm({
                   </FormItem>
                 )}
               />
+              {isEdit && item && canDelete ? (
+                <div className="space-y-2 border-t pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 gap-2 border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={deleting || isSubmitting}
+                    aria-describedby={`${uid}-delete-help`}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    {deleting ? "Deleting…" : `Delete ${vocab.item}`}
+                  </Button>
+                  <p id={`${uid}-delete-help`} className="text-xs text-muted-foreground">
+                    Takes it off your {vocab.catalogue}, store page and counter for good. Past bills keep it. To hide
+                    it for a while, switch off Selling now instead.
+                  </p>
+                  <ConfirmDialog
+                    open={confirmDelete}
+                    onOpenChange={setConfirmDelete}
+                    title={deleteItemTitle(item.name)}
+                    description={`It comes off your ${vocab.catalogue}, your store page and the counter. Past bills and orders keep it. This can't be undone.`}
+                    confirmLabel="Delete"
+                    onConfirm={() => void deleteItem()}
+                  />
+                </div>
+              ) : null}
             </ResponsiveDialogBody>
             <ResponsiveDialogFooter className="flex-row flex-wrap md:border-t md:py-4">
               {!isEdit ? (

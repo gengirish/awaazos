@@ -10,6 +10,7 @@ import { loadDropBoard } from "@/lib/drops-board-server";
 import { formatIstDate, formatIstTime } from "@/lib/drops-time";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
 import { storeVocabulary } from "@/lib/store-vocabulary";
+import { BRAND_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,9 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   try {
     const ctx = await requireVendorRole("CASHIER");
-    return { title: `${storeVocabulary(ctx.vendor.stallType).prepSheet} · AwaazOS` };
+    return { title: `${storeVocabulary(ctx.vendor.stallType).prepSheet} · ${BRAND_NAME}` };
   } catch {
-    return { title: "Prep sheet · AwaazOS" };
+    return { title: `Prep sheet · ${BRAND_NAME}` };
   }
 }
 
@@ -79,6 +80,7 @@ function HandoverTable({
                 </p>
                 <DueCell order={o} />
               </div>
+              {showAddress && o.deliveryLocality && <p className="mt-1 font-semibold">{o.deliveryLocality}</p>}
               {showAddress && o.deliveryAddress && (
                 <p className="mt-1 whitespace-pre-wrap text-muted-foreground print:text-foreground">{o.deliveryAddress}</p>
               )}
@@ -117,7 +119,8 @@ export default async function DropPrepPage(props: Props) {
   const totalItems = cook.reduce((s, p) => s + p.qtyOrdered, 0);
   const fStart = new Date(drop.fulfilmentStartsAt);
   const fEnd = new Date(drop.fulfilmentEndsAt);
-  const notFrozen = drop.status !== "FROZEN" && drop.status !== "FULFILLED";
+  // Past the cut-off the list is final by itself; there is nothing to lock.
+  const stillOpen = drop.effectiveStatus === "OPEN" || drop.effectiveStatus === "SCHEDULED";
 
   return (
     <main id="main" className="bg-background p-4 pb-16 text-foreground md:p-6 print:p-0">
@@ -142,19 +145,20 @@ export default async function DropPrepPage(props: Props) {
           </p>
         </header>
 
-        {notFrozen && (
+        {stillOpen && (
           <div
             role="note"
             className="mb-4 flex gap-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100 print:border-foreground print:bg-transparent print:text-foreground"
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <p>
-              <span className="font-semibold">Orders can still change</span> — lock orders before you start {vocab.making}.{" "}
+              <span className="font-semibold">Orders can still change</span> until {formatIstDate(new Date(drop.closesAt))},{" "}
+              {formatIstTime(new Date(drop.closesAt))}.{" "}
               <Link
                 href={`/drops/${drop.id}/edit`}
                 className="inline-flex min-h-11 items-center font-semibold underline print:hidden"
               >
-                Lock orders on the edit page
+                Close orders now
               </Link>
             </p>
           </div>
@@ -189,8 +193,21 @@ export default async function DropPrepPage(props: Props) {
                     <td className="py-2 text-base">
                       {p.emoji && <span aria-hidden>{p.emoji} </span>}
                       {p.name}
+                      {p.sizes.length > 0 ? (
+                        // By size, for packing: "M 3 · L 2".
+                        <span className="mt-0.5 block text-sm text-muted-foreground print:text-foreground">
+                          {p.sizes.map((z) => `${z.label} ${z.qty}`).join(" · ")}
+                        </span>
+                      ) : null}
                     </td>
-                    <td className="py-2 text-right font-mono text-xl font-bold tabular-nums">{p.qtyOrdered}</td>
+                    <td className="py-2 text-right font-mono text-xl font-bold tabular-nums">
+                      {p.qtyOrdered}
+                      {p.qtyFree > 0 && (
+                        <span className="block text-sm font-medium text-muted-foreground print:text-foreground">
+                          {p.qtyFree} free
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2 text-right font-mono tabular-nums text-muted-foreground print:text-foreground">
                       {p.maxQty === null ? "—" : `${p.qtyOrdered}/${p.maxQty}`}
                     </td>

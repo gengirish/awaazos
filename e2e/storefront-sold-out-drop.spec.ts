@@ -49,14 +49,17 @@ test("drop + menu carts share one bar; a sold-out drop hands the buyer to the me
 
   // ── Vendor: a drop with exactly one to sell ─────────────────────────
   await page.goto("/drops/new");
-  await expect(page.getByRole("heading", { name: "New drop" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New pre-order" })).toBeVisible();
   await page.getByLabel("Title").fill(dropTitle);
   await page.getByRole("radio", { name: "Both" }).click();
+  // A first drop starts on the store's saved mode (pickup here): delivery asks for its fee.
+  await page.getByLabel("Delivery fee (₹)").fill("0");
   // Drops hide the everyday menu by default; this test is about the hand-off to it.
-  await page.getByRole("switch", { name: /also show my everyday menu/i }).click();
+  await page.getByText("More options").click();
+  await page.getByRole("switch",{ name: /also show my everyday menu/i }).click();
   await page.getByRole("checkbox", { name: new RegExp(bhel) }).check();
   await page.getByRole("listitem").filter({ hasText: bhel }).getByLabel("How many can you make?").fill("1");
-  await page.getByRole("button", { name: "Create drop" }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
   await page.waitForURL(/\/drops\/[^/]+\/edit$/, { timeout: 120_000 });
   await page.getByRole("button", { name: "Open orders" }).click();
   await expect(
@@ -90,7 +93,9 @@ test("drop + menu carts share one bar; a sold-out drop hands the buyer to the me
     const sheet = buyer.getByRole("dialog", { name: "Checkout" });
     await sheet.getByLabel("Your name").fill("Priya Buyer");
     await sheet.getByLabel("Mobile number").fill("98480 12345");
-    await sheet.getByRole("radio", { name: "Pickup" }).check();
+    // The invisible radio covers its whole option, so a buyer's tap lands on it.
+    await sheet.getByRole("radio", { name: "Pickup" }).click();
+    await expect(sheet.getByRole("radio", { name: "Pickup" })).toBeChecked();
     await sheet.getByRole("button", { name: /place order/i }).click();
     await buyer.waitForURL(new RegExp(`/s/${slug}/o/[^/]+$`), { timeout: 120_000 });
     // The menu cart was left behind — the order page says so.

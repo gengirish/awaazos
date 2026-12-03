@@ -2,9 +2,11 @@ import type { DropStatus, FulfilmentStatus, PaymentMethod, PaymentStatus } from 
 import { describe, expect, it } from "vitest";
 
 import {
-  BOARD_FILTERS,
+  BOARD_FILTER_IDS,
   availableOrderActions,
   boardBucket,
+  boardFilterLabel,
+  boardSections,
   boardPollKind,
   checkOrderAction,
   countByFilter,
@@ -20,13 +22,17 @@ import {
   newOrderIds,
   newOrdersTab,
   orderActionBase,
+  orderProgressSteps,
   ordersInScope,
   ordersToPack,
   prepFromOrders,
+  PREP_NO_SIZE_LABEL,
   primaryOrderAction,
   searchOrders,
   shouldPollForOrders,
-  orderStateLabel,
+  ORDER_DISPLAY_STATES,
+  orderStatusLine,
+  paymentBadge,
   type BoardBucket,
   summarizeOrders,
   whatsappHref,
@@ -35,33 +41,53 @@ import { effectiveDropStatus, type OrderDisplayState } from "@/lib/drops";
 
 const NOW = new Date("2026-10-05T10:00:00.000Z");
 
-describe("boardBucket", () => {
+describe("boardBucket (the stage tabs)", () => {
   const cases: [OrderDisplayState, FulfilmentStatus | null, string][] = [
-    ["AWAITING_PAYMENT", "PLACED", "needs_action"],
-    ["PAYMENT_SUBMITTED", "PLACED", "needs_action"],
-    ["PAYMENT_SUBMITTED", "CONFIRMED", "needs_action"], // still has to tick "paid"
-    ["AWAITING_PAYMENT", "CONFIRMED", "needs_action"],
-    ["PAY_ON_DELIVERY", "PLACED", "needs_action"],
-    ["PAID", "PLACED", "needs_action"],
-    ["PAY_ON_DELIVERY", "CONFIRMED", "confirmed"],
-    ["PAID", "CONFIRMED", "confirmed"],
-    ["DELIVERED", "DELIVERED", "delivered"],
-    ["CANCELLED", "CANCELLED", "closed"],
-    ["EXPIRED", "PLACED", "closed"],
+    ["AWAITING_PAYMENT", "PLACED", "new"],
+    ["PAYMENT_SUBMITTED", "PLACED", "new"],
+    ["PAYMENT_SUBMITTED", "CONFIRMED", "new"], // the buyer's claim still waits for an answer
+    ["AWAITING_PAYMENT", "CONFIRMED", "preparing"], // payment is a badge, not a stage
+    ["PAY_ON_DELIVERY", "PLACED", "new"],
+    ["PAID", "PLACED", "new"],
+    ["PAY_ON_DELIVERY", "CONFIRMED", "preparing"],
+    ["PAID", "CONFIRMED", "preparing"],
+    ["DELIVERED", "DELIVERED", "done"],
+    ["CANCELLED", "CANCELLED", "done"],
+    ["EXPIRED", "PLACED", "done"],
   ];
   it.each(cases)("%s + %s → %s", (displayState, fulfilmentStatus, bucket) => {
     expect(boardBucket({ displayState, fulfilmentStatus })).toBe(bucket);
   });
 
-  it("filters and counts", () => {
+  it("is Ready once packed for pickup or out for delivery", () => {
+    const at = "2026-10-05T09:00:00.000Z";
+    expect(boardBucket({ displayState: "PAID", fulfilmentStatus: "CONFIRMED", readyAt: at })).toBe("ready");
+    expect(boardBucket({ displayState: "PAY_ON_DELIVERY", fulfilmentStatus: "CONFIRMED", outForDeliveryAt: at })).toBe(
+      "ready",
+    );
+    // An unanswered claim is still New, ready or not; a handed-over order is Done.
+    expect(boardBucket({ displayState: "PAYMENT_SUBMITTED", fulfilmentStatus: "CONFIRMED", readyAt: at })).toBe("new");
+    expect(boardBucket({ displayState: "DELIVERED", fulfilmentStatus: "DELIVERED", readyAt: at })).toBe("done");
+  });
+
+  it("has four tabs, and filters and counts by them", () => {
+    expect(BOARD_FILTER_IDS.map((id) => boardFilterLabel(id))).toEqual(["To accept", "To make", "To hand over", "Done"]);
+    // A product seller packs orders; nobody cooks them.
+    expect(BOARD_FILTER_IDS.map((id) => boardFilterLabel(id, "goods"))).toEqual([
+      "To accept",
+      "To pack",
+      "To hand over",
+      "Done",
+    ]);
     const orders = [
-      { id: "a", bucket: "needs_action" as const },
-      { id: "b", bucket: "confirmed" as const },
-      { id: "c", bucket: "needs_action" as const },
+      { id: "a", bucket: "new" as const },
+      { id: "b", bucket: "preparing" as const },
+      { id: "c", bucket: "new" as const },
+      { id: "d", bucket: "ready" as const },
     ];
-    expect(filterOrders(orders, "needs_action").map((o) => o.id)).toEqual(["a", "c"]);
-    expect(filterOrders(orders, "all")).toHaveLength(3);
-    expect(countByFilter(orders)).toEqual({ needs_action: 2, confirmed: 1, delivered: 0, closed: 0, all: 3 });
+    expect(filterOrders(orders, "new").map((o) => o.id)).toEqual(["a", "c"]);
+    expect(filterOrders(orders, "ready").map((o) => o.id)).toEqual(["d"]);
+    expect(countByFilter(orders)).toEqual({ new: 2, preparing: 1, ready: 1, done: 0 });
   });
 });
 
@@ -79,28 +105,28 @@ describe("a Razorpay store's unpaid new order (awaiting_online)", () => {
     const bucket = (displayState: OrderDisplayState, fulfilmentStatus: FulfilmentStatus, onlineStore = true) =>
       boardBucket({ displayState, fulfilmentStatus, onlineStore });
     expect(bucket("AWAITING_PAYMENT", "PLACED")).toBe("awaiting_online");
-    expect(bucket("AWAITING_PAYMENT", "PLACED", false)).toBe("needs_action");
-    // The seller confirmed it: it holds stock until they answer, so it must stay reachable.
-    expect(bucket("AWAITING_PAYMENT", "CONFIRMED")).toBe("needs_action");
+    expect(bucket("AWAITING_PAYMENT", "PLACED", false)).toBe("new");
+    // The seller accepted it: it holds stock until they answer, so it must stay reachable.
+    expect(bucket("AWAITING_PAYMENT", "CONFIRMED")).toBe("preparing");
     // A claim or a lapsed hold: money may have come by direct UPI, so the seller can still mark it paid.
-    expect(bucket("PAYMENT_SUBMITTED", "PLACED")).toBe("needs_action");
-    expect(bucket("EXPIRED", "PLACED")).toBe("closed");
-    expect(bucket("PAY_ON_DELIVERY", "PLACED")).toBe("needs_action");
-    expect(bucket("PAID", "CONFIRMED")).toBe("confirmed");
+    expect(bucket("PAYMENT_SUBMITTED", "PLACED")).toBe("new");
+    expect(bucket("EXPIRED", "PLACED")).toBe("done");
+    expect(bucket("PAY_ON_DELIVERY", "PLACED")).toBe("new");
+    expect(bucket("PAID", "CONFIRMED")).toBe("preparing");
   });
 
-  it("is only listed under All", () => {
-    const orders = [{ id: "a", bucket: "awaiting_online" as const }, { id: "b", bucket: "needs_action" as const }];
-    expect(BOARD_FILTERS.map((f) => f.id)).not.toContain("awaiting_online");
-    expect(filterOrders(orders, "needs_action").map((o) => o.id)).toEqual(["b"]);
-    expect(filterOrders(orders, "all").map((o) => o.id)).toEqual(["a", "b"]);
-    expect(countByFilter(orders)).toEqual({ needs_action: 1, confirmed: 0, delivered: 0, closed: 0, all: 2 });
+  it("has no tab or count of its own: it is listed last under New", () => {
+    const orders = [{ id: "a", bucket: "awaiting_online" as const }, { id: "b", bucket: "new" as const }];
+    expect(BOARD_FILTER_IDS).not.toContain("awaiting_online");
+    expect(filterOrders(orders, "new").map((o) => o.id)).toEqual(["b", "a"]);
+    expect(filterOrders(orders, "preparing")).toEqual([]);
+    expect(countByFilter(orders)).toEqual({ new: 1, preparing: 0, ready: 0, done: 0 });
   });
 
   it("isn't in the summary", () => {
     const s = summarizeOrders([
       { displayState: "AWAITING_PAYMENT", paymentStatus: "PENDING", totalPaise: 12_000, bucket: "awaiting_online" },
-      { displayState: "AWAITING_PAYMENT", paymentStatus: "PENDING", totalPaise: 5_000, bucket: "needs_action" },
+      { displayState: "AWAITING_PAYMENT", paymentStatus: "PENDING", totalPaise: 5_000, bucket: "new" },
     ]);
     expect(s.pendingPaise).toBe(5_000);
     expect(s.activeOrders).toBe(1);
@@ -126,20 +152,20 @@ describe("a Razorpay store's unpaid new order (awaiting_online)", () => {
     const row = (id: string, bucket: BoardBucket) => ({ id, bucket });
     expect(newOrderIds([], [row("a", "awaiting_online")])).toEqual([]);
     expect(newOrderIds([row("a", "awaiting_online")], [row("a", "awaiting_online")])).toEqual([]);
-    expect(newOrderIds([row("a", "awaiting_online")], [row("a", "confirmed")])).toEqual(["a"]);
-    expect(newOrderIds([row("a", "awaiting_online")], [row("a", "needs_action")])).toEqual(["a"]);
-    expect(newOrderIds([row("a", "awaiting_online")], [row("a", "closed")])).toEqual([]);
+    expect(newOrderIds([row("a", "awaiting_online")], [row("a", "preparing")])).toEqual(["a"]);
+    expect(newOrderIds([row("a", "awaiting_online")], [row("a", "new")])).toEqual(["a"]);
+    expect(newOrderIds([row("a", "awaiting_online")], [row("a", "done")])).toEqual([]);
     // Paid before the board ever saw it.
-    expect(newOrderIds([], [row("a", "confirmed")])).toEqual(["a"]);
+    expect(newOrderIds([], [row("a", "preparing")])).toEqual(["a"]);
     // An order already on the board moving tabs is not new.
-    expect(newOrderIds([row("a", "needs_action")], [row("a", "confirmed")])).toEqual([]);
+    expect(newOrderIds([row("a", "new")], [row("a", "preparing")])).toEqual([]);
   });
 
   it("\"N new orders — show\" lands where the new orders are", () => {
-    expect(newOrdersTab([{ bucket: "confirmed" }])).toBe("confirmed");
-    expect(newOrdersTab([{ bucket: "confirmed" }, { bucket: "needs_action" }])).toBe("needs_action");
-    expect(newOrdersTab([{ bucket: "needs_action" }])).toBe("needs_action");
-    expect(newOrdersTab([])).toBe("needs_action");
+    expect(newOrdersTab([{ bucket: "preparing" }])).toBe("preparing");
+    expect(newOrdersTab([{ bucket: "preparing" }, { bucket: "new" }])).toBe("new");
+    expect(newOrdersTab([{ bucket: "new" }])).toBe("new");
+    expect(newOrdersTab([])).toBe("new");
   });
 });
 
@@ -163,12 +189,66 @@ describe("summarizeOrders", () => {
   });
 });
 
-describe("orderStateLabel", () => {
-  it("says Picked up for a handed-over pickup order, Delivered otherwise", () => {
-    expect(orderStateLabel({ displayState: "DELIVERED", fulfilmentType: "PICKUP" })).toBe("Picked up");
-    expect(orderStateLabel({ displayState: "DELIVERED", fulfilmentType: "DELIVERY" })).toBe("Delivered");
-    expect(orderStateLabel({ displayState: "DELIVERED", fulfilmentType: null })).toBe("Delivered");
-    expect(orderStateLabel({ displayState: "PAID", fulfilmentType: "PICKUP" })).toBe("Paid");
+describe("orderStatusLine", () => {
+  type In = Parameters<typeof orderStatusLine>[0];
+  const s = (o: Partial<In>, kind?: "food" | "goods") =>
+    orderStatusLine(
+      { displayState: "AWAITING_PAYMENT", fulfilmentStatus: "CONFIRMED", fulfilmentType: "PICKUP", ...o },
+      kind,
+    );
+
+  it("says where the order is and what comes next", () => {
+    expect(s({ fulfilmentStatus: "PLACED" })).toEqual({ kind: "to_accept", label: "Waiting for you to accept" });
+    expect(s({ displayState: "PAYMENT_SUBMITTED", fulfilmentStatus: "PLACED" })).toEqual({
+      kind: "check_payment",
+      label: "Check payment",
+    });
+    expect(s({})).toEqual({ kind: "preparing", label: "Being made" });
+    expect(s({ displayState: "PAID" })).toEqual({ kind: "preparing", label: "Being made" });
+    expect(s({ readyAt: "2026-11-23T10:00:00.000Z" })).toEqual({ kind: "ready", label: "Ready for pickup" });
+    expect(s({ fulfilmentType: "DELIVERY", outForDeliveryAt: "2026-11-23T10:00:00.000Z" }).label).toBe("On the way");
+    expect(
+      s({ fulfilmentType: "DELIVERY", outForDeliveryAt: "2026-11-23T10:00:00.000Z", riderName: " Ravi " }).label,
+    ).toBe("On the way with Ravi");
+  });
+
+  it("uses the store's words for an accepted order", () => {
+    expect(s({}, "goods").label).toBe("Being packed");
+    expect(s({}, "food").label).toBe("Being made");
+  });
+
+  it("says how a finished order ended: Picked up for a pickup, Delivered otherwise", () => {
+    expect(s({ displayState: "DELIVERED", fulfilmentStatus: "DELIVERED" })).toEqual({
+      kind: "handed_over",
+      label: "Picked up",
+    });
+    expect(s({ displayState: "DELIVERED", fulfilmentStatus: "DELIVERED", fulfilmentType: "DELIVERY" }).label).toBe(
+      "Delivered",
+    );
+    expect(s({ displayState: "DELIVERED", fulfilmentStatus: "DELIVERED", fulfilmentType: null }).label).toBe("Delivered");
+    expect(s({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED" }).kind).toBe("cancelled");
+    expect(s({ displayState: "EXPIRED", fulfilmentStatus: "PLACED" })).toEqual({ kind: "lapsed", label: "Not paid in time" });
+  });
+
+  it("a stamp wins over not-accepted: an order sent out before Accept says On the way", () => {
+    expect(s({ fulfilmentStatus: "PLACED", fulfilmentType: "DELIVERY", outForDeliveryAt: "2026-11-23T10:00:00.000Z" }).kind).toBe(
+      "on_the_way",
+    );
+  });
+
+  it("an order waiting for an online payment says so", () => {
+    expect(s({ fulfilmentStatus: "PLACED", bucket: "awaiting_online" })).toEqual({
+      kind: "waiting_online",
+      label: "Waiting for online payment",
+    });
+  });
+
+  it("every order on the board gets a status, never an empty one", () => {
+    for (const displayState of ORDER_DISPLAY_STATES) {
+      for (const fulfilmentStatus of ["PLACED", "CONFIRMED", "DELIVERED", "CANCELLED", null] as const) {
+        expect(s({ displayState, fulfilmentStatus }).label).not.toBe("");
+      }
+    }
   });
 });
 
@@ -188,10 +268,52 @@ describe("prepFromOrders", () => {
       { holdsStock: true, displayState: "PAID", items: [{ dropItemId: null, qty: 7 }] },
     ]);
     expect(rows).toEqual([
-      { dropItemId: "laddu", name: "Besan laddu", emoji: null, qtyOrdered: 7, maxQty: 10, remaining: 3 },
-      { dropItemId: "cake", name: "Eggless cake", emoji: null, qtyOrdered: 1, maxQty: null, remaining: null },
-      { dropItemId: "chakli", name: "Chakli", emoji: null, qtyOrdered: 0, maxQty: 5, remaining: 5 },
+      { dropItemId: "laddu", name: "Besan laddu", emoji: null, qtyOrdered: 7, qtyFree: 0, maxQty: 10, remaining: 3, sizes: [] },
+      { dropItemId: "cake", name: "Eggless cake", emoji: null, qtyOrdered: 1, qtyFree: 0, maxQty: null, remaining: null, sizes: [] },
+      { dropItemId: "chakli", name: "Chakli", emoji: null, qtyOrdered: 0, qtyFree: 0, maxQty: 5, remaining: 5, sizes: [] },
     ]);
+  });
+
+  it("splits an item with sizes by size, in the seller's order, plus lines that name none", () => {
+    const kurti = {
+      id: "kurti",
+      name: "Cotton kurti",
+      emoji: null,
+      maxQty: 20,
+      sizes: [
+        { id: "s", label: "S" },
+        { id: "m", label: "M" },
+        { id: "l", label: "L" },
+      ],
+    };
+    const [row] = prepFromOrders([kurti], [
+      { holdsStock: true, displayState: "PAID", items: [{ dropItemId: "kurti", variantId: "l", qty: 2 }, { dropItemId: "kurti", variantId: "m", qty: 1 }] },
+      { holdsStock: true, displayState: "PAID", items: [{ dropItemId: "kurti", variantId: "m", qty: 2 }] },
+      // Placed before the item got sizes, or its size was deleted since.
+      { holdsStock: true, displayState: "PAID", items: [{ dropItemId: "kurti", qty: 1 }, { dropItemId: "kurti", variantId: "gone", qty: 1 }] },
+      { holdsStock: false, displayState: "CANCELLED", items: [{ dropItemId: "kurti", variantId: "s", qty: 4 }] },
+    ]);
+    expect(row).toMatchObject({ qtyOrdered: 7, remaining: 13 });
+    expect(row!.sizes).toEqual([
+      { variantId: "m", label: "M", qty: 3 },
+      { variantId: "l", label: "L", qty: 2 },
+      { variantId: null, label: PREP_NO_SIZE_LABEL, qty: 2 },
+    ]);
+  });
+
+  it("counts a free gift in the item's total and in qtyFree", () => {
+    const [laddu] = prepFromOrders([items[0]!], [
+      {
+        holdsStock: true,
+        displayState: "PAID",
+        items: [
+          { dropItemId: "laddu", qty: 3 },
+          { dropItemId: "laddu", qty: 1, isGift: true },
+        ],
+      },
+      { holdsStock: false, displayState: "CANCELLED", items: [{ dropItemId: "laddu", qty: 1, isGift: true }] },
+    ]);
+    expect(laddu).toMatchObject({ qtyOrdered: 4, qtyFree: 1, remaining: 6 });
   });
 
   it("never reports negative remaining when capacity was lowered below sold", () => {
@@ -308,8 +430,91 @@ describe("availableOrderActions: out for delivery", () => {
     expect(availableOrderActions(card({ fulfilmentStatus: "CANCELLED" }), false).has("dispatch")).toBe(false);
   });
 
-  it("is never the card's primary step (Delivered stays primary)", () => {
-    expect(primaryOrderAction(card({ paymentMethod: "UPI", paymentStatus: "PAID" }), false)).toBe("deliver");
+  it("is a confirmed delivery's next step; once out, Delivered is", () => {
+    expect(primaryOrderAction(card({ paymentMethod: "UPI", paymentStatus: "PAID" }), false)).toBe("dispatch");
+    expect(
+      primaryOrderAction(
+        card({ paymentMethod: "UPI", paymentStatus: "PAID", outForDeliveryAt: "2026-10-16T10:00:00.000Z" }),
+        false,
+      ),
+    ).toBe("deliver");
+  });
+});
+
+describe("availableOrderActions: Mark ready and Not ready", () => {
+  const card = (over: Partial<Parameters<typeof availableOrderActions>[0]> = {}) => ({
+    fulfilmentStatus: "CONFIRMED" as FulfilmentStatus,
+    paymentStatus: "PAID" as PaymentStatus,
+    paymentMethod: "UPI" as PaymentMethod,
+    displayState: "PAID" as OrderDisplayState,
+    fulfilmentType: "PICKUP" as const,
+    ...over,
+  });
+  const at = "2026-10-16T10:00:00.000Z";
+
+  it("offers Mark ready on a live pickup order, frozen drop included (handover bookkeeping)", () => {
+    expect(availableOrderActions(card(), false).has("mark_ready")).toBe(true);
+    expect(availableOrderActions(card({ fulfilmentStatus: "PLACED" }), true).has("mark_ready")).toBe(true);
+    expect(primaryOrderAction(card(), false)).toBe("mark_ready");
+  });
+
+  it("not on a delivery (it goes out instead), once ready, or when finished", () => {
+    expect(availableOrderActions(card({ fulfilmentType: "DELIVERY" }), false).has("mark_ready")).toBe(false);
+    expect(availableOrderActions(card({ readyAt: at }), false).has("mark_ready")).toBe(false);
+    expect(availableOrderActions(card({ fulfilmentStatus: "DELIVERED" }), false).has("mark_ready")).toBe(false);
+    expect(availableOrderActions(card({ fulfilmentStatus: "CANCELLED" }), false).has("mark_ready")).toBe(false);
+  });
+
+  it("once ready, the next step is the handover, and Not ready takes it back", () => {
+    expect(primaryOrderAction(card({ readyAt: at }), false)).toBe("deliver");
+    expect(availableOrderActions(card({ readyAt: at }), false).has("unready")).toBe(true);
+    expect(availableOrderActions(card({ fulfilmentType: "DELIVERY", outForDeliveryAt: at }), false).has("unready")).toBe(true);
+    expect(availableOrderActions(card(), false).has("unready")).toBe(false);
+    expect(availableOrderActions(card({ readyAt: at, fulfilmentStatus: "DELIVERED" }), false).has("unready")).toBe(false);
+  });
+
+  it("checkOrderAction agrees on the server side", () => {
+    const o = { fulfilmentStatus: "CONFIRMED" as const, paymentStatus: "PAID" as const };
+    expect(checkOrderAction("mark_ready", null, o)).toEqual({ ok: true });
+    expect(checkOrderAction("mark_ready", "FROZEN", o)).toEqual({ ok: true });
+    expect(checkOrderAction("mark_ready", null, { ...o, fulfilmentStatus: "DELIVERED" })).toEqual({
+      ok: false,
+      error: "invalid_state",
+    });
+    expect(checkOrderAction("unready", "FULFILLED", o)).toEqual({ ok: true });
+    expect(checkOrderAction("unready", null, { ...o, fulfilmentStatus: "PLACED" })).toEqual({
+      ok: false,
+      error: "invalid_state",
+    });
+  });
+});
+
+describe("paymentBadge", () => {
+  const b = (
+    displayState: OrderDisplayState,
+    paymentStatus: PaymentStatus,
+    extra: { fulfilmentType?: "PICKUP" | "DELIVERY"; paidOnline?: boolean; bucket?: BoardBucket } = {},
+  ) => paymentBadge({ displayState, paymentStatus, fulfilmentType: extra.fulfilmentType ?? "DELIVERY", ...extra });
+
+  it("says where the money stands, in words", () => {
+    expect(b("PAID", "PAID")).toEqual({ kind: "paid", label: "Paid" });
+    expect(b("PAID", "PAID", { paidOnline: true })?.label).toBe("Paid online");
+    expect(b("DELIVERED", "PAID")).toEqual({ kind: "paid", label: "Paid" });
+    expect(b("PAYMENT_SUBMITTED", "PENDING")).toEqual({ kind: "check", label: "Customer says paid" });
+    expect(b("PAY_ON_DELIVERY", "PENDING")?.label).toBe("Collect on delivery");
+    expect(b("PAY_ON_DELIVERY", "PENDING", { fulfilmentType: "PICKUP" })?.label).toBe("Collect at pickup");
+    expect(b("AWAITING_PAYMENT", "PENDING")).toEqual({ kind: "unpaid", label: "Not paid yet" });
+  });
+
+  it("is about money only: none when the status line says it all", () => {
+    expect(b("AWAITING_PAYMENT", "PENDING", { bucket: "awaiting_online" })).toBeNull();
+    expect(b("CANCELLED", "PAID")).toBeNull();
+    expect(b("CANCELLED", "REFUNDED")).toBeNull();
+    expect(b("EXPIRED", "PENDING")).toBeNull();
+  });
+
+  it("flags a handed-over order that is still unpaid", () => {
+    expect(b("DELIVERED", "PENDING")).toEqual({ kind: "due", label: "Payment due" });
   });
 });
 
@@ -459,10 +664,11 @@ describe("primaryOrderAction", () => {
     ["new, UPI unpaid", o("AWAITING_PAYMENT", "PLACED", "PENDING", "UPI"), false, "confirm"],
     ["new, pay on delivery", o("PAY_ON_DELIVERY", "PLACED", "PENDING", "CASH"), false, "confirm"],
     ["new, already paid", o("PAID", "PLACED", "PAID", "UPI"), false, "confirm"],
-    ["new on a locked drop", o("PAY_ON_DELIVERY", "PLACED", "PENDING", "CASH"), true, "deliver"],
-    ["confirmed, paid", o("PAID", "CONFIRMED", "PAID", "UPI"), false, "deliver"],
-    ["confirmed, pay on delivery", o("PAY_ON_DELIVERY", "CONFIRMED", "PENDING", "CASH"), false, "deliver"],
-    ["confirmed, UPI unpaid", o("AWAITING_PAYMENT", "CONFIRMED", "PENDING", "UPI"), false, "deliver"],
+    // No fulfilmentType here, so these read as pickups: the next step is Mark ready.
+    ["new on a locked drop", o("PAY_ON_DELIVERY", "PLACED", "PENDING", "CASH"), true, "mark_ready"],
+    ["confirmed, paid", o("PAID", "CONFIRMED", "PAID", "UPI"), false, "mark_ready"],
+    ["confirmed, pay on delivery", o("PAY_ON_DELIVERY", "CONFIRMED", "PENDING", "CASH"), false, "mark_ready"],
+    ["confirmed, UPI unpaid", o("AWAITING_PAYMENT", "CONFIRMED", "PENDING", "UPI"), false, "mark_ready"],
     ["delivered, still unpaid", o("DELIVERED", "DELIVERED", "PENDING", "UPI"), false, "mark_paid"],
     ["delivered and paid", o("DELIVERED", "DELIVERED", "PAID", "UPI"), false, null],
     ["cancelled", o("CANCELLED", "CANCELLED", "PENDING", "UPI"), false, null],
@@ -539,5 +745,129 @@ describe("searchOrders / filterByHandover", () => {
     expect(filterByHandover(orders, "all")).toHaveLength(3);
     expect(filterByHandover(orders, "pickup").map((x) => x.id)).toEqual(["a"]);
     expect(filterByHandover(orders, "delivery").map((x) => x.id)).toEqual(["b", "c"]);
+  });
+});
+
+describe("boardSections", () => {
+  const at = "2026-10-05T09:00:00.000Z";
+  const order = (
+    id: string,
+    bucket: "new" | "preparing" | "ready" | "done" | "awaiting_online",
+    extra: Partial<{
+      displayState: OrderDisplayState;
+      fulfilmentType: "PICKUP" | "DELIVERY" | null;
+      readyAt: string;
+      outForDeliveryAt: string;
+    }> = {},
+  ) => ({ id, bucket, displayState: "PAID" as OrderDisplayState, fulfilmentType: "PICKUP" as const, ...extra });
+  const shape = (orders: ReturnType<typeof order>[], kind?: "food" | "goods") =>
+    boardSections(orders, kind).map((s) => ({
+      id: s.id,
+      heading: s.showHeading ? s.heading : null,
+      ids: s.orders.map((o) => o.id),
+    }));
+
+  it("one group on its own has no heading", () => {
+    expect(shape([order("a", "preparing"), order("b", "preparing")])).toEqual([
+      { id: "to_make", heading: null, ids: ["a", "b"] },
+    ]);
+    expect(shape([order("a", "new")])).toEqual([{ id: "to_accept", heading: null, ids: ["a"] }]);
+  });
+
+  it("puts unpaid online orders under their own heading, after the ones to accept", () => {
+    expect(shape([order("w", "awaiting_online"), order("a", "new")])).toEqual([
+      { id: "to_accept", heading: "To accept", ids: ["a"] },
+      { id: "waiting_online", heading: "Waiting for online payment", ids: ["w"] },
+    ]);
+    // Alone, the heading still says why these cards aren't in the tab's count.
+    expect(shape([order("w", "awaiting_online")])).toEqual([
+      { id: "waiting_online", heading: "Waiting for online payment", ids: ["w"] },
+    ]);
+  });
+
+  it("splits To hand over into waiting for pickup, ready to send and on the way", () => {
+    const orders = [
+      order("out", "ready", { fulfilmentType: "DELIVERY", outForDeliveryAt: at }),
+      order("pick", "ready", { readyAt: at }),
+      order("send", "ready", { fulfilmentType: "DELIVERY", readyAt: at }),
+      order("pick2", "ready", { readyAt: at }),
+    ];
+    expect(shape(orders)).toEqual([
+      { id: "waiting_pickup", heading: "Waiting for pickup", ids: ["pick", "pick2"] },
+      { id: "ready_to_send", heading: "Ready to send", ids: ["send"] },
+      { id: "on_the_way", heading: "On the way", ids: ["out"] },
+    ]);
+    // Only pickups: one group, no heading (the status line says it).
+    expect(shape([order("pick", "ready", { readyAt: at })])).toEqual([
+      { id: "waiting_pickup", heading: null, ids: ["pick"] },
+    ]);
+  });
+
+  it("keeps cancelled and lapsed orders apart in Done, always headed", () => {
+    const orders = [
+      order("x", "done", { displayState: "CANCELLED" }),
+      order("d", "done", { displayState: "DELIVERED" }),
+      order("e", "done", { displayState: "EXPIRED" }),
+    ];
+    expect(shape(orders)).toEqual([
+      { id: "handed_over", heading: "Handed over", ids: ["d"] },
+      { id: "closed", heading: "Cancelled or not paid in time", ids: ["x", "e"] },
+    ]);
+    expect(shape([order("x", "done", { displayState: "CANCELLED" })])).toEqual([
+      { id: "closed", heading: "Cancelled or not paid in time", ids: ["x"] },
+    ]);
+    expect(shape([order("d", "done", { displayState: "DELIVERED" })])).toEqual([
+      { id: "handed_over", heading: null, ids: ["d"] },
+    ]);
+  });
+
+  it("an empty tab has no groups", () => {
+    expect(boardSections([])).toEqual([]);
+  });
+});
+
+describe("orderProgressSteps", () => {
+  const at = "2026-10-05T09:00:00.000Z";
+  const steps = (o: Parameters<typeof orderProgressSteps>[0]) =>
+    orderProgressSteps(o)?.map((s) => `${s.label}${s.done ? " ✓" : ""}`) ?? null;
+
+  it("a pickup: Accepted · Ready · Picked up", () => {
+    const base = { displayState: "PAID" as const, fulfilmentType: "PICKUP" as const };
+    expect(steps({ ...base, fulfilmentStatus: "PLACED" })).toEqual(["Accepted", "Ready", "Picked up"]);
+    expect(steps({ ...base, fulfilmentStatus: "CONFIRMED" })).toEqual(["Accepted ✓", "Ready", "Picked up"]);
+    expect(steps({ ...base, fulfilmentStatus: "CONFIRMED", readyAt: at })).toEqual([
+      "Accepted ✓",
+      "Ready ✓",
+      "Picked up",
+    ]);
+  });
+
+  it("a delivery: Accepted · On the way · Delivered", () => {
+    const base = { displayState: "PAY_ON_DELIVERY" as const, fulfilmentType: "DELIVERY" as const };
+    expect(steps({ ...base, fulfilmentStatus: "CONFIRMED" })).toEqual(["Accepted ✓", "On the way", "Delivered"]);
+    // Packed but not sent yet: still not on the way.
+    expect(steps({ ...base, fulfilmentStatus: "CONFIRMED", readyAt: at })).toEqual([
+      "Accepted ✓",
+      "On the way",
+      "Delivered",
+    ]);
+    // Sent out before Accept: a later step done means the earlier one is too.
+    expect(steps({ ...base, fulfilmentStatus: "PLACED", outForDeliveryAt: at })).toEqual([
+      "Accepted ✓",
+      "On the way ✓",
+      "Delivered",
+    ]);
+    // No handover type on an old row reads as a delivery, as everywhere on the board.
+    expect(steps({ ...base, fulfilmentType: null, fulfilmentStatus: "CONFIRMED" })?.[1]).toBe("On the way");
+  });
+
+  it("none once there is no step left, or nothing to do yet", () => {
+    const base = { fulfilmentStatus: "CONFIRMED" as const, fulfilmentType: "PICKUP" as const };
+    expect(steps({ ...base, displayState: "DELIVERED" })).toBeNull();
+    expect(steps({ ...base, displayState: "CANCELLED" })).toBeNull();
+    expect(steps({ ...base, displayState: "EXPIRED" })).toBeNull();
+    expect(
+      steps({ displayState: "AWAITING_PAYMENT", fulfilmentStatus: "PLACED", fulfilmentType: "PICKUP", bucket: "awaiting_online" }),
+    ).toBeNull();
   });
 });

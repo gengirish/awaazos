@@ -7,7 +7,8 @@ import { ShareDropButton } from "@/components/drops/ShareDropButton";
 import { allowedTransitions, liveDropOrderWhere } from "@/lib/drops-api";
 import { dropOrdersHref } from "@/lib/drops-board";
 import { DROP_SHARE_ANCHOR, dropToFormInput } from "@/lib/drops-builder";
-import { effectiveDropStatus, soldQtyByDropItem } from "@/lib/drops";
+import { dropStateLabel } from "@/lib/drop-state";
+import { effectiveDropStatus, remainingQty, soldQtyByDropItem } from "@/lib/drops";
 import { hasPaymentMethod } from "@/lib/payment-guard";
 import type { PlanFields } from "@/lib/plan";
 import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
@@ -22,7 +23,7 @@ export default async function EditDropPage(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await props.params;
-  // Set by "Save and open orders" on the create page.
+  // Set by the form's "Open orders" button.
   const justOpened = (await props.searchParams).opened === "1";
   let vendor: PlanFields & { id: string; name: string; slug: string; upiId: string | null };
   let isOwner: boolean;
@@ -53,8 +54,12 @@ export default async function EditDropPage(props: {
 
   const now = new Date();
   const [menuItems, sold, orderCount, settings] = await Promise.all([
+    // Deleted items (lib/menu-archive.ts) leave the picker, except one already in this drop.
     prisma.menuItem.findMany({
-      where: { vendorId: vendor.id },
+      where: {
+        vendorId: vendor.id,
+        OR: [{ archivedAt: null }, { id: { in: drop.items.map((i) => i.menuItemId) } }],
+      },
       orderBy: { sortOrder: "asc" },
       select: { id: true, name: true, emoji: true, priceInPaise: true, isAvailable: true },
     }),
@@ -70,6 +75,9 @@ export default async function EditDropPage(props: {
   }
 
   const effectiveStatus = effectiveDropStatus(drop, now);
+  const soldOut =
+    drop.items.length > 0 && drop.items.every((i) => remainingQty(i.maxQty, sold.get(i.id) ?? 0) === 0);
+  const stateLabel = dropStateLabel(drop, now, { soldOut });
   const locked = drop.status === "FROZEN" || drop.status === "FULFILLED";
   const itemNames = [...drop.items].sort((a, b) => a.sortOrder - b.sortOrder).map((i) => i.menuItem.name);
 
@@ -78,14 +86,14 @@ export default async function EditDropPage(props: {
       <header className="mx-auto mb-6 flex max-w-2xl flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate font-display text-2xl font-semibold text-foreground">{drop.title}</h1>
-          <p className="text-sm text-muted-foreground">Edit drop</p>
+          <p className="text-sm text-muted-foreground">Edit pre-order</p>
         </div>
         <div className="flex gap-2">
           <Link
             href="/drops"
             className="inline-flex min-h-11 items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium ring-offset-background transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            All drops
+            All pre-orders
           </Link>
           <Link
             href={dropOrdersHref(drop.id)}
@@ -101,6 +109,7 @@ export default async function EditDropPage(props: {
         <DropStatusControls
           dropId={drop.id}
           effectiveStatus={effectiveStatus}
+          stateLabel={stateLabel}
           allowedTransitions={allowedTransitions(drop, now)}
           orderCount={orderCount}
           hidesEverydayMenu={!drop.showEverydayMenu && Boolean(settings?.acceptMenuOrders)}
@@ -158,6 +167,11 @@ export default async function EditDropPage(props: {
           voiceLang={settings?.voiceLang ?? "en-IN"}
           isOwner={isOwner}
           vocab={vocab}
+          openFlow={
+            drop.status === "DRAFT"
+              ? { storePublished: settings?.publishStorefront ?? false, storePath: `/s/${vendor.slug}` }
+              : undefined
+          }
         />
       </main>
     </div>

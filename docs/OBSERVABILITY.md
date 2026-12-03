@@ -54,8 +54,9 @@ There are two log styles in the codebase, and a drain filter has to account for 
 password, session and cookie/authorization fields are redacted. Used by:
 
 - the Fly workers (`workers/*.ts`): events such as `workers_started`, `job_failed`,
-  `worker_error`, `retention_run_complete`, `retention_failed`, `shutdown_*`;
-- `POST /api/admin/retention/run`, `POST /api/auth/forgot-password`,
+  `worker_error`, `shutdown_*`;
+- `lib/retention-server.ts` (`retention_run_complete`, from the daily cron and `POST /api/admin/retention/run`),
+  `POST /api/auth/forgot-password`,
   `POST /api/auth/reset-password`, `DELETE /api/me`, and `lib/email.ts`.
 
 `lib/logger.ts` also exports `requestLogger()` / `newRequestId()` for per-request correlation, but
@@ -115,14 +116,45 @@ to `/sign-in` by the middleware.
 It is an HTML page, not a JSON endpoint, and it emits no log lines, so it can't feed a log-drain
 alert. Every load runs Prisma queries, so don't put it on a poller.
 
-Shows, over rolling 7-day windows that start at IST midnight and count only `PAID` transactions:
+Shows the last 7 complete IST days, compared with the 7 before (today so far is a separate card),
+counting only `PAID` transactions of real stores (no demo stores, no sample orders). Definitions in
+`docs/admin-redesign/PHASE-1.md`:
 
-- weekly active vendors (vendors with at least one paid bill);
-- median bills per vendor per day;
-- voice success rate: paid bills with `source = VOICE` ÷ all paid bills. This is the voice
-  *adoption* share, not the parse or transcription success rate;
-- weekly GMV;
-- week-over-week change in active vendors and GMV.
+- active sellers (at least one paid bill), with the change from the previous 7 days;
+- sales (GMV), with the change from the previous 7 days;
+- median bills per seller per day;
+- voice share: paid bills with `source = VOICE` ÷ all paid bills. It is the share of bills rung up
+  by voice, not a parse or transcription success rate. Bills before the Phase 1 till fix are all
+  `MANUAL`;
+- today so far;
+- orders from Instagram, counted from 04/11/2026, when `orderChannel` was first written.
+
+A change is shown as an absolute difference with a "small base" tag while the previous window is
+under `ADMIN_METRICS_CONFIG.smallBase` (20 sellers, ₹10,000), and as a percentage at or above it.
+"Tracking checks" (`lib/admin-tripwires.ts`) flag a metric stuck at exactly 0 for 7 tracked days
+while the metric feeding it is above 0, with a dismissible "Possible tracking issue" banner. They
+are evaluated on page load only.
+
+Below the cards:
+
+- **Order leak map** (`lib/order-funnel.ts`, `docs/admin-redesign/PHASE-3.md`): the window's storefront
+  orders stage by stage (store view → cart, not tracked → placed → payment started → paid), split by
+  Instagram / WhatsApp / Direct / Other, then the unpaid orders. Store views come from an Upstash hash
+  per IST day (`funnel:v1:views:<YYYYMMDD>`, 60-day TTL, `lib/store-views.ts`), bumped in the background
+  by the store page render. If Upstash is down the row says "Not tracked" and nothing else changes. A
+  warning appears if its order count ever differs from the Instagram card's.
+- **Seller heartbeat** (`lib/seller-heartbeat.ts`, `docs/admin-redesign/PHASE-2.md`): one row per live
+  store with a churn-risk badge.
+
+Nudge and Remind (wa.me links to the seller, prefilled from `content/admin-nudges/`) show to
+`SUPER_ADMIN` only; for `ADMIN` the page reads no contact details.
+
+`/admin/bets` (`docs/admin-redesign/PHASE-4.md`) is the companion page:
+- **Bet Board**: each bet is checked against the same 7-day numbers as above.
+- **GTM timeline**: 60 days of paid bills and sales, with admin and derived markers.
+- **Activation by city**: demo created → claimed → first paid bill.
+
+It is also read on page load only, so don't put it on a poller.
 
 There is no receipt-delivery rate, voice latency or escalation rate on it. For STT health use the
 transcribe log lines in §2; parse-level telemetry goes to `VoiceParseLog` through the

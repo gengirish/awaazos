@@ -5,19 +5,20 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
-import { HOME_PATH } from "@/lib/home";
+import { safeCallbackPath } from "@/lib/home";
 
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // An explicit callbackUrl (a deep link, or the page middleware bounced) wins;
   // otherwise the landing resolver picks the screen (lib/home.ts).
-  const callbackUrl = searchParams.get("callbackUrl") || HOME_PATH;
+  const callbackUrl = safeCallbackPath(searchParams.get("callbackUrl"));
   // ResetPasswordForm sends people here with ?reset=ok.
   const passwordReset = searchParams.get("reset") === "ok";
 
@@ -48,8 +49,13 @@ function SignInForm() {
     }
     if (res.error) {
       // "Configuration" is Auth.js for "authorize() threw" (the database, not the password).
+      // "rate_limited" is SignInRateLimited in lib/auth.ts.
       setError(
-        res.error === "Configuration" ? "Could not sign you in right now. Try again." : "Invalid email or password.",
+        res.code === "rate_limited"
+          ? "Too many attempts. Wait 15 minutes, then try again."
+          : res.error === "Configuration"
+            ? "Could not sign you in right now. Try again."
+            : "Invalid email or password.",
       );
       setSubmitting(false);
       return;
@@ -61,6 +67,7 @@ function SignInForm() {
   return (
     <Card className="w-full max-w-md border-border/80 shadow-lg">
       <CardHeader>
+        <BrandLogo size="sm" className="mb-3" />
         {/* <h1>, not CardTitle (an <h3>): this is the page's only heading. */}
         <h1 className="font-display text-2xl font-semibold leading-none tracking-tight">Sign in</h1>
         <CardDescription>Welcome back.</CardDescription>

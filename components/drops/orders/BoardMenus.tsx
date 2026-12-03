@@ -43,7 +43,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
 import { AI_IMAGES_ENABLED } from "@/lib/ai-image-types";
-import { buildDropShareText, buildWhatsAppShareUrl, shareOrOpenWhatsApp } from "@/lib/drops-share";
+import { buildDropShareText, buildTaggedWhatsAppShareUrl, preorderLinkPath, shareOrOpenWhatsApp } from "@/lib/drops-share";
 import { cn } from "@/lib/utils";
 
 /**
@@ -118,7 +118,8 @@ export function BoardShareMenu({
   }, [copied]);
 
   const storeHref = `/s/${encodeURIComponent(vendorSlug)}`;
-  const url = `${origin}${storeHref}`;
+  // A drop is shared by its own link (docs/DROP_LINK_PLAN.md); "View store" stays the store.
+  const url = `${origin}${drop ? preorderLinkPath(vendorSlug, drop.id) : storeHref}`;
   const canShare = drop !== null || shareStore;
 
   const shareText = useMemo(
@@ -181,7 +182,7 @@ export function BoardShareMenu({
                 }
               >
                 <Share2 aria-hidden />
-                {drop ? "Share this drop" : "Share store link"}
+                {drop ? "Share this pre-order" : "Share store link"}
               </DropdownMenuItem>
               {/* Stays open: the item itself says "Copied". */}
               <DropdownMenuItem
@@ -194,7 +195,7 @@ export function BoardShareMenu({
                 {copied ? "Copied" : drop ? "Copy message" : "Copy link"}
               </DropdownMenuItem>
               {drop && (
-                <DropdownMenuItem onSelect={() => window.open(buildWhatsAppShareUrl(shareText), "_blank", "noopener,noreferrer")}>
+                <DropdownMenuItem onSelect={() => window.open(buildTaggedWhatsAppShareUrl(shareText, url), "_blank", "noopener,noreferrer")}>
                   <MessageCircle aria-hidden />
                   WhatsApp
                 </DropdownMenuItem>

@@ -42,6 +42,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 | [`CLEANUP_PLAN.md`](CLEANUP_PLAN.md) | Stale code, references and docs cleanup, with progress notes |
 | [`CLERK_MIGRATION_PLAN.md`](CLERK_MIGRATION_PLAN.md) | Proposal to move vendor/staff auth from Auth.js to Clerk |
 | [`PWA_OFFLINE_PLAN.md`](PWA_OFFLINE_PLAN.md) | Offline counter sales (built; the plan records the decisions) |
+| [`NON_FOOD_SELLERS_PLAN.md`](NON_FOOD_SELLERS_PLAN.md) | Non-food sellers after #106: licence type, courier shipping, food-word leftovers (description, stock and sizes shipped) |
 
 ## Archive
 
@@ -65,7 +66,7 @@ A map of the hardening already in the code, so you can find it rather than re-ad
 | Legal pages | `app/legal/{privacy,terms,refund,dpdp-rights}` |
 | Cookie consent banner | `components/legal/CookieConsentBanner.tsx` |
 | Self-service account deletion (DSR) | `DELETE /api/me` |
-| Retention (voice logs 90 days, receipts 7 years) | `workers/retention.worker.ts`; enqueued only by `POST /api/admin/retention/run`, see TODO.md |
+| Retention (voice logs 90 days, receipts 7 years) | `lib/retention-server.ts`, daily from the Vercel Cron `GET /api/cron/retention`; by hand via `POST /api/admin/retention/run` |
 | CI, Dependabot, pre-commit | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.husky/` + `lint-staged` |
 | Billing lock (no new sales, orders or AI spend after an unpaid trial) | `billingAccess()` in `lib/plan.ts`, `requireActiveBilling` |
 

@@ -60,6 +60,9 @@ type Menu = { laddu: MenuItemRow; thepla: MenuItemRow; chakli: MenuItemRow };
 async function setUpVendor(page: Page, request: Parameters<typeof createVendorSession>[1], label: string) {
   const suffix = Math.random().toString(36).slice(2, 7);
   await createVendorSession(page, request, label, "/menu");
+  // A first drop starts from the store's pickup / delivery answer (storeHandoverDefaults):
+  // delivery here, so the spoken "pickup" is a change the form marks.
+  expect((await page.request.patch("/api/vendor", { data: { menuFulfilmentMode: "DELIVERY" } })).status()).toBe(200);
   const menu: Menu = {
     laddu: await createMenuItem(page, { name: `Ragi Laddu ${suffix}`, priceInRupees: 120, category: "Sweets" }),
     thepla: await createMenuItem(page, { name: `Methi Thepla ${suffix}`, priceInRupees: 40, category: "Snacks" }),
@@ -103,11 +106,14 @@ test.describe("voice drop builder", () => {
     });
 
     await page.goto("/drops/new");
+    // Voice sits last, closed: the manual form comes first.
     const panel = page.getByRole("region", { name: "Fill this form by voice" });
+    await expect(panel).toBeHidden();
+    await page.getByText("Fill by voice", { exact: true }).click();
     await expect(panel).toBeVisible();
     await expect(panel.getByText(/For example:/)).toBeVisible();
 
-    const mic = panel.getByRole("button", { name: "Speak your drop" });
+    const mic = panel.getByRole("button", { name: "Speak your pre-order" });
     const box = await mic.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(80);
     expect(box?.height).toBeGreaterThanOrEqual(80);
@@ -172,7 +178,7 @@ test.describe("voice drop builder", () => {
     await expect(panel.getByText("Filled 7 fields and 2 dishes — check and save")).toBeVisible();
     expect(page.url()).toMatch(/\/drops\/new$/);
 
-    await page.getByRole("button", { name: "Create drop" }).click();
+    await page.getByRole("button", { name: "Save draft" }).click();
     await page.waitForURL(/\/drops\/[^/]+\/edit$/, { timeout: 120_000 });
     const dropId = new URL(page.url()).pathname.split("/")[2];
 
@@ -201,6 +207,7 @@ test.describe("voice drop builder", () => {
     ]);
 
     // Edit page: the panel warns that voice replaces saved values.
+    await page.getByText("Fill by voice", { exact: true }).click();
     const editPanel = page.getByRole("region", { name: "Fill this form by voice" });
     await expect(editPanel.getByText(/Nothing is saved until you press Save changes/)).toBeVisible();
   });
@@ -220,7 +227,8 @@ test.describe("voice drop builder", () => {
 
     await page.goto("/drops/new");
     const panel = page.getByRole("region", { name: "Fill this form by voice" });
-    await panel.getByRole("button", { name: "Speak your drop" }).click();
+    await page.getByText("Fill by voice", { exact: true }).click();
+    await panel.getByRole("button", { name: "Speak your pre-order" }).click();
     await expect(panel.getByRole("alert")).toHaveText("Voice isn't available right now — fill the form below.");
     await expect(page.getByText("From voice", { exact: true })).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Undo voice changes" })).toHaveCount(0);
@@ -229,7 +237,7 @@ test.describe("voice drop builder", () => {
     await page.getByLabel("Title").fill("Typed by hand");
     await page.getByRole("checkbox", { name: new RegExp(menu.laddu.name) }).check();
     await expect(page.getByRole("checkbox", { name: new RegExp(menu.laddu.name) })).toBeChecked();
-    await expect(panel.getByRole("button", { name: "Speak your drop" })).toBeEnabled();
+    await expect(panel.getByRole("button", { name: "Speak your pre-order" })).toBeEnabled();
   });
 
   test("server STT cascade exhausted (fallback quickadd) points to the form", async ({ page, request }) => {
@@ -263,8 +271,9 @@ test.describe("voice drop builder", () => {
 
     await page.goto("/drops/new");
     const panel = page.getByRole("region", { name: "Fill this form by voice" });
+    await page.getByText("Fill by voice", { exact: true }).click();
     await expect(panel.getByText("తెలుగు (Telugu)")).toBeVisible();
-    const mic = panel.getByRole("button", { name: "Speak your drop" });
+    const mic = panel.getByRole("button", { name: "Speak your pre-order" });
     await mic.click();
     await expect(mic).toHaveAttribute("aria-pressed", "true");
     await mic.click(); // stop recording → upload

@@ -30,7 +30,7 @@ test.describe("Razorpay payment issues on the orders board", () => {
     return { id: board.data[0]!.id };
   }
 
-  test("a payment on a cancelled order stays in Needs action until it is answered", async ({ page, request }) => {
+  test("a payment on a cancelled order stays under To accept until it is answered", async ({ page, request }) => {
     await createVendorSession(page, request, "pay-issue");
     const { id } = await placeOrder(page, request);
     await setOrderPayment(id, {
@@ -54,7 +54,7 @@ test.describe("Razorpay payment issues on the orders board", () => {
     const board = (await (await page.request.get("/api/storefront-orders")).json()) as {
       data: { id: string; paymentIssue: string | null; bucket: string }[];
     };
-    expect(board.data.find((o) => o.id === id)).toMatchObject({ paymentIssue: null, bucket: "closed" });
+    expect(board.data.find((o) => o.id === id)).toMatchObject({ paymentIssue: null, bucket: "done" });
   });
 
   test("a refused refund keeps the order paid until the seller cancels anyway", async ({ page, request }) => {
@@ -63,11 +63,12 @@ test.describe("Razorpay payment issues on the orders board", () => {
     await setOrderPayment(id, { paymentStatus: "PAID", fulfilmentStatus: "CONFIRMED", razorpayPaymentId: "pay_E2eRefund0001" });
 
     await page.goto("/orders");
-    await page.getByRole("tab", { name: /Confirmed/ }).click();
+    await page.getByRole("tab", { name: /^To make/ }).click();
     await page.getByRole("button", { name: /Show details/ }).click();
-    await page.getByRole("button", { name: "Cancel order" }).click();
+    await page.getByRole("button", { name: /^More for/ }).click();
+    await page.getByRole("dialog", { name: /order$/ }).getByRole("button", { name: "Cancel and refund ₹40.00" }).click();
 
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: /^Cancel .*order\?$/ });
     await expect(dialog.getByText("This refunds them through Razorpay")).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel and refund ₹40.00" }).click();
     await expect(dialog.getByRole("alert")).toContainText("No money has moved");
@@ -102,6 +103,7 @@ test.describe("Razorpay payment issues on the orders board", () => {
     await expect(notice.getByText("Ask a manager or the owner")).toBeVisible();
     await expect(notice.getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Cancel and refund/ })).toHaveCount(0);
 
     for (const data of [{ action: "cancel" }, { action: "refund_payment_issue" }, { action: "keep_payment_issue" }]) {
       const res = await page.request.patch(`/api/storefront-orders/${id}`, {

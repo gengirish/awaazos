@@ -523,9 +523,52 @@ describe.skipIf(!ENABLED)("storefront razorpay — DB integration", { timeout: 3
     await seedDrop(roomy, 5);
     expect(await capture(roomy, "pay_LateRoomy00001")).toMatchObject({ paymentStatus: "PAID", paymentIssue: null });
 
-    // A menu order has no stock to oversell.
+    // A menu order of untracked items has no stock to oversell.
     const menu = await seed({ minsAgo: 40 });
     expect(await capture(menu, "pay_LateMenu000001")).toMatchObject({ paymentStatus: "PAID", paymentIssue: null });
+  });
+
+  it("late payment: flags tracked stock it oversells, per item and per size, on a menu order", async () => {
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    // seed() puts 2 units on one line; the hold lapsed 25 minutes ago.
+    const tracked = async (s: Awaited<ReturnType<typeof seed>>, stockQty: number | null) => {
+      const tag = crypto.randomBytes(4).toString("hex");
+      return prisma.menuItem.create({
+        data: {
+          vendorId: s.vendor.id,
+          name: `Kurti ${tag}`,
+          slug: `kurti-${tag}`,
+          priceInPaise: 24_550,
+          category: "Tops",
+          stockQty,
+          stockCountedAt: stockQty === null ? null : hourAgo,
+        },
+      });
+    };
+    const lineTo = (s: Awaited<ReturnType<typeof seed>>, data: { menuItemId: string; variantId?: string }) =>
+      prisma.orderItem.updateMany({ where: { transactionId: s.txn.id }, data });
+
+    const short = await seed({ minsAgo: 40 });
+    await lineTo(short, { menuItemId: (await tracked(short, 1)).id });
+    expect(await capture(short, "pay_LateStock00001")).toMatchObject({ paymentStatus: "PAID", paymentIssue: "paid_late_oversold" });
+
+    const roomy = await seed({ minsAgo: 40 });
+    await lineTo(roomy, { menuItemId: (await tracked(roomy, 5)).id });
+    expect(await capture(roomy, "pay_LateStock00002")).toMatchObject({ paymentStatus: "PAID", paymentIssue: null });
+
+    // An item with sizes keeps no count of its own: the size does.
+    const sized = await seed({ minsAgo: 40 });
+    const shirt = await tracked(sized, null);
+    const m = await prisma.itemVariant.create({
+      data: { vendorId: sized.vendor.id, menuItemId: shirt.id, label: "M", stockQty: 1, stockCountedAt: hourAgo },
+    });
+    await lineTo(sized, { menuItemId: shirt.id, variantId: m.id });
+    expect(await capture(sized, "pay_LateStock00003")).toMatchObject({ paymentStatus: "PAID", paymentIssue: "paid_late_oversold" });
+
+    // Paid inside its hold, the stock was already set aside for it: no flag.
+    const onTime = await seed({ minsAgo: 1 });
+    await lineTo(onTime, { menuItemId: (await tracked(onTime, 1)).id });
+    expect(await capture(onTime, "pay_LateStock00004")).toMatchObject({ paymentStatus: "PAID", paymentIssue: null });
   });
 
   it("cancelling a late oversold order refunds it and answers the issue", async () => {

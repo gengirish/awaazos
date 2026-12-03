@@ -33,11 +33,22 @@ export function daysFromNow(n: number): Date {
 /** Set the billing columns of the vendor registered with `email` (registerVendor's creds). */
 export async function setVendorBilling(
   email: string,
-  data: { trialEndsAt?: Date | null; plan?: Plan; planExpiresAt?: Date | null },
+  data: { trialEndsAt?: Date | null; plan?: Plan; planExpiresAt?: Date | null; customPricePaise?: number | null },
 ): Promise<void> {
   const res = await db().vendor.updateMany({ where: { email }, data });
   if (res.count !== 1) {
     throw new Error(`setVendorBilling: expected 1 vendor for the e2e email, got ${res.count}`);
+  }
+}
+
+/** The subscription on file for the vendor registered with `email`, as the webhook would leave it. */
+export async function setVendorSubscription(
+  email: string,
+  data: { razorpaySubId: string | null; razorpaySubStatus: string | null; razorpaySubCancelAtEnd?: boolean },
+): Promise<void> {
+  const res = await db().vendorSettings.updateMany({ where: { vendor: { email } }, data });
+  if (res.count !== 1) {
+    throw new Error(`setVendorSubscription: expected 1 store for the e2e email, got ${res.count}`);
   }
 }
 
@@ -121,6 +132,11 @@ export async function setPlatformRole(email: string, role: UserRole): Promise<vo
   }
 }
 
+/** The User id and platform role behind an email (no API returns another user's id). */
+export async function userByEmail(email: string): Promise<{ id: string; role: UserRole } | null> {
+  return db().user.findUnique({ where: { email: email.toLowerCase() }, select: { id: true, role: true } });
+}
+
 /** A vendor from before the trial existed: FREE tier, never locked. */
 export function makeGrandfatheredFree(email: string): Promise<void> {
   return setVendorBilling(email, { plan: "FREE", planExpiresAt: null, trialEndsAt: null });
@@ -149,4 +165,66 @@ export async function setOrderPayment(
 ): Promise<void> {
   const res = await db().transaction.updateMany({ where: { id: orderId }, data });
   if (res.count !== 1) throw new Error(`setOrderPayment: no order ${orderId}`);
+}
+
+/** Each line name and saved unit cost on one bill (lib/item-cost.ts rule 4); no API returns it yet. */
+export async function billLineCosts(transactionId: string): Promise<Record<string, number | null>> {
+  const lines = await db().orderItem.findMany({
+    where: { transactionId },
+    select: { name: true, costInPaise: true },
+  });
+  return Object.fromEntries(lines.map((l) => [l.name, l.costInPaise]));
+}
+
+/**
+ * Give an item a cover and extra photos (lib/item-photos.ts) without Vercel Blob,
+ * which e2e runs don't have. `urls[0]` is the cover; use files under /public.
+ */
+export async function seedItemPhotos(menuItemId: string, urls: string[]): Promise<void> {
+  const item = await db().menuItem.findUnique({ where: { id: menuItemId }, select: { vendorId: true } });
+  if (!item) throw new Error("seedItemPhotos: no such item");
+  const [cover, ...rest] = urls;
+  await db().$transaction([
+    db().menuItem.update({ where: { id: menuItemId }, data: { imageUrl: cover ?? null } }),
+    db().menuItemImage.deleteMany({ where: { menuItemId } }),
+    db().menuItemImage.createMany({
+      data: rest.map((url, sortOrder) => ({ url, sortOrder, menuItemId, vendorId: item.vendorId })),
+    }),
+  ]);
+}
+
+/**
+ * Record one support view on the live support grant of the store registered
+ * with `email`, as the support view (docs/SUPPORT_VIEW_PLAN.md step 2) will.
+ */
+export async function addSupportView(email: string, view: string): Promise<void> {
+  const grant = await db().supportAccessGrant.findFirst({
+    where: { vendor: { email }, revokedAt: null, endsAt: { gt: new Date() } },
+    select: { id: true, vendorId: true },
+  });
+  if (!grant) throw new Error("addSupportView: the e2e store has no live support grant");
+  await db().supportAccessLog.create({
+    data: { grantId: grant.id, vendorId: grant.vendorId, adminUserId: "e2e-admin", view },
+  });
+}
+
+/**
+ * Save an alert device (PushSubscription) for the owner registered with `email`,
+ * as POST /api/push/subscriptions would. That route needs VAPID keys, which e2e
+ * runs don't have, and a real browser push subscription. The endpoint is on a
+ * push service host but made up: nothing sends to it without VAPID keys.
+ */
+export async function addPushDevice(email: string, label: string): Promise<{ id: string; endpoint: string }> {
+  const staff = await db().staffMember.findFirstOrThrow({
+    where: { user: { email: email.toLowerCase() } },
+    select: { vendorId: true, userId: true },
+  });
+  const rand = (n: number) =>
+    Array.from({ length: n }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[Math.floor(Math.random() * 64)]).join("");
+  const endpoint = `https://fcm.googleapis.com/fcm/send/e2e-${rand(40)}`;
+  const row = await db().pushSubscription.create({
+    data: { ...staff, endpoint, p256dh: rand(87), auth: rand(22), label },
+    select: { id: true },
+  });
+  return { id: row.id, endpoint };
 }

@@ -22,6 +22,10 @@ import { formatINR } from "@/lib/currency";
 import { formatIstDate } from "@/lib/datetime";
 import { logger } from "@/lib/logger";
 import { trialEndsPhrase } from "@/lib/trial-alerts";
+import { BRAND_NAME, BRAND_SIGNOFF } from "@/lib/brand";
+import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY } from "@/lib/business-contact";
+import { supportWhatsappUrl } from "@/lib/support-contact";
+import type { ContactMessage } from "@/lib/contact-message";
 
 export type SendPasswordResetEmailInput = {
   to: string;
@@ -32,6 +36,15 @@ export type SendPasswordResetEmailInput = {
 
 const AGENTMAIL_API_BASE = process.env.AGENTMAIL_API_BASE ?? "https://api.agentmail.to/v0";
 const SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * Seller emails (reset, billing notices, claim links) say how to reach us, and
+ * set Reply-To to SUPPORT_EMAIL so a reply lands with the team, not in the
+ * sending inbox. Buyer sign-in emails don't: a buyer's contact is the store.
+ */
+const SELLER_REPLY_TO = [SUPPORT_EMAIL];
+const SUPPORT_LINE_TEXT = `Questions? Reply to this email, or WhatsApp us on ${SUPPORT_PHONE_DISPLAY}.`;
+const SUPPORT_LINE_HTML = `<p style="color:#64748b;font-size:12px;line-height:1.5;">Questions? Reply to this email, or <a href="${supportWhatsappUrl("store").replace(/&/g, "&amp;")}" style="color:#FF6B00;">WhatsApp us on ${SUPPORT_PHONE_DISPLAY}</a>.</p>`;
 
 type MailConfig = { apiKey: string; inboxId: string };
 
@@ -62,14 +75,16 @@ function buildText(greetingName: string, url: string): string {
   return [
     `Namaste ${greetingName},`,
     "",
-    "We received a request to reset your AwaazOS password.",
+    `We received a request to reset your ${BRAND_NAME} password.`,
     "This link works once and expires in 30 minutes:",
     "",
     url,
     "",
     "If you didn't ask for this, you can ignore this email — your password will not change.",
     "",
-    "AwaazOS — Bol. Bill. Becho.",
+    SUPPORT_LINE_TEXT,
+    "",
+    BRAND_SIGNOFF,
   ].join("\n");
 }
 
@@ -80,11 +95,11 @@ function buildHtml(greetingName: string, url: string): string {
 <html>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
-    <div style="font-weight:700;font-size:18px;color:#FF6B00;">AwaazOS</div>
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME}</div>
     <h1 style="font-size:22px;margin:24px 0 8px 0;color:#1a1a1a;">Reset your password</h1>
     <p style="color:#334155;line-height:1.5;">
       Namaste ${escapeHtml(greetingName)},<br><br>
-      We received a request to reset your AwaazOS password.
+      We received a request to reset your ${BRAND_NAME} password.
       This link works once and expires in 30 minutes.
     </p>
     <p style="margin:28px 0;">
@@ -98,9 +113,10 @@ function buildHtml(greetingName: string, url: string): string {
     </p>
     <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
     <p style="color:#94a3b8;font-size:11px;line-height:1.5;">
-      Someone — possibly you — asked to reset the password for this AwaazOS
+      Someone — possibly you — asked to reset the password for this ${BRAND_NAME}
       account. If it wasn't you, ignore this email; your password will not change.
     </p>
+    ${SUPPORT_LINE_HTML}
   </div>
 </body>
 </html>`;
@@ -112,7 +128,7 @@ function buildHtml(greetingName: string, url: string): string {
  */
 async function deliver(
   config: MailConfig,
-  body: { to: string[]; subject: string; text: string; html: string; labels?: string[] },
+  body: { to: string[]; subject: string; text: string; html: string; labels?: string[]; reply_to?: string[] },
   event = "email.password_reset",
 ): Promise<string | null> {
   const endpoint = `${AGENTMAIL_API_BASE}/inboxes/${encodeURIComponent(config.inboxId)}/messages/send`;
@@ -173,10 +189,11 @@ export async function sendPasswordResetEmail(
 
   const messageId = await deliver(config, {
     to: [to],
-    subject: "Reset your AwaazOS password",
+    subject: `Reset your ${BRAND_NAME} password`,
     text: buildText(greetingName, url),
     html: buildHtml(greetingName, url),
     labels: ["password-reset", "transactional"],
+    reply_to: SELLER_REPLY_TO,
   });
 
   logger.info(
@@ -211,7 +228,7 @@ function buildCustomerLoginText(storeName: string, url: string): string {
     "",
     "If you didn't ask for this, you can ignore this email.",
     "",
-    "AwaazOS — Bol. Bill. Becho.",
+    BRAND_SIGNOFF,
   ].join("\n");
 }
 
@@ -239,7 +256,7 @@ function buildCustomerLoginHtml(storeName: string, url: string): string {
     </p>
     <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
     <p style="color:#94a3b8;font-size:11px;line-height:1.5;">
-      Someone — possibly you — asked to sign in with this email on an AwaazOS
+      Someone — possibly you — asked to sign in with this email on an ${BRAND_NAME}
       storefront. If it wasn't you, ignore this email.
     </p>
   </div>
@@ -256,7 +273,7 @@ export async function sendCustomerLoginEmail(
 ): Promise<{ ok: true }> {
   try {
     const { to, url, expiresAt } = input;
-    const storeName = input.storeName.replace(/[\r\n]+/g, " ").trim().slice(0, 80) || "AwaazOS";
+    const storeName = input.storeName.replace(/[\r\n]+/g, " ").trim().slice(0, 80) || `${BRAND_NAME}`;
     const config = getConfig();
 
     if (!config) {
@@ -297,9 +314,16 @@ export async function sendCustomerLoginEmail(
 // vendor-authored: escaped in HTML, stripped of newlines in the subject.
 
 function buildSellerNoticeText(greetingName: string, paragraphs: string[], url: string): string {
-  return [`Namaste ${greetingName},`, "", ...paragraphs.flatMap((p) => [p, ""]), url, "", "AwaazOS — Bol. Bill. Becho."].join(
-    "\n",
-  );
+  return [
+    `Namaste ${greetingName},`,
+    "",
+    ...paragraphs.flatMap((p) => [p, ""]),
+    url,
+    "",
+    SUPPORT_LINE_TEXT,
+    "",
+    BRAND_SIGNOFF,
+  ].join("\n");
 }
 
 function buildSellerNoticeHtml(input: {
@@ -317,7 +341,7 @@ function buildSellerNoticeHtml(input: {
 <html>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
-    <div style="font-weight:700;font-size:18px;color:#FF6B00;">AwaazOS</div>
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME}</div>
     <h1 style="font-size:22px;margin:24px 0 8px 0;color:#1a1a1a;">${escapeHtml(input.heading)}</h1>
     <p style="color:#334155;line-height:1.5;">Namaste ${escapeHtml(input.greetingName)},</p>
     ${body}
@@ -330,6 +354,7 @@ function buildSellerNoticeHtml(input: {
       If the button doesn't work, paste this into your browser:<br>
       <span style="word-break:break-all;">${href}</span>
     </p>
+    ${SUPPORT_LINE_HTML}
   </div>
 </body>
 </html>`;
@@ -363,6 +388,7 @@ async function sendSellerNotice(
         text: buildSellerNoticeText(greetingName, input.paragraphs, input.url),
         html: buildSellerNoticeHtml({ ...input, greetingName }),
         labels: input.labels ?? ["billing-notice", "transactional"],
+        reply_to: SELLER_REPLY_TO,
       },
       event,
     );
@@ -398,7 +424,7 @@ export async function sendTrialReminderEmail(input: SendTrialReminderEmailInput)
     {
       to: input.to,
       name: input.name,
-      subject: `Your AwaazOS free trial ends ${when}`,
+      subject: `Your ${BRAND_NAME} free trial ends ${when}`,
       heading: `Your free trial ends ${when}`,
       paragraphs: [
         `The free trial for ${input.storeName} ends ${when} (${formatIstDate(input.endsAt)}). Subscribe to keep taking orders after that.`,
@@ -471,8 +497,8 @@ export async function sendDemoClaimEmail(input: SendDemoClaimEmailInput): Promis
       subject: `${input.storeName} is ready for you to claim`,
       heading: "Your store is ready",
       paragraphs: [
-        `We set up ${input.storeName} on AwaazOS for you. Claim it and the store moves to your account, with a ${TRIAL_DAYS}-day free trial.`,
-        "You'll choose a password, or sign in if you already use AwaazOS. You can hide or delete the sample orders, and you add your own UPI ID before taking real orders.",
+        `We set up ${input.storeName} on ${BRAND_NAME} for you. Claim it and the store moves to your account, with a ${TRIAL_DAYS}-day free trial.`,
+        `You'll choose a password, or sign in if you already use ${BRAND_NAME}. You can hide or delete the sample orders, and you add your own UPI ID before taking real orders.`,
         `The link works once, until ${formatIstDate(input.expiresAt)}.`,
       ],
       cta: "Claim my store",
@@ -481,4 +507,62 @@ export async function sendDemoClaimEmail(input: SendDemoClaimEmailInput): Promis
     },
     "email.demo_claim",
   );
+}
+
+/**
+ * A message from the public contact form (lib/contact-message.ts), to our own
+ * inbox. Never logs the sender or the words: the log line says only whether it went.
+ */
+export async function sendContactMessage(input: ContactMessage): Promise<{ delivered: boolean }> {
+  const event = "email.contact_form";
+  try {
+    const config = getConfig();
+    if (!config) {
+      logger.warn({}, `${event}.unconfigured`);
+      return { delivered: false };
+    }
+    const name = input.name.replace(/[\r\n]+/g, " ").trim();
+    const rows: [string, string][] = [
+      ["Name", name],
+      ["Email", input.email],
+      ["Phone", input.phone || "Not given"],
+    ];
+    const text = [
+      `New message from the ${BRAND_NAME} contact form.`,
+      "",
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      "",
+      input.message,
+    ].join("\n");
+    const html = `<!doctype html>
+<html>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME} contact form</div>
+    <table style="margin:20px 0;color:#334155;font-size:14px;line-height:1.6;">
+      ${rows.map(([k, v]) => `<tr><td style="padding-right:16px;color:#64748b;">${k}</td><td>${escapeHtml(v)}</td></tr>`).join("")}
+    </table>
+    <p style="color:#1a1a1a;line-height:1.6;white-space:pre-wrap;">${escapeHtml(input.message)}</p>
+  </div>
+</body>
+</html>`;
+    const messageId = await deliver(
+      config,
+      {
+        to: [SUPPORT_EMAIL],
+        subject: `Contact form: ${name}`.slice(0, 120),
+        text,
+        html,
+        labels: ["contact-form"],
+        // Reply answers the visitor; lib/contact-message.ts has checked the address.
+        reply_to: [input.email],
+      },
+      event,
+    );
+    logger.info({ messageId, delivered: messageId != null }, `${event}.sent`);
+    return { delivered: messageId != null };
+  } catch {
+    logger.error({}, `${event}.failed`);
+    return { delivered: false };
+  }
 }

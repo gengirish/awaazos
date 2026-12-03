@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { orderStatusLabel, type StatusTone } from "@/lib/storefront-order";
 import { cn } from "@/lib/utils";
 import { storeThemeAttribute } from "@/lib/store-theme";
+import { BRAND_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,7 +48,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const params = await props.params;
   const vendor = await loadVendor(params.slug);
   return {
-    title: vendor ? `Your account — ${vendor.name}` : "Not found — AwaazOS",
+    title: vendor ? `Your account — ${vendor.name}` : `Not found — ${BRAND_NAME}`,
     robots: { index: false, follow: false },
     referrer: "no-referrer",
   };
@@ -98,8 +99,9 @@ export default async function StorefrontAccountPage(
           fulfilmentStatus: true,
           fulfilmentType: true,
           outForDeliveryAt: true,
+          readyAt: true,
           drop: { select: { title: true } },
-          orderItems: { select: { menuItemId: true, name: true, qty: true }, orderBy: { id: "asc" } },
+          orderItems: { select: { menuItemId: true, variantId: true, name: true, qty: true, isGift: true }, orderBy: { id: "asc" } },
           feedback: { select: { rating: true } },
         },
       })
@@ -180,6 +182,7 @@ export default async function StorefrontAccountPage(
                       menuOrder: !o.drop,
                       fulfilmentType: o.fulfilmentType,
                       outForDelivery: o.fulfilmentType === "DELIVERY" && o.outForDeliveryAt !== null,
+                      readyForPickup: o.fulfilmentType !== "DELIVERY" && o.readyAt !== null,
                     });
                     const summary = orderItemsSummary(o.orderItems);
                     const againPlan =
@@ -249,6 +252,9 @@ export default async function StorefrontAccountPage(
                 name={customer.name}
                 phone={customer.phone}
                 savedAddress={customer.savedAddress}
+                savedLocality={customer.savedLocality}
+                savedLandmark={customer.savedLandmark}
+                savedPincode={customer.savedPincode}
               />
             </section>
 

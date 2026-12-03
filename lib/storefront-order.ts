@@ -8,6 +8,9 @@
 import type { FulfilmentStatus } from "@prisma/client";
 
 import { formatINR } from "@/lib/currency";
+import { isValidPincode } from "@/lib/delivery-address";
+import { findDeliveryArea, type DeliveryArea } from "@/lib/delivery-areas";
+import { parseCartLineKey } from "@/lib/item-variants";
 import { discountLabel } from "@/lib/offers";
 
 const IST = "Asia/Kolkata";
@@ -15,8 +18,8 @@ const IST = "Asia/Kolkata";
 /** Schema ceiling on a single line's qty (storefrontOrderSchema: max 99). */
 export const MAX_LINE_QTY = 99;
 
-/** A drop past its cut-off keeps showing "Orders closed" for this long, then hides. */
-export const CLOSED_DROP_GRACE_MS = 12 * 60 * 60 * 1000;
+/** A drop past its cut-off keeps showing "Orders closed" for this long (1 hour), then hides. */
+export const CLOSED_DROP_GRACE_MS = 60 * 60 * 1000;
 
 // ─── Drop visibility on the storefront ──────────────────────────────
 
@@ -48,7 +51,7 @@ export function storefrontDropVisibility(
  * and its OG card; the order write path (lib/menu-orders.ts `placeMenuOrder`)
  * applies the same two flags.
  */
-export const STOREFRONT_MENU_ITEM_WHERE = { isAvailable: true, showOnline: true } as const;
+export const STOREFRONT_MENU_ITEM_WHERE = { isAvailable: true, showOnline: true, archivedAt: null } as const;
 
 export type MenuHidingDrop = {
   status: string;
@@ -128,11 +131,20 @@ export function formatIstDeadline(d: Date, now: Date = new Date()): string {
   return `${p.weekday} ${p.dayMonth}, ${p.time}`;
 }
 
-/** "2 h 15 min left" / "45 min left" / null when past or more than 2 days away. */
+/**
+ * "1 day 4 h left" / "2 h 15 min left" / "45 min left"; null when past or more
+ * than a week away. Days drop the minutes: "1 day 4 h", never "1 day 4 h 12 min".
+ */
 export function formatTimeLeft(until: Date, now: Date = new Date()): string | null {
   const ms = until.getTime() - now.getTime();
-  if (ms <= 0 || ms > 48 * 60 * 60 * 1000) return null;
+  if (ms <= 0 || ms > 7 * 24 * 60 * 60 * 1000) return null;
   const totalMin = Math.max(1, Math.ceil(ms / 60_000));
+  if (totalMin >= 24 * 60) {
+    const days = Math.floor(totalMin / (24 * 60));
+    const hours = Math.floor((totalMin % (24 * 60)) / 60);
+    const dayPart = `${days} ${days === 1 ? "day" : "days"}`;
+    return hours === 0 ? `${dayPart} left` : `${dayPart} ${hours} h left`;
+  }
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   if (h === 0) return `${m} min left`;
@@ -180,25 +192,22 @@ export function stockLabel(remaining: number | null, lowThreshold = 5): string |
 // ─── Everyday-menu ordering ─────────────────────────────────────────
 
 /**
- * Cart (menuItemId → qty) → the `items` array storefrontMenuOrderSchema
- * accepts: drops empty / non-integer lines, clamps to the schema ceiling.
+ * Cart (line key → qty) → the `items` array storefrontMenuOrderSchema
+ * accepts: drops empty / non-integer lines, clamps to the schema ceiling. A key
+ * is a menuItemId, or "menuItemId:variantId" for a size (`cartLineKey`).
  * Never carries a price — the server re-reads every price from MenuItem.
  */
-export function toMenuOrderLines(cart: Record<string, number>): { menuItemId: string; qty: number }[] {
-  const out: { menuItemId: string; qty: number }[] = [];
-  for (const [menuItemId, qty] of Object.entries(cart)) {
-    if (!menuItemId || !Number.isInteger(qty) || qty < 1) continue;
-    out.push({ menuItemId, qty: Math.min(qty, MAX_LINE_QTY) });
+export function toMenuOrderLines(
+  cart: Record<string, number>,
+): { menuItemId: string; variantId?: string; qty: number }[] {
+  const out: { menuItemId: string; variantId?: string; qty: number }[] = [];
+  for (const [key, qty] of Object.entries(cart)) {
+    if (!key || !Number.isInteger(qty) || qty < 1) continue;
+    const { menuItemId, variantId } = parseCartLineKey(key);
+    if (!menuItemId) continue;
+    out.push({ menuItemId, ...(variantId ? { variantId } : {}), qty: Math.min(qty, MAX_LINE_QTY) });
   }
   return out;
-}
-
-/** "Delivery or pickup" / "Delivery only" / "Pickup only" for a fulfilment option list. */
-export function fulfilmentOptionsLabel(types: readonly ("DELIVERY" | "PICKUP")[]): string {
-  const delivery = types.includes("DELIVERY");
-  const pickup = types.includes("PICKUP");
-  if (delivery && pickup) return "Delivery or pickup";
-  return delivery ? "Delivery only" : "Pickup only";
 }
 
 // ─── Cart persistence (device-local) ────────────────────────────────
@@ -311,7 +320,11 @@ export function sameCartLines(a: Record<string, number>, b: Record<string, numbe
 export type SavedBuyer = {
   name: string;
   phone: string;
+  /** The address line (older entries: the whole address). */
   address: string;
+  locality: string;
+  landmark: string;
+  pincode: string;
   fulfilment: "DELIVERY" | "PICKUP" | null;
   /** ms epoch of the last save; 0 for entries written before it existed. */
   savedAt: number;
@@ -333,6 +346,9 @@ export function parseSavedBuyer(raw: string | null): SavedBuyer | null {
     name: str(o.name),
     phone: str(o.phone),
     address: str(o.address),
+    locality: str(o.locality),
+    landmark: str(o.landmark),
+    pincode: str(o.pincode),
     fulfilment: o.fulfilment === "DELIVERY" || o.fulfilment === "PICKUP" ? o.fulfilment : null,
     savedAt: typeof o.savedAt === "number" && Number.isFinite(o.savedAt) ? o.savedAt : 0,
   };
@@ -340,16 +356,27 @@ export function parseSavedBuyer(raw: string | null): SavedBuyer | null {
 
 // ─── Checkout validation ────────────────────────────────────────────
 
-export type CheckoutField = "name" | "phone" | "address" | "payment";
+export type CheckoutField = "name" | "phone" | "slot" | "address" | "locality" | "pincode" | "payment";
 export type CheckoutFieldErrors = Partial<Record<CheckoutField, string>>;
 
 /** Visual order of the fields in the checkout sheet — first invalid one gets focus. */
-export const CHECKOUT_FIELD_ORDER: readonly CheckoutField[] = ["name", "phone", "address", "payment"];
+export const CHECKOUT_FIELD_ORDER: readonly CheckoutField[] = [
+  "name",
+  "phone",
+  "slot",
+  "address",
+  "locality",
+  "pincode",
+  "payment",
+];
 
 export const CHECKOUT_FIELD_MESSAGES: Record<CheckoutField, string> = {
   name: "Please enter your name.",
   phone: "Enter a valid 10-digit +91 mobile number.",
-  address: "Please enter a delivery address.",
+  slot: "Please choose when you want it.",
+  address: "Please enter your house or flat and street.",
+  locality: "Please enter your area or locality.",
+  pincode: "A pincode has 6 digits.",
   payment: "Please choose how you'll pay.",
 };
 
@@ -363,10 +390,21 @@ export function looksLikeIndianMobile(raw: string): boolean {
 export type CheckoutInput = {
   name: string;
   phone: string;
+  /** The address line. */
   address: string;
+  locality: string;
+  pincode: string;
   fulfilment: "DELIVERY" | "PICKUP";
   method: "UPI" | "CASH" | null;
+  /** The store has menu slots (lib/menu-slots.ts), so one must be picked. */
+  slotRequired: boolean;
+  slot: string | null;
+  /** The store's delivery areas (lib/delivery-areas.ts): non-empty → the locality must be one of them. */
+  areas?: readonly DeliveryArea[];
 };
+
+/** The locality error when the store delivers only to its listed areas. */
+export const CHOOSE_AREA_MESSAGE = "Please choose your area.";
 
 /** One field's client-side error, or null when it is valid (address only counts for delivery). */
 export function validateCheckoutField(field: CheckoutField, input: CheckoutInput): string | null {
@@ -375,8 +413,20 @@ export function validateCheckoutField(field: CheckoutField, input: CheckoutInput
       return input.name.trim() ? null : CHECKOUT_FIELD_MESSAGES.name;
     case "phone":
       return looksLikeIndianMobile(input.phone) ? null : CHECKOUT_FIELD_MESSAGES.phone;
+    case "slot":
+      return !input.slotRequired || input.slot ? null : CHECKOUT_FIELD_MESSAGES.slot;
     case "address":
       return input.fulfilment !== "DELIVERY" || input.address.trim() ? null : CHECKOUT_FIELD_MESSAGES.address;
+    case "locality":
+      if (input.fulfilment !== "DELIVERY") return null;
+      if (input.areas && input.areas.length > 0) {
+        return findDeliveryArea(input.areas, input.locality) ? null : CHOOSE_AREA_MESSAGE;
+      }
+      return input.locality.trim() ? null : CHECKOUT_FIELD_MESSAGES.locality;
+    case "pincode":
+      return input.fulfilment !== "DELIVERY" || !input.pincode.trim() || isValidPincode(input.pincode)
+        ? null
+        : CHECKOUT_FIELD_MESSAGES.pincode;
     case "payment":
       return input.method ? null : CHECKOUT_FIELD_MESSAGES.payment;
   }
@@ -407,6 +457,11 @@ export function checkoutFieldForErrorCode(code: string): CheckoutField | null {
   switch (code) {
     case "address_required":
       return "address";
+    case "outside_delivery_area":
+      return "locality";
+    case "slot_required":
+    case "slot_unavailable":
+      return "slot";
     case "pay_on_delivery_disabled":
       return "payment";
     default:
@@ -418,6 +473,9 @@ const ISSUE_PATH_FIELD: Record<string, CheckoutField> = {
   customerName: "name",
   customerPhone: "phone",
   deliveryAddress: "address",
+  deliveryLocality: "locality",
+  deliveryPincode: "pincode",
+  slotStart: "slot",
   paymentMethod: "payment",
 };
 
@@ -442,8 +500,10 @@ export function checkoutErrorsFromIssues(issues: unknown): CheckoutFieldErrors |
 export type OrderApiError = {
   error: string;
   dropItemId?: string;
-  /** Set on menu-order (no drop) `item_not_found` rejections. */
+  /** Set on menu-order (no drop) `item_not_found`, `size_required` and `out_of_stock` rejections. */
   menuItemId?: string;
+  /** The size / colour the rejection is about (lib/item-variants.ts), when it is one. */
+  variantId?: string;
   remaining?: number;
   limit?: number;
 };
@@ -457,6 +517,7 @@ export function orderErrorMessage(err: OrderApiError, itemName?: string): string
   const name = itemName ?? "One item";
   switch (err.error) {
     case "sold_out":
+    case "out_of_stock":
       return err.remaining && err.remaining > 0
         ? `${name}: only ${err.remaining} left now. We've updated your cart — please check and try again.`
         : `${name} just sold out. We've removed it from your cart.`;
@@ -469,12 +530,20 @@ export function orderErrorMessage(err: OrderApiError, itemName?: string): string
       return err.menuItemId
         ? `${name} isn't available right now. We've removed it from your cart — please check and try again.`
         : `${name} is no longer available. Please refresh and try again.`;
+    case "size_required":
+      return `${name}: please pick a size or colour.`;
     case "menu_orders_disabled":
       return "This store has stopped taking online orders for now. Please check back later.";
     case "menu_paused_for_drop":
       return "Everyday items are paused while a pre-order is open. Order from the pre-order above.";
     case "address_required":
       return "Please enter a delivery address.";
+    case "outside_delivery_area":
+      return "The store doesn't deliver to that area. Pick one of its areas, or choose pickup.";
+    case "slot_required":
+      return "Please choose when you want your order.";
+    case "slot_unavailable":
+      return "That time is no longer available. Please pick another.";
     case "fulfilment_unavailable":
       return "That delivery option isn't available for this order. Please pick another.";
     case "pay_on_delivery_disabled":
@@ -512,23 +581,30 @@ export type StatusTone = "success" | "warning" | "danger" | "neutral";
  * `fulfilmentType: "PICKUP"` swaps the delivery wording for pickup wording
  * ("Collected", "Pay when you collect"); the states themselves are the same.
  * `outForDelivery`: the seller handed it to a rider, so a confirmed order
- * reads "On the way" (the payment line moves to the hint).
+ * reads "On the way" (the payment line moves to the hint). `readyForPickup`: the
+ * seller marked a pickup order ready, so it reads "Ready for pickup" the same way.
  */
 export function orderStatusLabel(
   state: OrderDisplayStateName,
   fulfilmentStatus: FulfilmentStatus | null,
-  opts: { menuOrder?: boolean; fulfilmentType?: "DELIVERY" | "PICKUP" | null; outForDelivery?: boolean } = {},
+  opts: {
+    menuOrder?: boolean;
+    fulfilmentType?: "DELIVERY" | "PICKUP" | null;
+    outForDelivery?: boolean;
+    readyForPickup?: boolean;
+  } = {},
 ): { label: string; hint: string | null; tone: StatusTone } {
   const confirmed = fulfilmentStatus === "CONFIRMED";
   const payLater = payOnDeliveryLabel(opts.fulfilmentType);
-  if (confirmed && opts.outForDelivery) {
+  const handover = opts.outForDelivery ? "On the way" : opts.readyForPickup ? "Ready for pickup" : null;
+  if (confirmed && handover) {
     switch (state) {
       case "PAID":
-        return { label: "On the way", hint: "Paid", tone: "success" };
+        return { label: handover, hint: "Paid", tone: "success" };
       case "PAY_ON_DELIVERY":
-        return { label: "On the way", hint: payLater, tone: "success" };
+        return { label: handover, hint: payLater, tone: "success" };
       case "PAYMENT_SUBMITTED":
-        return { label: "On the way", hint: "Payment submitted — the store will confirm", tone: "success" };
+        return { label: handover, hint: "Payment submitted — the store will confirm", tone: "success" };
       default:
         break;
     }

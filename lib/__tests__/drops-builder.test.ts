@@ -12,9 +12,11 @@ import {
   groupDropsByDay,
   istTodayYmd,
   istTomorrowYmd,
+  lastDropDefaults,
   planDropItemRemoval,
   shiftDropSchedule,
   shiftOrderWindowDates,
+  storeHandoverDefaults,
 } from "@/lib/drops-builder";
 import { istToUtc, ymdToDbDate } from "@/lib/drops-time";
 import { dropInputToData, dropUpsertSchema } from "@/lib/zod-drops";
@@ -177,6 +179,34 @@ describe("duplicateDropFields (copy for tomorrow)", () => {
   });
 });
 
+describe("lastDropDefaults", () => {
+  it("keeps how and when buyers got the last drop, in IST", () => {
+    expect(
+      lastDropDefaults({
+        fulfilmentMode: "BOTH",
+        fulfilmentStartsAt: istToUtc("2026-10-10", "18:30"),
+        fulfilmentEndsAt: istToUtc("2026-10-10", "21:00"),
+        pickupNote: "Gate 2",
+        deliveryFeePaise: 3000,
+      }),
+    ).toEqual({
+      fulfilmentMode: "BOTH",
+      fulfilmentStart: "18:30",
+      fulfilmentEnd: "21:00",
+      pickupNote: "Gate 2",
+      deliveryFeePaise: 3000,
+    });
+  });
+});
+
+describe("storeHandoverDefaults", () => {
+  it("starts a store's first drop from its own pickup / delivery answer", () => {
+    expect(
+      storeHandoverDefaults({ menuFulfilmentMode: "BOTH", menuPickupNote: "Gate 2", menuDeliveryFeePaise: 4000 }),
+    ).toEqual({ fulfilmentMode: "BOTH", pickupNote: "Gate 2", deliveryFeePaise: 4000 });
+  });
+});
+
 describe("planDropItemRemoval", () => {
   const existing = [
     { id: "di1", menuItemId: "m1", orderItemCount: 0 },
@@ -202,6 +232,12 @@ describe("groupDropsByDay", () => {
     const drops = [{ date: "2026-10-01" }, { date: "2026-10-07" }, { date: "2026-10-05" }, { date: "2026-10-03" }];
     const { upcoming, past } = groupDropsByDay(drops, "2026-10-05");
     expect(upcoming.map((d) => d.date)).toEqual(["2026-10-05", "2026-10-07"]);
+    expect(past.map((d) => d.date)).toEqual(["2026-10-03", "2026-10-01"]);
+  });
+
+  it("keeps only the latest two past drops", () => {
+    const drops = [{ date: "2026-09-20" }, { date: "2026-10-03" }, { date: "2026-09-27" }, { date: "2026-10-01" }];
+    const { past } = groupDropsByDay(drops, "2026-10-05");
     expect(past.map((d) => d.date)).toEqual(["2026-10-03", "2026-10-01"]);
   });
 });

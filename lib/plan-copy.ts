@@ -22,7 +22,7 @@
  * - Lead with pre-orders (store link, drops, UPI, the orders board): the
  *   customer is an Instagram home kitchen (docs/ICP.md). Counter billing is
  *   one line, not the pitch.
- * - Voice is English & Hindi only — te/kn/ta are dormant (`VOICE_LANGUAGES`).
+ * - Voice is English, Hindi & Kannada — te/ta are dormant (`VOICE_LANGUAGES`).
  * - `cta` is the ONE sign-up label on the marketing and sign-up surfaces.
  * - ENTERPRISE is not sold; it stays off the marketing surface.
  */
@@ -138,7 +138,7 @@ export const PLAN_MARKETING: Record<MarketedPlan, PlanMarketing> = {
     summary: "The basics, for a store just starting out.",
     bullets: [
       "Your own store link for your Instagram bio and WhatsApp",
-      "Drops with a cut-off and stock limits",
+      "Pre-orders with a cut-off and stock limits",
       "UPI payments you confirm, or pay on delivery",
       "One orders board, a prep sheet and order alerts on your phone",
       "Receipts you send from your own WhatsApp",
@@ -150,12 +150,12 @@ export const PLAN_MARKETING: Record<MarketedPlan, PlanMarketing> = {
   },
   STARTER: {
     ...priceCopy("STARTER"),
-    teaser: `${trial}, no card needed. Your store link, drops with a cut-off, UPI orders on one board, receipts on WhatsApp, and ${billsPerMonth("STARTER").toLowerCase()}.`,
+    teaser: `${trial}, no card needed. Your store link, pre-orders with a cut-off, UPI orders on one board, receipts on WhatsApp, and ${billsPerMonth("STARTER").toLowerCase()}.`,
     summary: "Our best value: unlimited orders, and online payments marked paid automatically.",
     bullets: [
       `${trial} — no card needed`,
       "Your own store link for your Instagram bio and WhatsApp",
-      "Drops with a cut-off and stock limits, so you never oversell",
+      "Pre-orders with a cut-off and stock limits, so you never oversell",
       "Online payments into your own Razorpay account, marked paid by themselves",
       "UPI payments you confirm, or pay on delivery",
       "One orders board, a prep sheet and order alerts on your phone",
@@ -207,10 +207,32 @@ export const PLAN_COMPARISON: ComparisonRow[] = [
     ? [comparisonRow("AI images a month", (plan) => String(PLAN_LIMITS[plan].aiImagesPerMonth || "None"))]
     : []),
   comparisonRow("Store link", () => "Yes"),
-  comparisonRow("Drops", () => "Yes"),
+  comparisonRow("Pre-orders", () => "Yes"),
   comparisonRow("UPI and pay on delivery", () => "Yes"),
   comparisonRow("Order alerts", () => "Yes"),
   comparisonRow("Online payments (Razorpay)", (plan) => yesNo(PLAN_LIMITS[plan].razorpayLinks)),
   comparisonRow("Counter billing by voice", (plan) => yesNo(PLAN_LIMITS[plan].voiceBilling)),
   comparisonRow("CSV export", (plan) => yesNo(PLAN_LIMITS[plan].csvExport)),
 ];
+
+/** The cheapest marketed plan's monthly price before GST, for "from ₹X" lines. */
+export const PLANS_FROM = formatINRCompact(
+  Math.min(...MARKETED_PLANS.map((plan) => subscriptionBasePaise(plan, "monthly"))),
+);
+
+/**
+ * Beside the sign-up call to action on the landing page and the sign-up form:
+ * "No card needed. Try Starter free, then pick any plan from ₹599/month + GST."
+ * The trial runs on Starter, then the seller picks any plan, so the anchor is the
+ * cheapest one. The note names Starter so "from ₹599" can't read as the price of
+ * the plan being tried.
+ */
+export const TRIAL_THEN_NOTE = `No card needed. Try ${PLAN_LIMITS.STARTER.label} free, then pick any plan from ${PLANS_FROM}/month + GST.`;
+
+/**
+ * What happens when the trial ends, said where the plans are listed. Nothing is
+ * charged by itself (there is no card on file): the store stops taking new orders
+ * until the seller subscribes (`billingAccess` → `locked`).
+ */
+const MARKETED_LABELS = MARKETED_PLANS.map((plan) => PLAN_LIMITS[plan].label);
+export const TRIAL_END_NOTE = `Every store starts with ${trial} on ${PLAN_LIMITS.STARTER.label}, no card needed. Nothing is charged when it ends: you pick ${MARKETED_LABELS.slice(0, -1).join(", ")} or ${MARKETED_LABELS[MARKETED_LABELS.length - 1]}, monthly or yearly.`;

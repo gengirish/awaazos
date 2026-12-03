@@ -3,6 +3,8 @@ import { z } from "zod";
 
 export const transactionPostItemSchema = z.object({
   menuItemId: z.string().min(1).optional(),
+  /** The size or colour sold (lib/item-variants.ts); needs `menuItemId`. */
+  variantId: z.string().min(1).max(64).optional(),
   name: z.string().min(1),
   priceInPaise: z.number().int().positive(),
   qty: z.number().int().positive(),
@@ -19,10 +21,15 @@ export const transactionPostBodySchema = z.object({
   totalPaise: z.number().int(),
   paymentMethod: z.nativeEnum(PaymentMethod),
   upiRef: z.string().max(120).optional().nullable(),
+  // Cash handed over at the counter (lib/cash-tender.ts). CASH only, never
+  // below the total; the server derives the change.
+  cashReceivedPaise: z.number().int().positive().max(100_000_000).optional().nullable(),
   customerPhone: z.string().optional().nullable(),
   customerName: z.string().optional().nullable(),
   voiceTranscript: z.string().optional().nullable(),
-  source: z.nativeEnum(OrderSource).default(OrderSource.MANUAL),
+  // The till posts only these two (lib/pos-sale-source.ts); STOREFRONT and the
+  // rest are written by their own paths, never through this route.
+  source: z.enum([OrderSource.VOICE, OrderSource.MANUAL]).default(OrderSource.MANUAL),
   notes: z.string().optional().nullable(),
   // POS offline outbox (docs/PWA_OFFLINE_PLAN.md). `clientRef` dedupes durably;
   // `vendorId` pins the sale to the tenant it was rung up for; `deferred` marks a

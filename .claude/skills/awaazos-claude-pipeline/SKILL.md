@@ -1,9 +1,9 @@
 ---
 name: awaazos-claude-pipeline
-description: Build the AwaazOS voice → Claude → cart pipeline. Use when implementing /api/ai/parse-order, /api/ai/transcribe, lib/anthropic.ts, lib/sarvam.ts, hooks/useVoiceOrder.ts, or workers/voiceLog.worker.ts. Covers two-tier Haiku/Sonnet routing, Anthropic tool-use, ephemeral prompt caching, Indic numeral normalization, and the Sarvam STT plumbing.
+description: Build the AwaazDo voice → Claude → cart pipeline. Use when implementing /api/ai/parse-order, /api/ai/transcribe, lib/anthropic.ts, lib/sarvam.ts, hooks/useVoiceOrder.ts, or workers/voiceLog.worker.ts. Covers two-tier Haiku/Sonnet routing, Anthropic tool-use, ephemeral prompt caching, Indic numeral normalization, and the Sarvam STT plumbing.
 ---
 
-# AwaazOS Voice Pipeline
+# AwaazDo Voice Pipeline
 
 This is the project's core differentiator. Read these in order before writing
 any voice/AI code.
@@ -111,8 +111,9 @@ quota, skipping providers that aren't configured:
 
 - en/hi → OpenAI → Groq → Whisper (only reached when the browser isn't using
   Web Speech)
-- te/kn/ta → Sarvam → Groq → Whisper — **dormant**: the language picker
-  (`VOICE_LANGUAGES` in `lib/constants.ts`) offers only en-IN / hi-IN
+- te/kn/ta → Sarvam → Groq → Whisper. Kannada is offered in the language
+  picker (`VOICE_LANGUAGES` in `lib/constants.ts`: en-IN, hi-IN, kn-IN);
+  te/ta are **dormant**. Sarvam is asked for romanised text (`mode=translit`)
 
 Exhaustion returns 200 `{ error: "all_providers_failed", fallback: "quickadd" }`.
 STT source ids live in `lib/stt-source.ts`.
@@ -145,7 +146,7 @@ try {
 ```
 
 `workers/voiceLog.worker.ts` inserts (`create`) into `VoiceParseLog`.
-90-day retention via `workers/retention.worker.ts`.
+90-day retention via the daily cron `GET /api/cron/retention` (`lib/retention.ts`).
 NEVER log customer phone, name, or audio bytes.
 
 ## 8. Parse fixtures (ALL must pass before merge)

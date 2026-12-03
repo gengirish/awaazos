@@ -3,12 +3,23 @@
  * share button and tests build exactly the same message.
  *
  * Kept short on purpose: WhatsApp collapses long messages behind "Read more",
- * and the link preview (app/s/[slug]/opengraph-image.tsx) carries the detail.
+ * and the link preview of the drop's own link (app/s/[slug]/preorder/[dropId]/share-card)
+ * carries the detail.
  */
 
 import { formatFulfilmentWindow, formatIstTime } from "@/lib/drops-time";
+import { withWhatsAppTag } from "@/lib/order-channel";
 
 export const SHARE_MAX_ITEMS = 6;
+
+/**
+ * A drop's own link, /s/<slug>/preorder/<dropId> (docs/DROP_LINK_PLAN.md): the
+ * store page showing only this pre-order, with a preview of its items. "preorder",
+ * not "drop": buyers read the address.
+ */
+export function preorderLinkPath(slug: string, dropId: string): string {
+  return `/s/${encodeURIComponent(slug)}/preorder/${encodeURIComponent(dropId)}`;
+}
 
 export type DropShareInput = {
   vendorName: string;
@@ -58,17 +69,37 @@ export function buildWhatsAppShareUrl(text: string): string {
 }
 
 /**
+ * A wa.me link whose store link carries `src=wa` (lib/order-channel.ts), so an
+ * order placed from it counts as WhatsApp on /admin/metrics. Only for paths that
+ * certainly open WhatsApp: the device share sheet may hand the text to any app,
+ * so it keeps the plain link.
+ */
+export function buildTaggedWhatsAppShareUrl(text: string, storeUrl: string): string {
+  return buildWhatsAppShareUrl(storeUrl ? text.split(storeUrl).join(withWhatsAppTag(storeUrl)) : text);
+}
+
+/**
+ * What to hand `navigator.share`. When the message already carries the link,
+ * `url` is left out: WhatsApp and other apps append `url` after `text`, so the
+ * buyer would get the link twice. Apps that ignore `text` are rare enough that
+ * one clean message wins.
+ */
+export function shareSheetData({ title, text, url }: { title: string; text: string; url: string }): ShareData {
+  return url && text.includes(url) ? { title, text } : { title, text, url };
+}
+
+/**
  * The device's share sheet, else a wa.me link. A dismissed sheet (AbortError) is
  * not an error; a refused one falls through to WhatsApp. Call it from a tap.
  */
 export async function shareOrOpenWhatsApp({ title, text, url }: { title: string; text: string; url: string }): Promise<void> {
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({ title, text, url });
+      await navigator.share(shareSheetData({ title, text, url }));
       return;
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
     }
   }
-  window.open(buildWhatsAppShareUrl(text), "_blank", "noopener,noreferrer");
+  window.open(buildTaggedWhatsAppShareUrl(text, url), "_blank", "noopener,noreferrer");
 }

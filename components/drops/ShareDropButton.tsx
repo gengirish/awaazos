@@ -3,8 +3,9 @@
 import { Check, Copy, MessageCircle, Share2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { DropRowActionLabel, dropRowActionClass } from "@/components/drops/drop-row-action";
 import { InstagramStoryButton } from "@/components/drops/InstagramStoryButton";
-import { buildDropShareText, buildWhatsAppShareUrl } from "@/lib/drops-share";
+import { buildDropShareText, buildTaggedWhatsAppShareUrl, preorderLinkPath, shareSheetData } from "@/lib/drops-share";
 import { cn } from "@/lib/utils";
 
 export type ShareDropButtonProps = {
@@ -17,8 +18,10 @@ export type ShareDropButtonProps = {
   fulfilmentEndsAt: string; // ISO
   fulfilmentMode: "DELIVERY" | "PICKUP" | "BOTH";
   itemNames: string[];
-  /** Only the main Share button (drop list cards). Copy, WhatsApp and the story image stay on the edit page. */
+  /** Only the main Share button. Copy, WhatsApp and the story image stay on the edit page. */
   compact?: boolean;
+  /** An icon tile for the pre-orders table (`dropRowActionClass`); implies `compact`. */
+  icon?: { primary: boolean };
 };
 
 const baseBtn =
@@ -43,6 +46,7 @@ export function ShareDropButton(props: ShareDropButtonProps) {
     fulfilmentMode,
     itemNames,
     compact = false,
+    icon,
   } = props;
 
   // window is unavailable during SSR; fill the origin in after mount.
@@ -60,7 +64,8 @@ export function ShareDropButton(props: ShareDropButtonProps) {
     return () => clearTimeout(t);
   }, [copied]);
 
-  const url = `${origin}/s/${encodeURIComponent(vendorSlug)}`;
+  // The drop's own link: its page and preview show this pre-order only (docs/DROP_LINK_PLAN.md).
+  const url = `${origin}${preorderLinkPath(vendorSlug, dropId)}`;
 
   const text = useMemo(
     () =>
@@ -78,16 +83,15 @@ export function ShareDropButton(props: ShareDropButtonProps) {
   );
 
   function openWhatsApp() {
-    window.open(buildWhatsAppShareUrl(text), "_blank", "noopener,noreferrer");
+    window.open(buildTaggedWhatsAppShareUrl(text, url), "_blank", "noopener,noreferrer");
   }
 
   async function share() {
     setStatus("");
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
-        // `text` already ends with the link; passing `url` too lets apps that
-        // ignore text (some mail clients) still get it.
-        await navigator.share({ title: `${dropTitle} by ${vendorName}`, text, url });
+        // `text` already ends with the link, so `url` is left out (else WhatsApp shows it twice).
+        await navigator.share(shareSheetData({ title: `${dropTitle} by ${vendorName}`, text, url }));
         return;
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return; // vendor dismissed the sheet
@@ -107,16 +111,26 @@ export function ShareDropButton(props: ShareDropButtonProps) {
     }
   }
 
+  if (icon) {
+    const name = `Share this pre-order: ${dropTitle}`;
+    return (
+      <button type="button" onClick={share} aria-label={name} title={name} className={dropRowActionClass(icon.primary)}>
+        <Share2 aria-hidden="true" />
+        <DropRowActionLabel>Share</DropRowActionLabel>
+      </button>
+    );
+  }
+
   if (compact) {
     return (
       <button
         type="button"
         onClick={share}
-        aria-label={`Share this drop: ${dropTitle}`}
+        aria-label={`Share this pre-order: ${dropTitle}`}
         className={cn(baseBtn, "w-full bg-primary text-primary-foreground hover:bg-primary/90")}
       >
         <Share2 className="h-4 w-4" aria-hidden="true" />
-        Share this drop
+        Share this pre-order
       </button>
     );
   }
@@ -125,7 +139,7 @@ export function ShareDropButton(props: ShareDropButtonProps) {
     <div className="flex flex-col gap-2">
       <button type="button" onClick={share} className={cn(baseBtn, "bg-primary text-primary-foreground hover:bg-primary/90")}>
         <Share2 className="h-4 w-4" aria-hidden="true" />
-        Share this drop
+        Share this pre-order
       </button>
       <div className="flex flex-wrap gap-2">
         <button

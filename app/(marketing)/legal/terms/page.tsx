@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 
+import { BUSINESS_NAME, BusinessDetails } from "@/components/legal/BusinessDetails";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PLAN_MARKETING } from "@/lib/plan-copy";
+import { REFERRED_TRIAL_DAYS } from "@/lib/referral";
+import { BRAND_FORMER_NAME, BRAND_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — AwaazOS",
-  description: "Terms governing use of AwaazOS.",
+  title: `Terms of Service — ${BRAND_NAME}`,
+  description: `Terms governing use of ${BRAND_NAME}.`,
 };
 
 const starter = PLAN_MARKETING.STARTER;
@@ -14,10 +17,14 @@ export default function TermsPage() {
   return (
     <>
       <h1>Terms of Service</h1>
-      <p>Last updated: 10 October 2026</p>
+      <p>Last updated: 22 November 2026</p>
 
       <h2>Acceptance</h2>
-      <p>By using AwaazOS, you agree to these Terms.</p>
+      <p>By using {BRAND_NAME}, you agree to these Terms.</p>
+
+      <h2>Who we are</h2>
+      <p>{BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is provided by:</p>
+      <BusinessDetails />
 
       <h2>Account responsibilities</h2>
       <ul>
@@ -27,15 +34,15 @@ export default function TermsPage() {
 
       <h2>Allowed use</h2>
       <ul>
-        <li>Use AwaazOS only for lawful commercial activities.</li>
+        <li>Use {BRAND_NAME} only for lawful commercial activities.</li>
         <li>No abuse of API routes, no credential stuffing, no reverse engineering attempts.</li>
       </ul>
 
       <h2>Billing and subscriptions</h2>
       <ul>
         <li>
-          New accounts get a {TRIAL_DAYS}-day free trial with every feature of the {starter.label} plan. No card is
-          needed to start it.
+          New accounts get a {TRIAL_DAYS}-day free trial ({REFERRED_TRIAL_DAYS} days when another seller referred
+          you) with every feature of the {starter.label} plan. No card is needed to start it.
         </li>
         <li>
           After the trial, creating new bills and taking new orders needs a paid subscription: {PLAN_MARKETING.LITE.label}{" "}
@@ -64,6 +71,23 @@ export default function TermsPage() {
         </li>
       </ul>
 
+      <h2>Orders placed with sellers</h2>
+      <p>
+        Kitchens, shops and other sellers that use {BRAND_NAME} sell to their own customers. Each seller is responsible
+        for its products, prices, taxes, delivery, cancellations and refunds. {BRAND_NAME} provides the software only: it
+        is not a party to the sale and does not collect, hold or settle buyers’ payments. A buyer pays the seller
+        directly: by UPI, through the seller’s own Razorpay account, or in cash on delivery.
+      </p>
+
+      <h2>Seller responsibility</h2>
+      <p>
+        If you sell through {BRAND_NAME}, you alone are responsible for what you sell and how you sell it. That
+        includes the safety and quality of your food or products, every licence and registration your business needs
+        (for food businesses, FSSAI registration or licence), GST and other taxes, accurate descriptions, photos and
+        prices, and delivering what the buyer ordered. {BRAND_NAME} is software only. We are not a seller, a
+        marketplace or a payment aggregator, and we are not a party to the sale between you and your buyer.
+      </p>
+
       <h2>Service availability</h2>
       <p>
         We target high availability but do not guarantee uninterrupted service. Planned maintenance and third-party
@@ -72,8 +96,8 @@ export default function TermsPage() {
 
       <h2>Limitation of liability</h2>
       <p>
-        To the maximum extent permitted by law, AwaazOS is provided on an “as is” basis and IntelliForge AI is not
-        liable for indirect, incidental, or consequential damages.
+        To the maximum extent permitted by law, {BRAND_NAME} is provided on an “as is” basis and {BUSINESS_NAME} is
+        not liable for indirect, incidental, or consequential damages.
       </p>
 
       <h2>Termination</h2>

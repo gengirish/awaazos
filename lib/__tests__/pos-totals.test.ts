@@ -25,6 +25,7 @@ const WEEKLY: ResolvedOffer = {
   requiredItemIds: ["paneer-quiche"],
   requiredQty: 1,
   requiredLabel: "paneer",
+  freeItem: null,
 };
 
 describe("computeCartTotals", () => {
@@ -35,6 +36,18 @@ describe("computeCartTotals", () => {
       taxPaise: 0,
       totalPaise: 5500,
       itemCount: 3,
+    });
+  });
+
+  it("counts two sizes of one item toward a plan, each at its own price", () => {
+    const m: CartLine = { ...line("quiche", 30000, 2), variantId: "m", name: "quiche – M" };
+    const l: CartLine = { ...line("quiche", 35000, 1), variantId: "l", name: "quiche – L" };
+    const paneer = line("paneer-quiche", 32000, 1);
+    // 4 eligible incl. 1 paneer: 10% of 60000 + 35000 + 32000 = 12700.
+    expect(computeCartTotals([m, l, paneer], { taxEnabled: false, taxPercent: "0", offers: [WEEKLY] })).toMatchObject({
+      subtotalPaise: 127000,
+      discountPaise: 12700,
+      itemCount: 4,
     });
   });
 

@@ -6,6 +6,9 @@ import {
   MARKETED_PLANS,
   PLAN_COMPARISON,
   PLAN_MARKETING,
+  PLANS_FROM,
+  TRIAL_END_NOTE,
+  TRIAL_THEN_NOTE,
   YEARLY_DISCOUNT,
   YEARLY_MONTHS_FREE,
   type MarketedPlan,
@@ -90,13 +93,13 @@ describe("plan marketing copy", () => {
   });
 
   it.each(MARKETED_PLANS)("%s copy only offers the voice languages in the picker", (plan) => {
-    expect(allCopy(plan)).not.toMatch(/telugu|kannada|tamil/i);
+    expect(allCopy(plan)).not.toMatch(/telugu|tamil/i);
   });
 
   it("leads with pre-orders, not the counter (docs/ICP.md)", () => {
     const copy = allCopy("STARTER");
     expect(copy).toMatch(/store link/i);
-    expect(copy).toMatch(/drops/i);
+    expect(copy).toMatch(/pre-orders/i);
     expect(copy).not.toMatch(/stall|busy counter/i);
   });
 
@@ -140,5 +143,23 @@ describe("plan marketing copy", () => {
 
   it("Starter mentions CSV iff PLAN_LIMITS.STARTER.csvExport", () => {
     expect(/csv/i.test(allCopy("STARTER"))).toBe(PLAN_LIMITS.STARTER.csvExport);
+  });
+});
+
+describe("TRIAL_THEN_NOTE", () => {
+  it("anchors on the cheapest plan, not Starter", () => {
+    const cheapest = Math.min(...MARKETED_PLANS.map((p) => PLAN_PRICES_PAISE[p]));
+    expect(PLANS_FROM).toBe(formatINRCompact(cheapest));
+    expect(TRIAL_THEN_NOTE).toBe(
+      `No card needed. Try Starter free, then pick any plan from ${formatINRCompact(cheapest)}/month + GST.`,
+    );
+  });
+});
+
+describe("TRIAL_END_NOTE", () => {
+  it("says the trial is on Starter and that nothing is charged when it ends", () => {
+    expect(TRIAL_END_NOTE).toBe(
+      `Every store starts with ${TRIAL_DAYS} days free on Starter, no card needed. Nothing is charged when it ends: you pick Lite, Starter or Pro, monthly or yearly.`,
+    );
   });
 });

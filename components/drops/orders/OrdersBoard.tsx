@@ -4,6 +4,7 @@ import type { FulfilmentMode, StaffRole } from "@prisma/client";
 import {
   BellRing,
   ChefHat,
+  ChevronDown,
   CircleAlert,
   Loader2,
   PackageCheck,
@@ -34,11 +35,13 @@ import { Input } from "@/components/ui/input";
 import { usePushAlerts } from "@/hooks/usePushAlerts";
 import type { DeliveryRider } from "@/lib/delivery-riders";
 import { formatINR } from "@/lib/currency";
+import { dropStateLabel } from "@/lib/drop-state";
 import type { EffectiveDropStatus } from "@/lib/drops";
 import {
-  BOARD_FILTERS,
-  DROP_STATUS_LABEL,
+  BOARD_FILTER_IDS,
+  boardFilterLabel,
   boardPollKind,
+  boardSections,
   countByFilter,
   dropOrdersHref,
   filterByHandover,
@@ -60,10 +63,11 @@ import {
   type BoardScope,
   type HandoverFilter,
   type OrderAction,
+  type PrepRow,
 } from "@/lib/drops-board";
 import type { BoardDrop } from "@/lib/drops-board-server";
 import { shareOrOpenWhatsApp } from "@/lib/drops-share";
-import { formatIstDate, formatIstTime } from "@/lib/drops-time";
+import { formatIstTime, formatRelativeIstDay, formatWindowWithDay } from "@/lib/drops-time";
 import { BOARD_POLL_MS, toMakeFromOrders } from "@/lib/menu-orders-board";
 import {
   BULK_ORDER_MAX,
@@ -83,7 +87,7 @@ import {
   type PushArrivedDetail,
 } from "@/lib/order-voice";
 import { REFUND_MANAGER_ONLY } from "@/lib/payment-issue";
-import type { StoreVocabulary } from "@/lib/store-vocabulary";
+import { countItems, type StoreKind, type StoreVocabulary } from "@/lib/store-vocabulary";
 import { cn } from "@/lib/utils";
 
 // The select primitives are heavy and only a vendor with two or more sources
@@ -154,28 +158,60 @@ const MENU_MODE_LABEL: Record<FulfilmentMode, string> = {
 };
 
 function allBoardScope(vocab: StoreVocabulary): string {
-  return `Every online order, from your ${vocab.catalogue} and from your drops: the last 3 days, plus older ones still open.`;
+  return `Every online order, from your ${vocab.catalogue} and from your pre-orders: the last 3 days, plus older ones still open.`;
 }
 
 function catalogueBoardScope(vocab: StoreVocabulary): string {
   return `Orders customers placed from your ${vocab.catalogue} in the last 3 days, plus older ones still open.`;
 }
 
-const ACTION_DONE: Record<OrderAction, string> = {
-  confirm: "Order confirmed",
-  mark_paid: "Marked paid",
-  reject_payment: "Marked not received",
-  cancel: "Order cancelled",
-  dispatch: "Marked out for delivery",
-  deliver: "Marked delivered",
-  undeliver: "Moved back to confirmed",
-  refund_payment_issue: "Refund sent",
-  keep_payment_issue: "Done",
-};
+/** The toast after an action. It names the tab the order moved to, as the tab row does. */
+function actionDone(action: OrderAction, kind: StoreKind): string {
+  const toMake = boardFilterLabel("preparing", kind);
+  const toHandOver = boardFilterLabel("ready", kind);
+  switch (action) {
+    case "confirm":
+      return `Order accepted. It's in ${toMake}.`;
+    case "mark_paid":
+      return "Marked paid";
+    case "reject_payment":
+      return "Marked not received";
+    case "cancel":
+      return "Order cancelled";
+    case "mark_ready":
+      return `Marked ready. It's in ${toHandOver}.`;
+    case "unready":
+      return `Back in ${toMake}`;
+    case "dispatch":
+      return `Out for delivery. It's in ${toHandOver}.`;
+    case "deliver":
+      return "Marked delivered";
+    case "undeliver":
+      return "Moved back: not handed over yet";
+    case "mark_unpaid":
+      return "Marked not paid";
+    case "uncancel":
+      return "Order reopened";
+    case "refund_payment_issue":
+      return "Refund sent";
+    case "keep_payment_issue":
+      return "Done";
+  }
+}
 
-/** Summary tile: one line, label and figure. Four in a row from sm, 2×2 on phones. */
-const KPI_TILE = "flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 rounded-lg border bg-card px-2.5 py-1.5";
-const KPI_VALUE = "font-mono text-sm font-bold tabular-nums";
+/** What an empty tab says when the store has orders, just none at this stage. */
+function emptyStage(filter: Exclude<BoardFilter, "new">, kind: StoreKind): string {
+  switch (filter) {
+    case "preparing":
+      return kind === "goods"
+        ? "Nothing to pack right now. Accepted orders wait here."
+        : "Nothing to make right now. Accepted orders wait here.";
+    case "ready":
+      return "Nothing waiting to be picked up or delivered.";
+    case "done":
+      return "No finished orders in the last 3 days.";
+  }
+}
 
 const SEGMENT_BTN =
   "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border px-2 text-sm font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
@@ -220,7 +256,7 @@ export function OrdersBoard({
   const [pausedHere, setPausedHere] = useState(false);
   const [drops, setDrops] = useState(initialDrops);
   const [scope, setScope] = useState<BoardScope>(initialDropId ?? "all");
-  const [filter, setFilter] = useState<BoardFilter>("needs_action");
+  const [filter, setFilter] = useState<BoardFilter>("new");
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState<{ orderId: string; action: OrderAction } | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(EMPTY_SELECTION);
@@ -516,7 +552,7 @@ export function OrdersBoard({
         if (action === "deliver") {
           // A slip of the thumb at the door: one tap puts it back (the card's own
           // "Undo delivered" is a filter away by now).
-          toast.success(updated.fulfilmentType === "PICKUP" ? "Marked picked up" : ACTION_DONE.deliver, {
+          toast.success(updated.fulfilmentType === "PICKUP" ? "Marked picked up" : actionDone("deliver", vocab.kind), {
             duration: 8000,
             classNames: { actionButton: "min-h-11" },
             action: { label: "Undo", onClick: () => void runAction(updated.id, "undeliver") },
@@ -526,7 +562,7 @@ export function OrdersBoard({
         } else if (action === "cancel" && order.refundableOnline && opts?.refund !== "manual") {
           toast.success("Order cancelled, refund sent");
         } else {
-          toast.success(ACTION_DONE[action]);
+          toast.success(actionDone(action, vocab.kind));
         }
         return { ok: true };
       }
@@ -536,6 +572,10 @@ export function OrdersBoard({
         toast.error(REFUND_MANAGER_ONLY);
       } else if (body.error === "drop_frozen") {
         toast.error("Orders are locked. Only payment and delivery can change now.");
+      } else if (body.error === "sold_out" || body.error === "out_of_stock") {
+        toast.error("Can't reopen: not enough left in stock.");
+      } else if (body.error === "paid_online") {
+        toast.error("Paid online, so this can't be changed.");
       } else if (body.error === "invalid_state") {
         toast.error("This order changed on another device. Refreshed.");
       } else if (res.status === 404) {
@@ -566,22 +606,27 @@ export function OrdersBoard({
   );
   const counts = useMemo(() => countByFilter(scoped), [scoped]);
   const inFilter = useMemo(() => filterOrders(scoped, filter), [scoped, filter]);
-  // Handover day: the Confirmed list splits into what is collected and what goes out.
+  // Handover day: Preparing and Ready split into what is collected and what goes out.
   const showHandover = useMemo(() => {
-    if (filter !== "confirmed") return false;
+    if (filter !== "preparing" && filter !== "ready") return false;
     const { pickup, delivery } = groupByFulfilment(inFilter);
     return pickup.length > 0 && delivery.length > 0;
   }, [filter, inFilter]);
   const activeHandover: HandoverFilter = showHandover ? handover : "all";
   const trimmedQuery = query.trim();
-  // Search is over the list already on the device: no request, no timer.
+  // Search is over the list already on the device (no request, no timer), and
+  // over every tab: a buyer asking "where's my order?" may be at any stage.
   const visible = useMemo(
-    () => searchOrders(filterByHandover(inFilter, activeHandover), trimmedQuery),
-    [inFilter, activeHandover, trimmedQuery],
+    () => (trimmedQuery ? searchOrders(scoped, trimmedQuery) : filterByHandover(inFilter, activeHandover)),
+    [scoped, inFilter, activeHandover, trimmedQuery],
   );
-  const matchesInScope = useMemo(
-    () => (trimmedQuery ? searchOrders(scoped, trimmedQuery).length : 0),
-    [scoped, trimmedQuery],
+  // The tab's groups (To hand over: waiting for pickup, ready to send, on the way).
+  const sections = useMemo(
+    () =>
+      trimmedQuery
+        ? [{ id: "results", heading: "", showHeading: false, orders: visible }]
+        : boardSections(visible, vocab.kind),
+    [trimmedQuery, visible, vocab.kind],
   );
   const showSearch = scoped.length >= SEARCH_MIN_ORDERS || query !== "";
   const searchExpanded = searchOpen || query !== "";
@@ -636,8 +681,8 @@ export function OrdersBoard({
 
   // Arrow keys move between the filter tabs (one tab stop for the whole row).
   const onTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const i = BOARD_FILTERS.findIndex((f) => f.id === filter);
-    const last = BOARD_FILTERS.length - 1;
+    const i = BOARD_FILTER_IDS.indexOf(filter);
+    const last = BOARD_FILTER_IDS.length - 1;
     const next =
       e.key === "ArrowRight"
         ? i === last
@@ -654,7 +699,7 @@ export function OrdersBoard({
               : -1;
     if (next < 0) return;
     e.preventDefault();
-    const id = BOARD_FILTERS[next]!.id;
+    const id = BOARD_FILTER_IDS[next]!;
     changeFilter(id);
     tabRefs.current[id]?.focus();
   };
@@ -796,7 +841,12 @@ export function OrdersBoard({
         ? "Checks every few minutes. Turn on phone alerts to see orders instantly."
         : "Checks every few minutes. Tap Refresh to check now.";
 
-  const soundLabel = soundOn ? "Sound on" : soundPending ? "Sound on — tap to enable" : "Sound off";
+  // Pending: the seller left sound on, but the browser plays nothing until one tap on this page.
+  const soundLabel = soundOn
+    ? "Order sounds on"
+    : soundPending
+      ? "Order sounds on — tap once to allow"
+      : "Order sounds off — tap to turn on";
 
   const dropTitles = useMemo(() => new Map(drops.map((d) => [d.id, d.title])), [drops]);
   // Only worth saying where an order came from while the list mixes sources.
@@ -805,7 +855,7 @@ export function OrdersBoard({
       ? undefined
       : o.dropId === null
         ? { kind: "menu", label: vocab.catalogueOrder }
-        : { kind: "drop", label: dropTitles.get(o.dropId) ?? "Drop" };
+        : { kind: "drop", label: dropTitles.get(o.dropId) ?? "" };
 
   const storeIsLive = acceptMenuOrders || drops.some((d) => liveEffectiveStatus(d, now) === "OPEN");
 
@@ -814,68 +864,44 @@ export function OrdersBoard({
     <Button asChild>
       <Link href="/drops/new">
         <Plus aria-hidden />
-        New drop
+        New pre-order
       </Link>
     </Button>
   ) : undefined;
-  const showAllAction = (
-    <Button type="button" variant="outline" onClick={() => changeFilter("all")}>
-      Show all orders
-    </Button>
-  );
-
   // Every empty list says what would fill it and offers the one next step.
   let empty: { title?: string; description: string; action?: ReactNode; live?: boolean };
   if (trimmedQuery && scoped.length > 0) {
-    const elsewhere = filter !== "all" || activeHandover !== "all" ? matchesInScope : 0;
     empty = {
       title: `No orders match “${trimmedQuery}”`,
-      description:
-        elsewhere > 0
-          ? `Not in this list, but ${elsewhere === 1 ? "1 order matches" : `${elsewhere} orders match`} in All.`
-          : "Try a name, a bill number or the last 4 digits of a phone number.",
-      action:
-        elsewhere > 0 ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setHandover("all");
-              changeFilter("all");
-            }}
-          >
-            Show in all orders
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" onClick={() => setQuery("")}>
-            <X aria-hidden />
-            Clear search
-          </Button>
-        ),
+      description: "Try a name, a bill number or the last 4 digits of a phone number.",
+      action: (
+        <Button type="button" variant="outline" onClick={() => setQuery("")}>
+          <X aria-hidden />
+          Clear search
+        </Button>
+      ),
       live: true,
     };
   } else if (scoped.length > 0) {
     empty =
-      filter === "needs_action"
+      filter === "new"
         ? {
             title: "All caught up",
-            description: "No order needs you right now.",
+            description: "No new order needs you right now.",
             action:
-              counts.confirmed > 0 ? (
-                <Button type="button" variant="outline" onClick={() => changeFilter("confirmed")}>
-                  Show confirmed ({counts.confirmed})
+              counts.preparing > 0 ? (
+                <Button type="button" variant="outline" onClick={() => changeFilter("preparing")}>
+                  Orders {boardFilterLabel("preparing", vocab.kind).toLowerCase()} ({counts.preparing})
                 </Button>
-              ) : (
-                showAllAction
-              ),
+              ) : undefined,
           }
-        : { description: "Nothing here right now.", action: showAllAction };
+        : { description: emptyStage(filter, vocab.kind) };
   } else if (drop) {
     empty =
       effective === "OPEN"
         ? {
             title: "No orders yet",
-            description: "Share your drop on WhatsApp to get the first one.",
+            description: "Share your pre-order on WhatsApp to get the first one.",
             action: (
               <div className="w-full max-w-sm">
                 <ShareDropButton
@@ -896,21 +922,21 @@ export function OrdersBoard({
         : effective === "DRAFT" && canEditDrops
           ? {
               title: "No orders yet",
-              description: "This drop is still a draft. Open it to start taking orders.",
+              description: "This pre-order is still a draft. Open it to start taking orders.",
               action: (
                 <Button asChild>
                   <Link href={`/drops/${drop.id}/edit`}>
                     <Pencil aria-hidden />
-                    Edit drop
+                    Edit pre-order
                   </Link>
                 </Button>
               ),
             }
-          : { description: "No orders on this drop.", action: newDropAction };
+          : { description: "No orders on this pre-order.", action: newDropAction };
   } else if (sources.length === 0) {
     empty = {
       title: "No orders yet",
-      description: `Turn on “${vocab.catalogueOrdersTitle}” in Settings → Online orders, or create a drop, to start taking them.`,
+      description: `Turn on “${vocab.catalogueOrdersTitle}” in Settings → Online orders, or create a pre-order, to start taking them.`,
       action: newDropAction,
     };
   } else if (activeScope === "menu" && !acceptMenuOrders) {
@@ -940,7 +966,7 @@ export function OrdersBoard({
   } else {
     empty = {
       title: "No orders yet",
-      description: "None of your drops is taking orders right now.",
+      description: "None of your pre-orders is taking orders right now.",
       action: newDropAction,
     };
   }
@@ -973,46 +999,34 @@ export function OrdersBoard({
         <h2 id="summary-h" className="sr-only">
           Summary
         </h2>
-        <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
-          <li className={KPI_TILE}>
-            <p className="text-xs text-muted-foreground">Paid</p>
-            <p className={KPI_VALUE}>{formatINR(summary.paidPaise)}</p>
-          </li>
-          <li className={KPI_TILE}>
-            <p className="text-xs text-muted-foreground">To collect</p>
-            <p className={KPI_VALUE}>{formatINR(summary.pendingPaise)}</p>
-          </li>
-          <li className={KPI_TILE}>
-            <p className="text-xs text-muted-foreground">Live orders</p>
-            <p className={KPI_VALUE}>{summary.activeOrders}</p>
-          </li>
-          <li className={cn(KPI_TILE, summary.counts.PAYMENT_SUBMITTED > 0 && "border-warning bg-warning/10")}>
-            <p
-              className={cn(
-                "inline-flex items-center gap-1 text-xs",
-                summary.counts.PAYMENT_SUBMITTED > 0 ? "font-semibold text-foreground" : "text-muted-foreground",
-              )}
+        {/* One line: what came in and what is still to come. Stage counts are on the tabs below. */}
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span>
+            <span className="text-muted-foreground">Paid </span>
+            <span className="font-mono font-bold tabular-nums">{formatINR(summary.paidPaise)}</span>
+          </span>
+          <span aria-hidden className="text-muted-foreground">
+            ·
+          </span>
+          <span>
+            <span className="text-muted-foreground">To collect </span>
+            <span className="font-mono font-bold tabular-nums">{formatINR(summary.pendingPaise)}</span>
+          </span>
+          {summary.counts.PAYMENT_SUBMITTED > 0 && (
+            // Only a buyer's "I've paid" claim is something to check; unpaid UPI orders just wait.
+            <button
+              type="button"
+              onClick={() => changeFilter("new")}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-warning bg-warning/10 px-3 font-semibold text-foreground hover:bg-warning/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {summary.counts.PAYMENT_SUBMITTED > 0 && <CircleAlert className="h-3.5 w-3.5 text-warning" aria-hidden />}
-              Payment to check
-            </p>
-            {/* Only a buyer's "I've paid" claim is something to check; unpaid UPI orders just wait. */}
-            <p className={KPI_VALUE}>{summary.counts.PAYMENT_SUBMITTED}</p>
-            {summary.counts.AWAITING_PAYMENT > 0 && (
-              <p className="basis-full text-xs text-muted-foreground">
-                Awaiting payment: <span className="font-mono tabular-nums">{summary.counts.AWAITING_PAYMENT}</span>
-              </p>
-            )}
-          </li>
-        </ul>
-        {toCook.length > 0 && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{vocab.toPrepare}: </span>
-            {toCook
-              .map((p) => `${p.name} ${p.qtyOrdered}${p.maxQty !== null ? `/${p.maxQty}` : ""}`)
-              .join(" · ")}
-          </p>
-        )}
+              <CircleAlert className="h-4 w-4 text-warning" aria-hidden />
+              {summary.counts.PAYMENT_SUBMITTED === 1
+                ? "1 payment to check"
+                : `${summary.counts.PAYMENT_SUBMITTED} payments to check`}
+            </button>
+          )}
+        </p>
+        {toCook.length > 0 && <ToPrepareList rows={toCook} vocab={vocab} />}
         {showToMake && (
           <div className="mt-2 flex items-start gap-2" aria-live="polite">
             <h3 className="shrink-0 text-sm font-semibold leading-7">
@@ -1036,6 +1050,7 @@ export function OrdersBoard({
                   >
                     <span className="font-mono font-bold tabular-nums">{r.qty} ×</span>
                     <span>{r.name}</span>
+                    {r.free > 0 && <span className="text-muted-foreground">({r.free} free)</span>}
                   </li>
                 ))}
               </ul>
@@ -1072,9 +1087,11 @@ export function OrdersBoard({
             role="tablist"
             aria-label="Order status"
             onKeyDown={onTabKeyDown}
-            className="grid min-w-0 flex-1 grid-cols-[repeat(4,minmax(0,1fr))_2.75rem] gap-0.5 md:flex md:gap-2 md:overflow-x-auto md:p-0.5"
+            // Four stage tabs share the row; the search icon (when shown) sits beside them.
+            className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 md:flex md:gap-2 md:overflow-x-auto md:p-0.5"
           >
-            {BOARD_FILTERS.map((f) => {
+            {BOARD_FILTER_IDS.map((id) => {
+              const f = { id, label: boardFilterLabel(id, vocab.kind) };
               const active = filter === f.id;
               return (
                 <button
@@ -1154,7 +1171,7 @@ export function OrdersBoard({
       </nav>
 
       <section id="orders-list" role="tabpanel" aria-labelledby={`orders-tab-${filter}`} aria-busy={refreshing}>
-        {showHandover && (
+        {showHandover && !trimmedQuery && (
           <div role="radiogroup" aria-label="Pickup or delivery" className="mb-3 grid grid-cols-3 gap-1">
             {HANDOVER_FILTERS.map((h) => (
               <RadioOption
@@ -1175,6 +1192,11 @@ export function OrdersBoard({
               />
             ))}
           </div>
+        )}
+        {trimmedQuery && visible.length > 0 && (
+          <p className="mb-2 text-sm text-muted-foreground" role="status">
+            {visible.length === 1 ? "1 order matches" : `${visible.length} orders match`}, from every tab.
+          </p>
         )}
         {visible.length === 0 ? (
           <EmptyState
@@ -1202,27 +1224,47 @@ export function OrdersBoard({
                 </label>
               </div>
             )}
-            <ul className="flex flex-col gap-3">
-              {visible.map((o) => (
-                <li key={o.id}>
-                  <OrderCard
-                    order={o}
-                    vendorName={vendorName}
-                    riders={riders}
-                    frozen={isFrozen(o)}
-                    source={sourceOf(o)}
-                    isNew={newIds.has(o.id)}
-                    pendingAction={pending?.orderId === o.id ? pending.action : null}
-                    onAction={runAction}
-                    canRefund={staffRole !== "CASHIER"}
-                    selectable={isBulkSelectable(o, isFrozen(o))}
-                    selected={activeSelected.has(o.id)}
-                    onToggleSelect={toggleSelect}
-                    locked={bulkPending !== null}
-                  />
-                </li>
+            {/* One list per group (On the way, Cancelled …); search results stay one list across tabs. */}
+            <div className="flex flex-col gap-5">
+              {sections.map((section) => (
+                <section
+                  key={section.id}
+                  aria-labelledby={section.showHeading ? `orders-section-${section.id}` : undefined}
+                  className="flex flex-col gap-2"
+                >
+                  {section.showHeading && (
+                    <h2
+                      id={`orders-section-${section.id}`}
+                      className="text-sm font-semibold text-muted-foreground"
+                    >
+                      {section.heading} <span className="font-mono tabular-nums">({section.orders.length})</span>
+                    </h2>
+                  )}
+                  <ul className="flex flex-col gap-3">
+                    {section.orders.map((o) => (
+                      <li key={o.id}>
+                        <OrderCard
+                          order={o}
+                          vendorName={vendorName}
+                          riders={riders}
+                          frozen={isFrozen(o)}
+                          source={sourceOf(o)}
+                          isNew={newIds.has(o.id)}
+                          pendingAction={pending?.orderId === o.id ? pending.action : null}
+                          onAction={runAction}
+                          canRefund={staffRole !== "CASHIER"}
+                          selectable={isBulkSelectable(o, isFrozen(o))}
+                          selected={activeSelected.has(o.id)}
+                          onToggleSelect={toggleSelect}
+                          locked={bulkPending !== null}
+                          storeKind={vocab.kind}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           </>
         )}
         {activeSelected.size > 0 && (
@@ -1417,35 +1459,80 @@ function DropDetails({
   /** The picker already names the drop; without one, say it here. */
   named: boolean;
 }) {
+  const now = new Date();
   const closesAt = new Date(drop.closesAt);
   const fStart = new Date(drop.fulfilmentStartsAt);
   const fEnd = new Date(drop.fulfilmentEndsAt);
+  // Status, cut-off and handover share one wrapping row ("Thu 26 Nov · 5–9 pm", the
+  // board's window wording), so on a phone they take two short lines, not four.
   return (
     <div className="mt-2">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {!named && <h2 className="min-w-0 break-words text-base font-semibold text-foreground">{drop.title}</h2>}
+      {!named && <h2 className="mb-1 min-w-0 break-words text-base font-semibold text-foreground">{drop.title}</h2>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span
           className={cn(STATUS_BADGE, effective === "OPEN" ? "border-primary bg-primary/10" : "border-border bg-muted")}
         >
-          {DROP_STATUS_LABEL[effective]}
+          {dropStateLabel(drop, now)}
         </span>
+        <dl className="contents">
+          <div>
+            <dt className="inline font-medium text-foreground">Closes: </dt>
+            <dd className="inline">
+              {formatRelativeIstDay(closesAt, now)}, {formatIstTime(closesAt)}
+            </dd>
+          </div>
+          <div>
+            <dt className="inline font-medium text-foreground">
+              {drop.fulfilmentMode === "PICKUP" ? "Pickup" : drop.fulfilmentMode === "DELIVERY" ? "Delivery" : "Delivery / pickup"}:{" "}
+            </dt>
+            <dd className="inline">{formatWindowWithDay(fStart, fEnd, now)}</dd>
+          </div>
+        </dl>
       </div>
-      <dl className="mt-2 grid grid-cols-1 gap-1 text-sm text-muted-foreground sm:grid-cols-2">
-        <div>
-          <dt className="inline font-medium text-foreground">Orders close: </dt>
-          <dd className="inline">
-            {formatIstDate(closesAt)}, {formatIstTime(closesAt)}
-          </dd>
-        </div>
-        <div>
-          <dt className="inline font-medium text-foreground">
-            {drop.fulfilmentMode === "PICKUP" ? "Pickup" : drop.fulfilmentMode === "DELIVERY" ? "Delivery" : "Delivery / pickup"}:{" "}
-          </dt>
-          <dd className="inline">
-            {formatIstDate(fStart)}, {formatIstTime(fStart)} – {formatIstTime(fEnd)}
-          </dd>
-        </div>
-      </dl>
+    </div>
+  );
+}
+
+/**
+ * What the orders add up to ("To cook: Ragi Laddu 3 · Gulab Jamun 2/20 …"). It grows
+ * with every item on the drop, and on a phone it sat above the tabs and pushed the
+ * first order off the screen. So below md it is one summary row ("To cook · 5 dishes,
+ * 15 in all") that opens the list; from md the list is always shown. The switch is
+ * CSS only, so nothing remounts.
+ */
+function ToPrepareList({ rows, vocab }: { rows: PrepRow[]; vocab: StoreVocabulary }) {
+  const [open, setOpen] = useState(false);
+  const total = rows.reduce((sum, r) => sum + r.qtyOrdered, 0);
+  return (
+    <div className="mt-1 md:mt-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="to-prepare-list"
+        onClick={() => setOpen((v) => !v)}
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="font-medium text-foreground">{vocab.toPrepare}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            · {countItems(vocab, rows.length)}, {total} in all
+          </span>
+        </span>
+        <ChevronDown
+          className={cn("h-5 w-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
+      <p id="to-prepare-list" className={cn("text-sm text-muted-foreground", !open && "max-md:hidden")}>
+        <span className="font-medium text-foreground max-md:hidden">{vocab.toPrepare}: </span>
+        {rows
+          .map(
+            (p) =>
+              `${p.name} ${p.qtyOrdered}${p.maxQty !== null ? `/${p.maxQty}` : ""}${p.qtyFree > 0 ? ` (${p.qtyFree} free)` : ""}`,
+          )
+          .join(" · ")}
+      </p>
     </div>
   );
 }

@@ -1,4 +1,6 @@
-# AwaazOS — Bol. Bill. Becho.
+# AwaazDo — Banao. Batao. Becho.
+
+*Formerly AwaazOS. The repo, packages and deploy names keep the old spelling.*
 
 > **Orders, UPI billing and receipts for India's home kitchens that sell on Instagram and WhatsApp.**
 > Post a batch with a cut-off or an everyday menu → buyers order from your link in bio or on WhatsApp → paid by UPI → cook list and delivery list on the day → receipt on WhatsApp. Voice POS for counter sales. 30 days free.
@@ -82,7 +84,7 @@ All of this on a phone, in <8 seconds per transaction. **Hindi + English at MVP.
 ### Built and shipped
 
 - 🎙️ **Voice-first POS** — 80×80 mic button, 6 visual states (idle / listening / transcribing / parsing / success / error), distinguishable beyond color, full `aria-live` for screen readers
-- 🌍 **STT routing** — Web Speech in the browser for English & Hindi. A server cascade (`/api/ai/transcribe`, STARTER+) is wired with per-provider circuit breakers: OpenAI → Groq → self-hosted Whisper for en/hi, Sarvam Saaras v3 → Groq → Whisper for Telugu / Kannada / Tamil. te/kn/ta are **dormant**: the code and golden fixtures are kept, but the language picker offers only English and Hindi
+- 🌍 **STT routing** — Web Speech in the browser for English & Hindi. A server cascade (`/api/ai/transcribe`, STARTER+) is wired with per-provider circuit breakers: OpenAI → Groq → self-hosted Whisper for en/hi, Sarvam Saaras v3 → Groq → Whisper for Telugu / Kannada / Tamil. Kannada is offered in the language picker beside English and Hindi; Telugu and Tamil are **dormant**: the code and golden fixtures are kept, but the picker does not offer them
 - 🧠 **Two-tier AI parsing** — Claude Haiku 4.5 primary with ephemeral prompt caching on the menu, escalates to Sonnet 4.5 on empty or low-confidence results (`shouldEscalate()`) or a Haiku error
 - 💰 **Integer-paise math everywhere** — no `parseFloat`, no `toFixed` (single exception: UPI deep-link `am=` per spec)
 - 🔢 **Atomic bill numbering** — `AWZ-YYYYMMDD-NNNN` via `BillSequence.upsert` inside `prisma.$transaction`, race-safe across concurrent sales
@@ -103,7 +105,7 @@ All of this on a phone, in <8 seconds per transaction. **Hindi + English at MVP.
 - ✅ **Setup checklist** — the steps to start taking orders follow the seller to `/orders`, `/drops` and `/pos`; in-app guide at `/help`
 - 🇮🇳 **India-first defaults** — IST timezone, DD/MM/YYYY dates, `+91` 10-digit phone validation, `Intl.NumberFormat('en-IN', { currency: 'INR' })`, `libphonenumber-js`
 - 🔐 **Auth.js v5 (NextAuth)** — Edge-split config, JWT sessions, Credentials provider with bcrypt, single `prisma.$transaction` for sign-up
-- 🎨 **Mobile-first UI** — Tailwind + shadcn/ui, saffron AwaazOS palette (primary tokens at 4.5:1 with white text), Baloo 2 headings + Nunito body, shared `EmptyState` / `Notice` / `ResponsiveDialog` primitives
+- 🎨 **Mobile-first UI** — Tailwind + shadcn/ui, saffron AwaazDo palette (primary tokens at 4.5:1 with white text), Baloo 2 headings + Nunito body, shared `EmptyState` / `Notice` / `ResponsiveDialog` primitives
 
 ### Roadmap
 
@@ -127,7 +129,7 @@ _Also planned, not shipped:_ automated accessibility audits in CI (`@axe-core/pl
 | **ORM** | Prisma | Type-safe, `$transaction` for atomicity, `upsert` for idempotency |
 | **AI / Voice** | Anthropic Claude Haiku 4.5 (primary) + Sonnet 4.5 (fallback), tool-use, prompt caching | Best Indic instruction-following at lowest cost |
 | **STT** | Web Speech API (en/hi, in-browser) + server cascade: OpenAI `gpt-4o-mini-transcribe`, Groq `whisper-large-v3-turbo`, Sarvam Saaras v3 (dormant te/kn/ta), self-hosted Whisper on Fly | Web Speech is free and needs no server call from us; the cascade covers the opt-in server path, each hop behind its own circuit breaker |
-| **Background jobs** | BullMQ + Redis (Fly.io workers) | Voice telemetry, retention runs, retries with backoff |
+| **Background jobs** | BullMQ + Redis (Fly.io workers) | Voice telemetry, retries with backoff |
 | **Serverless KV** | [@upstash/redis](https://github.com/upstash/redis-js) HTTP on Vercel | Rate limits, idempotency keys, AI usage caps; no TCP from serverless |
 | **Payments** | Razorpay subscriptions (platform) · UPI deep link + QR (POS) · vendor's own Razorpay keys (storefront) | India-first; storefront money goes to the vendor, never through the platform |
 | **Messaging** | `wa.me` links from the vendor's own WhatsApp · Web Push (`web-push`, VAPID) · AgentMail (password-reset and buyer magic-link email) | No WhatsApp Business API or templates needed |
@@ -150,7 +152,7 @@ cp .env.local.example .env.local
 # Required to boot: DATABASE_URL, AUTH_SECRET (set AUTH_URL too)
 # Required for voice parsing: ANTHROPIC_API_KEY
 # Optional server STT: OPENAI_API_KEY, GROQ_API_KEY, WHISPER_STT_URL + WHISPER_STT_SECRET
-#   (SARVAM_API_KEY only matters for the dormant te/kn/ta path)
+#   (SARVAM_API_KEY is needed for Kannada voice, and the dormant te/ta path)
 # Optional: RAZORPAY_* (incl. RAZORPAY_PLAN_STARTER_MONTHLY / _YEARLY), BLOB_READ_WRITE_TOKEN,
 #   VAPID keys (Web Push), AGENTMAIL_*, SENTRY_*
 # Redis: UPSTASH_REDIS_REST_* (HTTP) and REDIS_URL (TCP, BullMQ) — see "Two Redis surfaces" in CLAUDE.md
@@ -163,7 +165,7 @@ npx prisma db push
 npm run dev
 # → http://localhost:3000
 
-# 5. (Optional) Run BullMQ workers locally (voice telemetry, retention)
+# 5. (Optional) Run BullMQ workers locally (voice telemetry)
 docker run -d --name awaazos-redis -p 6379:6379 redis:7-alpine
 npm run worker  # or: npx tsx workers/index.ts
 ```
@@ -206,7 +208,7 @@ The app is deployed across these services:
 | Service | Host | What runs there |
 | --- | --- | --- |
 | **Web** | Vercel (`awaazos.vercel.app`) | Next.js App Router, all `/api/*` routes, marketing + vendor pages |
-| **Workers** | Fly.io `awaazos-workers` (BOM region) | BullMQ workers for `voice-parse-log`, `send-receipt` (dormant Gupshup path) and retention. **The Fly app does not currently exist**; see TODO.md 1.1 |
+| **Workers** | Fly.io `awaazos-workers` (BOM region) | BullMQ workers for `voice-parse-log`, `send-receipt` (dormant Gupshup path). **The Fly app does not currently exist**; see TODO.md 1.1 |
 | **Whisper STT** | Fly.io (`services/whisper-stt`) | Optional self-hosted last-resort ASR |
 | **Redis (HTTP)** | Upstash REST (`UPSTASH_REDIS_*` on Vercel) | Rate limiting, idempotency, circuit breakers, monthly AI caps, `/api/ready` Redis probe |
 | **Redis (TCP)** | `REDIS_URL`, a public `rediss://` endpoint | BullMQ: Vercel routes enqueue, Fly workers consume |
@@ -309,7 +311,7 @@ awaazos/
 │                            POS outbox, voice dictation, install-prompt and push-alert stores
 ├── lib/                     domain + integration modules (currency, upi, rbac, anthropic, STT
 │                            clients, drops, offers, receipt, push, kv, queues, datetime, phone, …) and __tests__/
-├── workers/                 BullMQ workers (voice-parse-log, receipt, retention) for Fly
+├── workers/                 BullMQ workers (voice-parse-log, receipt) for Fly
 ├── prisma/schema.prisma     data model (applied with `prisma db push`; no migrations)
 ├── public/                  service worker (sw.js: push + offline /pos), offline.html, PWA icons
 ├── services/whisper-stt/    optional self-hosted Whisper ASR (Python, own Fly app)
@@ -367,7 +369,7 @@ For internal contributors and coding agents, the canonical guide is [`CLAUDE.md`
 
 **Girish Hiremath** — 14+ years of enterprise software engineering across **compliance, pharma, banking, fintech, telecom, and IoT** for Fortune 500 companies. Currently **Principal Software Engineer** at a Compliance & RegTech company in Hyderabad, while pursuing an **M.Tech in Data Science & AI at IIIT Dharwad** (Institute of National Importance) — coursework includes Speech & NLP, Generative AI, Computer Vision, Financial Analytics, and AI in Healthcare.
 
-Indic AI is a **14-year through-line**, not a 2026 hobby. First production AI project in 2012: a **Hindi Reader Android app** using OpenCV + Artificial Neural Networks at a leading semiconductor company, presented at their developer conference. AwaazOS is the natural culmination of that arc — banking-grade reliability, pharma-grade data integrity, fintech-grade payment rails, applied to a problem only an Indian engineer who's lived through paper bills at a chai stall can really see clearly.
+Indic AI is a **14-year through-line**, not a 2026 hobby. First production AI project in 2012: a **Hindi Reader Android app** using OpenCV + Artificial Neural Networks at a leading semiconductor company, presented at their developer conference. AwaazDo is the natural culmination of that arc — banking-grade reliability, pharma-grade data integrity, fintech-grade payment rails, applied to a problem only an Indian engineer who's lived through paper bills at a chai stall can really see clearly.
 
 | | |
 | --- | --- |
@@ -380,22 +382,22 @@ Indic AI is a **14-year through-line**, not a 2026 hobby. First production AI pr
 
 ## 🏢 Built by IntelliForge AI
 
-AwaazOS is a flagship product of **[IntelliForge AI](https://www.intelliforge.tech)** — a Hyderabad-based AI engineering studio.
+AwaazDo is a flagship product of **[IntelliForge AI](https://www.intelliforge.tech)** — a Hyderabad-based AI engineering studio.
 
 | | |
 | --- | --- |
 | 🌐 Site | https://www.intelliforge.tech |
-| 📧 Contact | contact@intelliforge.tech |
+| 📧 Contact | hello@awaazdo.store · WhatsApp +91 85559 60837 · [Instagram](https://www.instagram.com/awaazdo.store/) |
 | 📍 Location | Hyderabad, Telangana, India |
 
 ---
 
 ## 📄 License
 
-Proprietary. © 2026 AwaazOS · IntelliForge AI. Code published for transparency, not for redistribution. Reach out at **contact@intelliforge.tech** for licensing, partnership, or design-partner inquiries.
+Proprietary. © 2026 AwaazDo · IntelliForge AI. Code published for transparency, not for redistribution. Reach out at **hello@awaazdo.store** for licensing, partnership, or design-partner inquiries.
 
 ---
 
 ## 🇮🇳 Acknowledgements
 
-Built for the chai-wala in Hyderabad, the dosa cart in Bengaluru, the kirana shop in Indore, and the paan stall in Kolkata. **Bol. Bill. Becho.**
+Built for the chai-wala in Hyderabad, the dosa cart in Bengaluru, the kirana shop in Indore, and the paan stall in Kolkata. **Banao. Batao. Becho.**

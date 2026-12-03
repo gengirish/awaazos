@@ -11,6 +11,7 @@
 import { TRIAL_DAYS } from "@/lib/constants";
 import { DEMO_CLAIM_TTL_DAYS } from "@/lib/demo-store-schema";
 import { receiptWhatsappUrl } from "@/lib/whatsapp-message";
+import { BRAND_NAME } from "@/lib/brand";
 
 /** First word of a name, or "" — "Lahari Pruthvi" → "Lahari". */
 export function firstName(name: string | null | undefined): string {
@@ -22,7 +23,7 @@ function greeting(ownerName: string | null | undefined): string {
   return first ? `Hi ${first},` : "Hi,";
 }
 
-const WHAT_WE_BUILD = "AwaazOS for home businesses that take orders on Instagram and WhatsApp.";
+const WHAT_WE_BUILD = `${BRAND_NAME} for home businesses that take orders on Instagram and WhatsApp.`;
 
 /** "Founder" only when it is true: everyone else on the team writes as themselves. */
 function introduction(senderName: string | null | undefined, senderIsFounder: boolean): string {
@@ -109,11 +110,28 @@ export function outreachTemplate(
       ].join("\n\n");
     case "orders_waiting":
       return input.withClaimLink
-        ? `Hi {firstName}, someone ordered from your AwaazOS store {storeUrl}. Claim it here to accept the order: {claimUrl}`
-        : `Hi {firstName}, someone ordered from your AwaazOS store {storeUrl}. Send me your email and I'll send you the link that makes the store yours, so you can accept the order.`;
+        ? `Hi {firstName}, someone ordered from your ${BRAND_NAME} store {storeUrl}. Claim it here to accept the order: {claimUrl}`
+        : `Hi {firstName}, someone ordered from your ${BRAND_NAME} store {storeUrl}. Send me your email and I'll send you the link that makes the store yours, so you can accept the order.`;
     case "going_quiet":
-      return `Hi {firstName}, {storeName} has had a quiet week. Want me to set up this week's drop for you?`;
+      return `Hi {firstName}, {storeName} has had a quiet week. Want me to set up this week's pre-order for you?`;
   }
+}
+
+/** How a picked pain-point Reel (lib/pain-reels.ts) is added to a message: its own last line. */
+export const REEL_LINE_PREFIX = "A short video of how it works: ";
+
+/**
+ * The message with `url` as its last line, replacing any Reel line added before, so
+ * picking another Reel swaps the link. `null` takes the line out. Other edits stay.
+ */
+export function withReelLink(text: string, url: string | null): string {
+  const kept = text
+    .split("\n")
+    .filter((line) => !line.startsWith(REEL_LINE_PREFIX))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd();
+  return url ? `${kept}\n\n${REEL_LINE_PREFIX}${url}` : kept;
 }
 
 /**

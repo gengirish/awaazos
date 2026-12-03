@@ -130,6 +130,20 @@ describe.skipIf(!ENABLED)("order channel — DB integration", () => {
     expect(await channelOf(vendor.id, plain.json.data.billNumber)).toBeNull();
   });
 
+  it("records WhatsApp from the wa tag, and Facebook's browser as facebook", async () => {
+    const vendor = await seed();
+
+    const shared = await menuOrder(vendor, CHROME, { src: "wa" });
+    expect(shared.status).toBe(201);
+    expect(await channelOf(vendor.id, shared.json.data.billNumber)).toBe("whatsapp");
+
+    const facebook = await menuOrder(
+      vendor,
+      "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 [FBAN/FBIOS;FBAV/440.0]",
+    );
+    expect(await channelOf(vendor.id, facebook.json.data.billNumber)).toBe("facebook");
+  });
+
   it("records it on a drop order too", async () => {
     const vendor = await seed();
     const drop = await seedDrop(vendor);
@@ -150,7 +164,13 @@ describe.skipIf(!ENABLED)("order channel — DB integration", () => {
 
   it("counts them on the admin metrics, leaving out demo stores", async () => {
     const { getAdminMetrics } = await import("@/lib/admin-metrics");
-    const before = (await getAdminMetrics()).instagram7d;
+    // The windows are complete IST days, so today's orders appear in tomorrow's report.
+    const tomorrow = () => new Date(Date.now() + 86_400_000);
+    const instagramOf = async () => {
+      const { since: _since, ...counts } = (await getAdminMetrics(tomorrow())).instagram;
+      return counts;
+    };
+    const before = await instagramOf();
 
     const vendor = await seed();
     await menuOrder(vendor, IG);
@@ -165,10 +185,11 @@ describe.skipIf(!ENABLED)("order channel — DB integration", () => {
     await menuOrder(demo, IG);
     await prisma.vendor.update({ where: { id: demo.id }, data: { isDemo: true } });
 
-    expect((await getAdminMetrics()).instagram7d).toEqual({
+    expect(await instagramOf()).toEqual({
       orders: before.orders + 2,
       paid: before.paid + 1,
-      allStorefrontOrders: before.allStorefrontOrders + 3,
+      storefrontOrdersSince: before.storefrontOrdersSince + 3,
+      storefrontOrders: before.storefrontOrders + 3,
     });
   });
 });

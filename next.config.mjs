@@ -16,6 +16,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.razorpay.com https://*.public.blob.vercel-storage.com",
   "font-src 'self' data:",
+  // Help page films (lib/help-videos.ts) live in the public Blob store.
+  "media-src 'self' https://*.public.blob.vercel-storage.com",
   // Push service worker (/sw.js) and the web app manifest — same origin only.
   "worker-src 'self'",
   "manifest-src 'self'",
@@ -46,6 +48,8 @@ const SECURITY_HEADERS = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // Inlined at build: sitemap.xml's lastmod for our own pages (app/sitemap.xml/route.ts).
+  env: { SITE_BUILT_AT: new Date().toISOString() },
   poweredByHeader: false,
   images: {
     remotePatterns: [
@@ -56,6 +60,10 @@ const nextConfig = {
         pathname: "/**",
       },
     ],
+  },
+  // Nudge copy the admin edits as text (lib/seller-heartbeat-server.ts reads it with fs).
+  outputFileTracingIncludes: {
+    "/admin/metrics": ["./content/admin-nudges/*.txt"],
   },
   async headers() {
     return [

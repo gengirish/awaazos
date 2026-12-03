@@ -17,6 +17,7 @@
 
 import crypto from "node:crypto";
 
+import { configuredAppOrigin } from "@/lib/canonical-host";
 import { PLAN_LIMITS } from "@/lib/constants";
 import type { RefundFailure } from "@/lib/payment-issue";
 import { effectivePlan, type PlanFields } from "@/lib/plan";
@@ -592,10 +593,7 @@ export function verifyWebhookSignature(
  * the request Host header (attacker-controlled) — same rule as password reset.
  */
 export function appBaseUrl(): string {
-  const explicit = process.env.AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL;
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const base = explicit ?? (vercel ? `https://${vercel}` : undefined) ?? "http://localhost:3000";
-  return base.replace(/\/$/, "");
+  return configuredAppOrigin(process.env);
 }
 
 /** The URL a vendor pastes into Razorpay Dashboard → Webhooks. */

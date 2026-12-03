@@ -1,0 +1,119 @@
+import { existsSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { authConfig, isPublicPath, isSignedInSection, SIGNED_IN_SECTIONS } from "@/lib/auth.config";
+
+/**
+ * Middleware's `authorized()` (lib/auth.config.ts) sorts every path three ways: public, a section
+ * of the signed-in app (signed out → /sign-in), or neither, which the router answers (an unknown
+ * URL is a real 404, not a sign-in redirect).
+ */
+
+const APP_DIR = path.join(process.cwd(), "app");
+
+function hasRoute(dir: string): boolean {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (hasRoute(full)) return true;
+    } else if (/^(page|route)\.(tsx|ts)$/.test(name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** First URL segment of every folder under app/ that holds a page or route; route groups are see-through. */
+function topLevelSegments(dir: string = APP_DIR): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (!statSync(full).isDirectory() || name.startsWith("_")) continue;
+    if (name.startsWith("(") && name.endsWith(")")) {
+      out.push(...topLevelSegments(full));
+    } else if (hasRoute(full)) {
+      out.push(name);
+    }
+  }
+  return out;
+}
+
+type Authorized = (params: { auth: unknown; request: unknown }) => unknown;
+const authorized = authConfig.callbacks.authorized as unknown as Authorized;
+
+function request(pathname: string, method = "GET") {
+  const url = new URL(`http://localhost:3000${pathname}`);
+  return { nextUrl: url, method, headers: new Headers({ host: "localhost:3000" }) };
+}
+
+const SIGNED_IN = { user: { id: "u1", role: "USER" } };
+
+describe("every top-level app folder is public, signed-in or the API", () => {
+  const segments = topLevelSegments();
+
+  it("finds the app's sections", () => {
+    expect(segments).toEqual(expect.arrayContaining(["pos", "admin", "s", "api", "home"]));
+  });
+
+  it.each(segments)("/%s is classified", (segment) => {
+    const known =
+      segment === "api" ||
+      SIGNED_IN_SECTIONS.has(segment) ||
+      isPublicPath(`/${segment}`) ||
+      isPublicPath(`/${segment}/x`);
+    expect(known, `add /${segment} to SIGNED_IN_SECTIONS or isPublicPath in lib/auth.config.ts`).toBe(true);
+  });
+
+  it.each([...SIGNED_IN_SECTIONS])("signed-in section /%s still exists and is not also public", (segment) => {
+    expect(segments).toContain(segment);
+    expect(isPublicPath(`/${segment}`)).toBe(false);
+  });
+
+  it("knows the app/ folder it walks", () => {
+    expect(existsSync(path.join(APP_DIR, "(vendor)"))).toBe(true);
+  });
+});
+
+describe("authorized() for a signed-out visitor", () => {
+  it.each(["/nonexistent-page-xyz", "/llms.txt", "/wp-login.php", "/sign-in-old", "/s"])(
+    "%s falls through to the router (404), no sign-in redirect",
+    (p) => {
+      expect(isSignedInSection(p)).toBe(false);
+      expect(authorized({ auth: null, request: request(p) })).toBe(true);
+    },
+  );
+
+  it.each(["/pos", "/menu", "/orders?drop=x", "/settings/billing", "/drops/abc/prep", "/onboarding", "/admin/metrics", "/home", "/receipts/AWZ-1"])(
+    "%s is refused, so Auth.js redirects to /sign-in",
+    (p) => {
+      const url = new URL(`http://localhost${p}`);
+      expect(authorized({ auth: null, request: request(url.pathname + url.search) })).toBe(false);
+    },
+  );
+
+  it.each(["/", "/pricing", "/contact", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/robots.txt", "/sitemap.xml", "/sign-in"])(
+    "%s is public",
+    (p) => {
+      expect(authorized({ auth: null, request: request(p) })).toBe(true);
+    },
+  );
+
+  it("lets API routes through so handlers answer JSON 401", () => {
+    expect(authorized({ auth: null, request: request("/api/menu") })).toBe(true);
+    expect(authorized({ auth: null, request: request("/api/no-such-route") })).toBe(true);
+  });
+
+  it("matches a section by whole segment only", () => {
+    expect(isSignedInSection("/posters")).toBe(false);
+    expect(isSignedInSection("/pos")).toBe(true);
+    expect(isSignedInSection("/pos/")).toBe(true);
+  });
+});
+
+describe("authorized() for a signed-in user", () => {
+  it.each(["/pos", "/admin/metrics", "/nonexistent-page-xyz", "/", "/api/menu"])("%s is let through", (p) => {
+    expect(authorized({ auth: SIGNED_IN, request: request(p) })).toBe(true);
+  });
+});
