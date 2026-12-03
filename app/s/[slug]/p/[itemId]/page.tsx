@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
 import { StorefrontView, storefrontMetadata } from "@/app/s/[slug]/storefront-view";
+import { siteUrl } from "@/lib/canonical-host";
 import { formatINRCompact } from "@/lib/currency";
 import { displayStoreName } from "@/lib/demo-store-schema";
 import { productShareCardPath, shareCardMetadata, shareCardVersion } from "@/lib/share-card";
-import { loadStorefrontProduct } from "@/lib/storefront-product";
+import { loadStorefrontProduct, productPagePath } from "@/lib/storefront-product";
 
 /**
  * A product link, /s/<slug>/p/<menuItemId> (docs/PRODUCT_PAGE_PLAN.md step 2):
@@ -34,7 +35,7 @@ export async function generateMetadata(props: { params: Params }): Promise<Metad
   return {
     title,
     description,
-    alternates: { canonical: `/s/${encodeURIComponent(slug)}/p/${encodeURIComponent(item.id)}` },
+    alternates: { canonical: siteUrl(productPagePath(slug, item.id)) },
     // The version covers everything share-card/product-card.tsx draws (lib/share-card.ts).
     ...shareCardMetadata(
       productShareCardPath(slug, item.id, shareCardVersion([store.name, store.city, store.logoUrl, item])),

@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { crawlableDeployment, robotsFor, ROBOTS_DISALLOW } from "../robots";
 import {
   buildSitemapXml,
-  servedPainReelPaths,
+  servedPainReelEntries,
   escapeXml,
+  LEGAL_LAST_UPDATED,
   SITEMAP_URL_CAP,
   STATIC_SITEMAP_PATHS,
   staticSitemapEntries,
@@ -14,10 +18,32 @@ import {
 const ORIGIN = "https://awaazdo.store";
 const d = (iso: string) => new Date(iso);
 
+const BUILT = d("2026-12-02T06:00:00Z");
+
 describe("staticSitemapEntries", () => {
   it("lists our own public pages, then the Reel pages given", () => {
-    const paths = staticSitemapEntries(["/v/a"]).map((e) => e.path);
+    const paths = staticSitemapEntries([{ path: "/v/a", lastModified: d("2026-11-19T00:00:00+05:30") }], BUILT).map(
+      (e) => e.path,
+    );
     expect(paths).toEqual([...STATIC_SITEMAP_PATHS, "/v/a"]);
+  });
+
+  it("dates every page: a legal page by its Last updated day, the rest by the build", () => {
+    const byPath = new Map(staticSitemapEntries([], BUILT).map((e) => [e.path, e.lastModified]));
+    expect(byPath.get("/")).toEqual(BUILT);
+    expect(byPath.get("/pricing")).toEqual(BUILT);
+    expect(byPath.get("/contact")).toEqual(BUILT);
+    expect(byPath.get("/legal/privacy")?.toISOString()).toBe("2026-11-12T18:30:00.000Z");
+    expect([...byPath.values()].every((v) => v instanceof Date)).toBe(true);
+  });
+
+  it.each(Object.entries(LEGAL_LAST_UPDATED))("%s matches the Last updated line the page prints", (route, day) => {
+    const file = path.join(process.cwd(), "app", "(marketing)", ...route.split("/").filter(Boolean), "page.tsx");
+    const printed = readFileSync(file, "utf8").match(/Last updated: (\d{1,2}) (\w+) (\d{4})/);
+    expect(printed, `${file} has no "Last updated:" line`).not.toBeNull();
+    const [, dd, month, yyyy] = printed!;
+    const mm = String(new Date(`${month} 1, 2000`).getMonth() + 1).padStart(2, "0");
+    expect(`${yyyy}-${mm}-${dd.padStart(2, "0")}`).toBe(day);
   });
 
   it("never lists a noindex or sign-in page", () => {
@@ -28,15 +54,19 @@ describe("staticSitemapEntries", () => {
   });
 });
 
-describe("servedPainReelPaths", () => {
+describe("servedPainReelEntries", () => {
   it("is empty while PAIN_REEL_BASE_URL is unset (every /v page 404s then)", () => {
-    expect(servedPainReelPaths(undefined)).toEqual([]);
+    expect(servedPainReelEntries(undefined)).toEqual([]);
   });
 
-  it("lists every Reel page once the films are published", () => {
-    const paths = servedPainReelPaths("https://blob.example/pain-reels");
-    expect(paths.length).toBeGreaterThan(0);
-    expect(paths.every((p) => /^\/v\/[a-z0-9_-]+$/.test(p))).toBe(true);
+  it("lists every Reel page once the films are published, dated the day it went live", () => {
+    const entries = servedPainReelEntries("https://blob.example/pain-reels");
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.every((e) => /^\/v\/[a-z0-9_-]+$/.test(e.path))).toBe(true);
+    expect(entries.every((e) => e.lastModified instanceof Date && !Number.isNaN(e.lastModified.getTime()))).toBe(true);
+    expect(entries.find((e) => e.path === "/v/orders_scattered")?.lastModified?.toISOString()).toBe(
+      "2026-11-18T18:30:00.000Z",
+    );
   });
 });
 

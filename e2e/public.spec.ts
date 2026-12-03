@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { BRAND_NAME } from "../lib/brand";
+import { canonicalHref, jsonLdOfType } from "./helpers/json-ld";
 import { CONTEXT_OPTIONS, createMenuItem, createVendorSession } from "./helpers/vendor";
 
 test.describe("public surfaces", () => {
@@ -166,6 +167,11 @@ test.describe("auth-protected surfaces redirect to sign-in", () => {
     "/settings/billing",
     "/help",
     "/onboarding",
+    "/orders",
+    "/drops",
+    "/store",
+    "/home",
+    "/admin/metrics",
   ]) {
     test(`${path} → /sign-in when unauthenticated`, async ({ page }) => {
       const resp = await page.goto(path);
@@ -193,6 +199,59 @@ test.describe("protected API routes refuse unauthenticated", () => {
       expect([301, 302, 307, 401, 403, 405, 429]).toContain(r.status());
     });
   }
+});
+
+test.describe("canonicals and structured data", () => {
+  for (const path of ["/", "/pricing", "/contact"]) {
+    test(`${path} has its own absolute canonical`, async ({ request }) => {
+      const html = await (await request.get(path)).text();
+      expect(canonicalHref(html)).toMatch(new RegExp(`^https?://[^/]+${path === "/" ? "/?" : path}$`));
+    });
+  }
+
+  test("/pricing carries SoftwareApplication JSON-LD with one offer per plan card, same prices", async ({ page }) => {
+    await page.goto("/pricing");
+    const app = jsonLdOfType(await page.content(), "SoftwareApplication");
+    expect(app).toMatchObject({
+      name: BRAND_NAME,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+    });
+    const offers = app.offers as { name: string; price: number; priceCurrency: string }[];
+    const cards = page.getByRole("heading", { level: 2 });
+    for (const offer of offers) {
+      expect(offer.priceCurrency).toBe("INR");
+      const card = page.locator("section").filter({ has: cards.filter({ hasText: new RegExp(`^${offer.name}$`) }) });
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText(`₹${offer.price.toLocaleString("en-IN")}/mo + GST`);
+    }
+    expect(offers.map((o) => o.name)).toEqual(["Lite", "Starter", "Pro"]);
+  });
+});
+
+/**
+ * A URL that matches no page is a real 404, signed in or out, never a redirect to /sign-in: a
+ * crawler following a dead link would otherwise index it as a sign-in page. Only the sections of
+ * the signed-in app redirect (`SIGNED_IN_SECTIONS` in lib/auth.config.ts).
+ */
+test.describe("unknown paths are a real 404", () => {
+  for (const path of ["/nonexistent-page-xyz", "/llms.txt", "/admin-old", "/v"]) {
+    test(`${path} → 404 when signed out, no redirect`, async ({ request }) => {
+      const res = await request.get(path, { maxRedirects: 0, failOnStatusCode: false });
+      expect(res.status()).toBe(404);
+      expect(res.headers()["location"]).toBeUndefined();
+    });
+  }
+
+  test("an unknown path is 404 for a signed-in seller too, and their pages still open", async ({ page, request }) => {
+    await createVendorSession(page, request, "notfound", "/menu");
+    const missing = await page.goto("/nonexistent-page-xyz");
+    expect(missing?.status()).toBe(404);
+    await expect(page).toHaveURL(/\/nonexistent-page-xyz$/);
+    const pos = await page.goto("/pos");
+    expect(pos?.status()).toBe(200);
+    await expect(page).toHaveURL(/\/pos$/);
+  });
 });
 
 /**
@@ -257,5 +316,9 @@ test.describe("search engine files", () => {
     expect(xml).toContain(`/s/${published}/p/${item.id}</loc>`);
     expect(xml).not.toContain(`/s/${hidden}<`);
     expect(xml).not.toContain("/survey<");
+    // Every URL carries a lastmod.
+    const urls = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+    expect(urls.length).toBeGreaterThan(7);
+    for (const u of urls) expect(u).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}T[^<]+<\/lastmod>/);
   });
 });

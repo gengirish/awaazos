@@ -11,9 +11,12 @@
  *    and sign-up, token pages. A new public page joins `STATIC_SITEMAP_PATHS` or stays out on purpose.
  * 3. Product URLs use the item id, never `MenuItem.slug` (a rename changes the slug).
  * 4. A store's `lastmod` is the latest of the store row and its items on sale: the page shows both.
+ *    Every URL has one: a legal page its "Last updated" day (`LEGAL_LAST_UPDATED`), a Reel page the
+ *    day it went live (`PainReel.publishedAt`), our other pages the build time.
  * 5. No `changefreq` / `priority` (Google ignores them). At most `SITEMAP_URL_CAP` URLs; past
  *    that the route needs a sitemap index.
  */
+import { istDayIso } from "@/lib/json-ld";
 import { painReelById, painReelIds, painReelPath } from "@/lib/pain-reels";
 
 export type SitemapEntry = { path: string; lastModified?: Date };
@@ -35,18 +38,35 @@ export const STATIC_SITEMAP_PATHS: readonly string[] = [
   "/legal/dpdp-rights",
 ];
 
+/**
+ * The "Last updated" day each legal page prints (app/(marketing)/legal/<page>/page.tsx), IST.
+ * `lib/__tests__/sitemap.test.ts` reads the pages and fails when one changes without this.
+ */
+export const LEGAL_LAST_UPDATED: Readonly<Record<string, string>> = {
+  "/legal/privacy": "2026-11-13",
+  "/legal/terms": "2026-11-22",
+  "/legal/refund": "2026-11-08",
+  "/legal/dpdp-rights": "2026-04-23",
+};
+
 /** Below the protocol's 50,000, so a warning comes before Google refuses the file. */
 export const SITEMAP_URL_CAP = 45_000;
 
-export function staticSitemapEntries(painReelPaths: readonly string[]): SitemapEntry[] {
-  return [...STATIC_SITEMAP_PATHS, ...painReelPaths].map((path) => ({ path }));
+/** Our own pages (rule 4: a legal page's own date, else `builtAt`), then the Reel pages given. */
+export function staticSitemapEntries(painReels: readonly SitemapEntry[], builtAt: Date): SitemapEntry[] {
+  const own = STATIC_SITEMAP_PATHS.map((path) => {
+    const day = LEGAL_LAST_UPDATED[path];
+    return { path, lastModified: day ? new Date(istDayIso(day)) : builtAt };
+  });
+  return [...own, ...painReels];
 }
 
-/** The `/v/<id>` paths that serve today: none while `PAIN_REEL_BASE_URL` is unset. */
-export function servedPainReelPaths(rawBase: string | undefined): string[] {
-  return painReelIds()
-    .filter((id) => painReelById(id, rawBase) !== null)
-    .map(painReelPath);
+/** The `/v/<id>` pages that serve today, dated by `publishedAt`: none while `PAIN_REEL_BASE_URL` is unset. */
+export function servedPainReelEntries(rawBase: string | undefined): SitemapEntry[] {
+  return painReelIds().flatMap((id) => {
+    const reel = painReelById(id, rawBase);
+    return reel ? [{ path: painReelPath(id), lastModified: new Date(istDayIso(reel.publishedAt)) }] : [];
+  });
 }
 
 function latest(a: Date, b: Date): Date {

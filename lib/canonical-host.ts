@@ -88,6 +88,14 @@ export function siteOrigin(e: OriginEnv): string {
   return configuredAppOrigin(e);
 }
 
+/**
+ * Absolute URL of one of our own pages on `siteOrigin`: the self-canonical
+ * (`alternates.canonical`) and JSON-LD of public pages. `path` starts with "/".
+ */
+export function siteUrl(path: string, e: OriginEnv = process.env): string {
+  return `${siteOrigin(e)}${path}`;
+}
+
 /** True when this request came in on a host we're moving away from. */
 export function isLegacyHost(host: string | null | undefined, canonicalHost: string | null): boolean {
   const h = normaliseHost(host);
