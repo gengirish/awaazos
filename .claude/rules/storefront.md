@@ -45,6 +45,11 @@ Rules every one of them follows:
   (`alt=""`); without one the header keeps its theme gradient. A background tile
   (`Vendor.backgroundUrl`, `/api/vendor/background`, same rules, seller's own routes only, not demo stores)
   repeats across `/s/[slug]` under a wash of the page colour (`storeBackgroundStyle`, `lib/store-background.ts`).
+- The seller's own UPI QR picture (`Vendor.upiQrUrl`, `/api/vendor/upi-qr`, same rules and routes as the
+  logo, uploaded in setup's payment step and Settings → Payments) is a fallback, never the lead: the QR we draw
+  from `upiId` stays first (on the order page it carries the amount and bill ref), and `StoreOwnUpiQr` folds
+  the picture under it ("QR didn't work?") on the store's "Scan to pay" and the order page. Shown only beside a
+  UPI ID, never on demo stores; it is not a way to pay on its own (`hasPaymentMethod` ignores it).
 - Store colour (`VendorSettings.theme`, `lib/store-theme.ts`) and tagline (`VendorSettings.tagline`,
   `lib/store-tagline.ts`) are OWNER settings in Settings → Online store via `PATCH /api/vendor`. The
   tagline is one line under the store name, the link-preview description and a line on the share

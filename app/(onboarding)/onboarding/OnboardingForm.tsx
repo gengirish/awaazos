@@ -96,6 +96,13 @@ export type RazorpayStep = {
   outcome: string | null;
 };
 
+// The UPI QR picture upload, loaded only once the UPI box is ticked: it shares the
+// store-image control (and its image tools) with Settings, kept out of the first load.
+const UpiQrUploadClient = dynamic(
+  () => import("@/components/settings/StoreImagesClient").then((m) => m.UpiQrUploadClient),
+  { ssr: false },
+);
+
 // The voice list builder, loaded on the tap that opens it: its review form stays
 // out of the setup page's first load (perf-budget.json).
 const VoiceMenuPanel = dynamic(() => import("@/components/menu/VoiceMenuPanel").then((m) => m.VoiceMenuPanel), {
@@ -224,6 +231,8 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
   const [upiChosen, setUpiChosen] = useState(true);
   const [upiId, setUpiId] = useState("");
   const [upiName, setUpiName] = useState("");
+  // The seller's own UPI QR picture, saved by its own upload (not on Next). Null until loaded.
+  const [upiQrUrl, setUpiQrUrl] = useState<string | null | undefined>(undefined);
   /** What the server holds, so clearing a saved value is sent and an untouched blank is not. */
   const [savedUpiId, setSavedUpiId] = useState("");
   const [payOnDelivery, setPayOnDelivery] = useState(false);
@@ -293,6 +302,7 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
         setUpiId(v.upiId ?? "");
         setSavedUpiId(v.upiId ?? "");
         setUpiName(v.upiName ?? v.name);
+        setUpiQrUrl(v.upiQrUrl ?? null);
         // Back from Connect Razorpay: the ticks were saved before leaving.
         const choice = initialPaymentChoice({
           upiId: v.upiId,
@@ -953,6 +963,9 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
                           className="rounded-md"
                         />
                       </div>
+                    ) : null}
+                    {upiQrUrl !== undefined ? (
+                      <UpiQrUploadClient storeName={storeName} initialUrl={upiQrUrl} isOwner />
                     ) : null}
                   </>
                 ) : null}

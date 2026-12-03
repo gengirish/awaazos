@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { SettingsCard } from "@/components/settings/SettingsChrome";
 import { PayOnDeliveryClient } from "@/components/settings/PayOnDeliveryClient";
+import { UpiQrUploadClient } from "@/components/settings/StoreImagesClient";
 import { UpiDetailsClient } from "@/components/settings/UpiDetailsClient";
 import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 
@@ -15,6 +16,9 @@ import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 export type PaymentMethodsClientProps = {
   initialUpiId: string | null;
   initialUpiName: string | null;
+  /** The seller's own UPI QR picture (`Vendor.upiQrUrl`). */
+  initialUpiQrUrl: string | null;
+  storeName: string;
   initialAcceptPayOnDelivery: boolean;
   isOwner: boolean;
   storeKind: StoreKind;
@@ -25,6 +29,8 @@ export type PaymentMethodsClientProps = {
 export function PaymentMethodsClient({
   initialUpiId,
   initialUpiName,
+  initialUpiQrUrl,
+  storeName,
   initialAcceptPayOnDelivery,
   isOwner,
   storeKind,
@@ -48,6 +54,9 @@ export function PaymentMethodsClient({
             storeKind={storeKind}
             onSaved={(id) => setHasUpiId(Boolean(id))}
           />
+          <div className="mt-6 border-t pt-6">
+            <UpiQrUploadClient storeName={storeName} initialUrl={initialUpiQrUrl} isOwner={isOwner} />
+          </div>
       </SettingsCard>
 
       <SettingsCard

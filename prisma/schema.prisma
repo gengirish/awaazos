@@ -21,6 +21,7 @@ model Vendor {
   email              String?
   upiId              String? // e.g. vendor@okaxis
   upiName            String? // Name shown on UPI screen
+  upiQrUrl           String? // Vercel Blob URL — the seller's own UPI QR picture (POST /api/vendor/upi-qr), shown beside the generated one
   logoUrl            String? // Vercel Blob URL
   bannerUrl          String? // Vercel Blob URL — wide cover photo on /s/[slug] (POST /api/vendor/banner)
   backgroundUrl      String? // Vercel Blob URL — tile repeated behind /s/[slug] (POST /api/vendor/background, lib/store-background.ts)
