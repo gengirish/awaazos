@@ -70,5 +70,5 @@ a plan cancelled at period end) isn't prompted: its months only wait for its nex
 
 ## Not built
 
-- A partner tier with cash payouts for people who bring many stores (society admins, bloggers).
-  That is where TDS and GST handling would come in.
+- Cash for people who bring many stores (society admins, bloggers) is a separate program, Partners:
+  `docs/AFFILIATE_PROGRAM_PLAN.md`, `lib/affiliate.ts`. A store is a referral or a partner's, never both.

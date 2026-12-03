@@ -5,6 +5,7 @@ import {
   decodeStoredReferral,
   encodeStoredReferral,
   resolveReferralCode,
+  storedReferralOpenedAt,
   syncStoredReferral,
 } from "@/components/auth/referral-code-store";
 import { REFERRAL_STORAGE_KEY, REFERRAL_STORAGE_TTL_DAYS } from "@/lib/referral";
@@ -93,5 +94,27 @@ describe("syncStoredReferral / clearStoredReferral", () => {
     expect(syncStoredReferral(null, NOW, throwingStorage())).toBeNull();
     expect(syncStoredReferral("sam-store", NOW, null)).toBe("sam-store");
     expect(() => clearStoredReferral(throwingStorage())).not.toThrow();
+  });
+});
+
+describe("storedReferralOpenedAt", () => {
+  it("is when the stored code's link was opened", () => {
+    const opened = NOW - 3 * DAY_MS;
+    const s = memoryStorage({ [REFERRAL_STORAGE_KEY]: encodeStoredReferral("sam-store", opened) });
+    expect(storedReferralOpenedAt(NOW, s)).toBe(opened);
+  });
+
+  it("is now for a code that just came in on the query string", () => {
+    const s = memoryStorage({ [REFERRAL_STORAGE_KEY]: encodeStoredReferral("old-store", NOW - 9 * DAY_MS) });
+    syncStoredReferral("sam-store", NOW, s);
+    expect(storedReferralOpenedAt(NOW, s)).toBe(NOW);
+  });
+
+  it("is null with no usable code, and never throws", () => {
+    expect(storedReferralOpenedAt(NOW, memoryStorage())).toBeNull();
+    const expired = memoryStorage({ [REFERRAL_STORAGE_KEY]: encodeStoredReferral("sam-store", NOW - 40 * DAY_MS) });
+    expect(storedReferralOpenedAt(NOW, expired)).toBeNull();
+    expect(storedReferralOpenedAt(NOW, throwingStorage())).toBeNull();
+    expect(storedReferralOpenedAt(NOW, null)).toBeNull();
   });
 });

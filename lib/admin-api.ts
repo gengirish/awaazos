@@ -3,6 +3,7 @@ import type { UserRole } from "@prisma/client";
 import { z } from "zod";
 
 import { AdminInviteError } from "@/lib/admin-invites";
+import { AffiliateError } from "@/lib/affiliate-server";
 import { CommunityError } from "@/lib/community-server";
 import { DemoStoreError } from "@/lib/demo-store";
 import { logger } from "@/lib/logger";
@@ -35,7 +36,10 @@ export function adminRoute<P>(
       if (err instanceof DemoStoreError && err.reason) {
         return NextResponse.json({ error: err.code, reason: err.reason }, { status: err.status });
       }
-      if (err instanceof DemoStoreError || err instanceof AdminInviteError || err instanceof CommunityError) {
+      if (err instanceof DemoStoreError ||
+        err instanceof AdminInviteError ||
+        err instanceof CommunityError ||
+        err instanceof AffiliateError) {
         return NextResponse.json({ error: err.code }, { status: err.status });
       }
       if (err instanceof z.ZodError) {

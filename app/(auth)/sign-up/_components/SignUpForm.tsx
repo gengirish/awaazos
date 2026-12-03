@@ -18,7 +18,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { clearStoredReferral, syncStoredReferral } from "@/components/auth/referral-code-store";
+import {
+  clearStoredReferral,
+  storedReferralOpenedAt,
+  syncStoredReferral,
+} from "@/components/auth/referral-code-store";
 import { useStoreHandleCheck } from "@/hooks/useStoreHandleCheck";
 import { STALL_TYPES } from "@/lib/constants";
 import { STALL_TYPE_OTHER_MAX, STALL_TYPE_OTHER_MESSAGE, stallTypeOtherSchema } from "@/lib/stall-type";
@@ -156,6 +160,9 @@ export function SignUpForm({
   // Referral code (lib/referral.ts): from ?ref= or one kept on this device
   // from an earlier visit. Read after mount, since localStorage is client-only.
   const [referralCode, setReferralCode] = useState<string | null>(null);
+  // When that code's link was opened, so the register route can tell it from a
+  // partner link opened later (lib/affiliate.ts rule 3).
+  const [referralOpenedAt, setReferralOpenedAt] = useState<number | null>(null);
 
   useEffect(() => {
     setHost(window.location.host);
@@ -163,6 +170,7 @@ export function SignUpForm({
 
   useEffect(() => {
     setReferralCode(syncStoredReferral(refParam));
+    setReferralOpenedAt(storedReferralOpenedAt());
   }, [refParam]);
 
   const handleCheck = useStoreHandleCheck(storeHandle);
@@ -232,6 +240,7 @@ export function SignUpForm({
           ...(stallType === "OTHER" ? { stallTypeOther } : {}),
           phone: phone.trim() || undefined,
           ...(referralCode ? { ref: referralCode } : {}),
+          ...(referralCode && referralOpenedAt !== null ? { refAt: referralOpenedAt } : {}),
         }),
       });
     } catch {

@@ -1,6 +1,6 @@
 ---
 description: Feedback, owner survey, admin pages, referrals, demo stores and outreach, moved from CLAUDE.md
-globs: ["app/admin/**","app/api/admin/**","app/api/internal/**","app/api/demo-claim/**","app/api/survey/**","app/api/vendor/survey/**","app/(auth)/claim/**","components/admin/**","components/referrals/**","components/survey/**","lib/demo-*.ts","lib/referral*.ts","lib/owner-survey*.ts","lib/order-feedback*.ts","lib/admin-*.ts","lib/sales-*.ts","lib/gtm-timeline.ts","lib/activation-funnel.ts","lib/seller-heartbeat.ts","lib/order-funnel.ts","lib/outreach-message.ts","content/admin-nudges/**","scripts/**"]
+globs: ["app/admin/**","app/api/admin/**","app/api/internal/**","app/api/demo-claim/**","app/api/survey/**","app/api/vendor/survey/**","app/(auth)/claim/**","components/admin/**","components/referrals/**","components/survey/**","lib/demo-*.ts","lib/referral*.ts","lib/affiliate*.ts","app/go/**","lib/owner-survey*.ts","lib/order-feedback*.ts","lib/admin-*.ts","lib/sales-*.ts","lib/gtm-timeline.ts","lib/activation-funnel.ts","lib/seller-heartbeat.ts","lib/order-funnel.ts","lib/outreach-message.ts","content/admin-nudges/**","scripts/**"]
 alwaysApply: false
 ---
 
@@ -53,6 +53,16 @@ Platform ADMIN, read on page render only (no timers, no polling). Design notes: 
 - A bet target is an integer in the metric's unit: basis points for a share, a count, or paise.
 - Nudge and Remind (wa.me links to the seller, copy in `content/admin-nudges/`) are SUPER_ADMIN only.
 
+## Support view (`/admin/vendors/[id]/support`)
+
+Read-only, SUPER_ADMIN only, and only while the store's OWNER has Settings → Help from support on (grant rules in the
+header of `lib/support-access.ts`, view rules in `lib/support-view.ts`, plan `docs/SUPPORT_VIEW_PLAN.md`). Each screen
+load runs `liveSupportGrant` then `logSupportView` before any store read; no grant shows "access is off" and logs nothing.
+Reads go only through `lib/support-view-server.ts` with the allowlists in `lib/support-view-selects.ts` (a Vitest denylist
+walks them): no buyer name, phone, address, UTR, notes, screenshot or cost; the phone's last 4 are cut in SQL. Never
+`requireVendorRole`, never the `awz_vendor` cookie, no write routes. Built: Orders tab and one bill (`?bill=`); Menu,
+Pre-orders and Settings tabs are step 3. `/admin/vendors` links to it only while a grant is live (`storesWithLiveGrant`).
+
 ## Referrals ("Refer a seller")
 
 Stores refer other stores; buyers are not part of it. Rules in the header of `lib/referral.ts`
@@ -80,6 +90,25 @@ Stores refer other stores; buyers are not part of it. Rules in the header of `li
   referrer nothing, and `/admin/earnings` nets the refund out.
 - Admin: `/admin/referrals` (SUPER_ADMIN) and two figures on `/admin/metrics`.
 - DB tests: `npm run test:referrals:db` (throwaway `DATABASE_URL`).
+
+## Partners (affiliates, cash)
+
+People who don't sell on AwaazDo bring sellers for a cash share. Rules in the header of `lib/affiliate.ts` (pure),
+database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN.md` (phase 1 built).
+
+- `/go/<code>` (`app/go/[code]/route.ts`, public, robots-disallowed) sets the `awz_via` cookie (code + open time,
+  30 days) and redirects to `/` or a safe `?to=` path. **It reads no database**: keep it that way, a click must not
+  wake Neon. No click counting.
+- `POST /api/auth/register` writes one `AffiliateReferral` per store (never changed) when the cookie names a partner
+  that isn't stopped and isn't the person signing up; the store gets `REFERRED_TRIAL_DAYS`. With a store `?ref=` too,
+  the link opened last wins (`pickSignUpSource`; the form sends `refAt`), so a store is never both.
+- **Terms are per partner and configurable**: `shareBps` (≤ 50%) and `shareMonths` (1–60, null = as long as the store
+  pays), copied onto the `AffiliateReferral` at sign-up so a change never rewrites past earnings.
+- Earnings are derived on read: `storeEarnings(charges, { shareBps, months })` (shared with interns) over
+  `loadChargesByVendor` (referral refunds netted). Payable = earned on charges ≥ 30 days old − Σ `AffiliatePayout`.
+  Payouts are recorded by hand (gross, TDS, net, our UTR); nothing moves money, no timers.
+- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. Partners have no login and no PAN/bank
+  fields yet (phase 2).
 
 ## Internal demo stores (founder outreach)
 

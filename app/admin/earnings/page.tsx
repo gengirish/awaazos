@@ -115,7 +115,7 @@ function RepCard({ rep, showWho }: { rep: RepEarnings; showWho: boolean }) {
             <li key={s.vendorId} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="min-w-0 truncate font-medium text-foreground">{s.name}</span>
               <span className="text-xs text-muted-foreground">
-                First paid {formatIstDate(s.firstChargeAt)}, share until {formatIstDate(s.shareEndsAt)}
+                First paid {formatIstDate(s.firstChargeAt)}, {s.shareEndsAt ? `share until ${formatIstDate(s.shareEndsAt)}` : "no end date"}
               </span>
             </li>
           ))}

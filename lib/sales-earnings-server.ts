@@ -50,16 +50,8 @@ export async function loadSalesEarnings(onlyUserId?: string): Promise<RepEarning
   }
   const vendorIds = [...vendorIdsByUser.values()].flat();
 
-  const [events, credits, vendors, users] = await Promise.all([
-    prisma.subscriptionEvent.findMany({
-      where: { vendorId: { in: vendorIds }, event: "subscription.charged", amountPaise: { gt: 0 } },
-      select: { vendorId: true, paymentId: true, amountPaise: true, createdAt: true },
-    }),
-    // Referral free months are refunds of a charge: what was paid back is not revenue.
-    prisma.referralCredit.findMany({
-      where: { vendorId: { in: vendorIds } },
-      select: { paymentId: true, refundPaise: true },
-    }),
+  const [chargesByVendor, vendors, users] = await Promise.all([
+    loadChargesByVendor(vendorIds),
     prisma.vendor.findMany({ where: { id: { in: vendorIds } }, select: { id: true, name: true } }),
     prisma.user.findMany({
       where: { id: { in: [...vendorIdsByUser.keys()] } },
@@ -67,14 +59,6 @@ export async function loadSalesEarnings(onlyUserId?: string): Promise<RepEarning
     }),
   ]);
 
-  const refundedByPayment = new Map(credits.map((c) => [c.paymentId, c.refundPaise]));
-  const chargesByVendor = new Map<string, SalesCharge[]>();
-  for (const e of events) {
-    const charges = chargesByVendor.get(e.vendorId!) ?? [];
-    const refunded = (e.paymentId && refundedByPayment.get(e.paymentId)) || 0;
-    charges.push({ paymentId: e.paymentId, amountPaise: e.amountPaise! - refunded, at: e.createdAt });
-    chargesByVendor.set(e.vendorId!, charges);
-  }
   const vendorName = new Map(vendors.map((v) => [v.id, v.name]));
   const userById = new Map(users.map((u) => [u.id, u]));
 
@@ -98,4 +82,34 @@ export async function loadSalesEarnings(onlyUserId?: string): Promise<RepEarning
     });
   }
   return reps.sort((a, b) => b.totalSharePaise - a.totalSharePaise);
+}
+
+/**
+ * Each store's subscription charges, oldest first per store, with referral
+ * free-month refunds (`ReferralCredit`) taken off the charge they refunded.
+ * Shared by the intern and partner reports.
+ */
+export async function loadChargesByVendor(vendorIds: readonly string[]): Promise<Map<string, SalesCharge[]>> {
+  const chargesByVendor = new Map<string, SalesCharge[]>();
+  if (vendorIds.length === 0) return chargesByVendor;
+  const [events, credits] = await Promise.all([
+    prisma.subscriptionEvent.findMany({
+      where: { vendorId: { in: [...vendorIds] }, event: "subscription.charged", amountPaise: { gt: 0 } },
+      select: { vendorId: true, paymentId: true, amountPaise: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    // Referral free months are refunds of a charge: what was paid back is not revenue.
+    prisma.referralCredit.findMany({
+      where: { vendorId: { in: [...vendorIds] } },
+      select: { paymentId: true, refundPaise: true },
+    }),
+  ]);
+  const refundedByPayment = new Map(credits.map((c) => [c.paymentId, c.refundPaise]));
+  for (const e of events) {
+    const charges = chargesByVendor.get(e.vendorId!) ?? [];
+    const refunded = (e.paymentId && refundedByPayment.get(e.paymentId)) || 0;
+    charges.push({ paymentId: e.paymentId, amountPaise: e.amountPaise! - refunded, at: e.createdAt });
+    chargesByVendor.set(e.vendorId!, charges);
+  }
+  return chargesByVendor;
 }
