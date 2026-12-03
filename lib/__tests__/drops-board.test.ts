@@ -516,6 +516,16 @@ describe("paymentBadge", () => {
   it("flags a handed-over order that is still unpaid", () => {
     expect(b("DELIVERED", "PENDING")).toEqual({ kind: "due", label: "Payment due" });
   });
+
+  it("says a cancelled Razorpay order we never refunded is the seller's to refund", () => {
+    const cancelled = paymentBadge({
+      displayState: "CANCELLED",
+      paymentStatus: "REFUNDED",
+      fulfilmentType: "PICKUP",
+      refundFromRazorpay: true,
+    });
+    expect(cancelled).toEqual({ kind: "due", label: "Refund from Razorpay" });
+  });
 });
 
 describe("liveEffectiveStatus parity with effectiveDropStatus", () => {

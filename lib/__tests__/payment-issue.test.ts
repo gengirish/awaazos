@@ -9,6 +9,7 @@ import {
   paymentIssueCopy,
   PAYMENT_ISSUES,
   refundFailedMessage,
+  refundLeftToSeller,
 } from "@/lib/payment-issue";
 import { paymentIssuePayload } from "@/lib/push";
 
@@ -133,5 +134,21 @@ describe("the board with an open issue", () => {
     expect(actions).not.toContain("refund_payment_issue");
     expect(actions).not.toContain("keep_payment_issue");
     expect(actions).not.toContain("cancel");
+  });
+});
+
+describe("refundLeftToSeller", () => {
+  const t = (paymentStatus: "PAID" | "REFUNDED" | "PENDING", razorpayPaymentId: string | null, razorpayRefundId: string | null) =>
+    refundLeftToSeller({ paymentStatus, razorpayPaymentId, razorpayRefundId });
+
+  it("is a Razorpay-paid order cancelled with no refund sent (\"Cancel anyway\")", () => {
+    expect(t("REFUNDED", "pay_1", null)).toBe(true);
+  });
+
+  it("is not a refund we sent, an order marked paid by hand, or a live order", () => {
+    expect(t("REFUNDED", "pay_1", "rfnd_1")).toBe(false);
+    expect(t("REFUNDED", null, null)).toBe(false);
+    expect(t("PAID", "pay_1", null)).toBe(false);
+    expect(t("PENDING", null, null)).toBe(false);
   });
 });

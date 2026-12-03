@@ -561,6 +561,11 @@ export function OrdersBoard({
           toast.success(`Out for delivery with ${opts.riderName}`);
         } else if (action === "cancel" && order.refundableOnline && opts?.refund !== "manual") {
           toast.success("Order cancelled, refund sent");
+        } else if (action === "cancel" && order.refundableOnline) {
+          // "Cancel anyway": nothing went back, so say who sends it.
+          toast.success(`Order cancelled. Refund ${formatINR(order.totalPaise)} from your Razorpay dashboard.`, {
+            duration: 8000,
+          });
         } else {
           toast.success(actionDone(action, vocab.kind));
         }

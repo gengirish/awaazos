@@ -73,16 +73,24 @@ test.describe("Razorpay payment issues on the orders board", () => {
     await dialog.getByRole("button", { name: "Cancel and refund ₹40.00" }).click();
     await expect(dialog.getByRole("alert")).toContainText("No money has moved");
 
-    type Board = { data: { id: string; paymentStatus: string; fulfilmentStatus: string }[] };
+    type Board = {
+      data: { id: string; paymentStatus: string; fulfilmentStatus: string; refundFromRazorpay?: boolean }[];
+    };
     let board = (await (await page.request.get("/api/storefront-orders")).json()) as Board;
     expect(board.data.find((o) => o.id === id)).toMatchObject({ paymentStatus: "PAID", fulfilmentStatus: "CONFIRMED" });
 
     await dialog.getByRole("button", { name: "Cancel anyway, I’ll refund from Razorpay" }).click();
     await expect(dialog).toBeHidden();
+    // Nothing went back through us, so nothing may read "Refunded": the seller is told to refund.
+    await expect(page.getByText("Order cancelled. Refund ₹40.00 from your Razorpay dashboard.")).toBeVisible();
     await expect.poll(async () => {
       board = (await (await page.request.get("/api/storefront-orders")).json()) as Board;
       return board.data.find((o) => o.id === id)?.fulfilmentStatus;
     }).toBe("CANCELLED");
+    expect(board.data.find((o) => o.id === id)?.refundFromRazorpay).toBe(true);
+
+    await page.getByRole("tab", { name: /^Done/ }).click();
+    await expect(page.getByText("Refund from Razorpay").first()).toBeVisible();
   });
 
   test("a cashier reads what happened but can't send money back", async ({ page, request }) => {

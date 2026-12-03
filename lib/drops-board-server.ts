@@ -22,7 +22,7 @@ import {
   type EffectiveDropStatus,
 } from "@/lib/drops";
 import { BOARD_MAX_ORDERS, menuBoardWindowStart } from "@/lib/menu-orders-board";
-import { parsePaymentIssue } from "@/lib/payment-issue";
+import { parsePaymentIssue, refundLeftToSeller } from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
 import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/storefront-razorpay";
 
@@ -44,6 +44,7 @@ export const boardOrderSelect = {
   paymentClaimedAt: true,
   paymentProofUrl: true,
   razorpayPaymentId: true,
+  razorpayRefundId: true,
   paymentIssue: true,
   subtotalPaise: true,
   discountPaise: true,
@@ -121,6 +122,7 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
     feedback: row.feedback,
     paymentIssue,
     refundableOnline: row.paymentStatus === "PAID" && row.razorpayPaymentId !== null,
+    refundFromRazorpay: refundLeftToSeller(row),
     displayState,
     holdsStock: orderHoldsStock(row, now),
     bucket: boardBucket({

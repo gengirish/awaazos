@@ -21,6 +21,24 @@ export function parsePaymentIssue(value: string | null | undefined): PaymentIssu
   return PAYMENT_ISSUES.find((i) => i === value) ?? null;
 }
 
+/** What a screen says for `refundLeftToSeller`, instead of "Refunded". */
+export const REFUND_FROM_RAZORPAY_LABEL = "Refund from Razorpay";
+
+/**
+ * A cancelled order Razorpay paid that we never refunded: the seller chose "Cancel
+ * anyway, I'll refund from Razorpay", or it was cancelled before refunds existed.
+ * Cancel still stores REFUNDED (lib/drops.ts `cancelOrder`), but no money moved
+ * through us, so no screen may say "Refunded": it says `REFUND_FROM_RAZORPAY_LABEL`.
+ * `razorpayRefundId` is what proves a refund we sent.
+ */
+export function refundLeftToSeller(t: {
+  paymentStatus: PaymentStatus;
+  razorpayPaymentId: string | null;
+  razorpayRefundId: string | null;
+}): boolean {
+  return t.paymentStatus === "REFUNDED" && t.razorpayPaymentId !== null && t.razorpayRefundId === null;
+}
+
 /** The flagged payment is money to give back. A late order is kept or cancelled instead. */
 export function issueOffersRefund(issue: PaymentIssue | null | undefined): boolean {
   return issue === "paid_after_cancel" || issue === "paid_twice";

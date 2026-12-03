@@ -18,7 +18,7 @@ import type {
 } from "@prisma/client";
 
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
-import { issueOffersRefund, type PaymentIssue } from "@/lib/payment-issue";
+import { issueOffersRefund, type PaymentIssue, REFUND_FROM_RAZORPAY_LABEL } from "@/lib/payment-issue";
 import { formatFulfilmentWindow } from "@/lib/drops-time";
 import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 
@@ -103,6 +103,8 @@ export type BoardOrder = {
   paymentIssue?: PaymentIssue | null;
   /** Paid through Razorpay, so cancelling refunds it there. Never the payment id itself. */
   refundableOnline?: boolean;
+  /** Cancelled, Razorpay paid it and we sent no refund: the seller refunds from Razorpay (`refundLeftToSeller`). */
+  refundFromRazorpay?: boolean;
   displayState: OrderDisplayState;
   holdsStock: boolean;
   bucket: BoardBucket;
@@ -923,7 +925,10 @@ export function paymentBadge(o: {
   fulfilmentType: FulfilmentType | null;
   paidOnline?: boolean;
   bucket?: BoardBucket;
+  refundFromRazorpay?: boolean;
 }): { kind: PaymentBadgeKind; label: string } | null {
+  // Money the customer is still owed, so the cancelled card says so (never "Refunded").
+  if (o.displayState === "CANCELLED" && o.refundFromRazorpay) return { kind: "due", label: REFUND_FROM_RAZORPAY_LABEL };
   if (o.displayState === "CANCELLED" || o.displayState === "EXPIRED") return null;
   if (o.paymentStatus === "PAID") return { kind: "paid", label: o.paidOnline ? "Paid online" : "Paid" };
   if (o.bucket === "awaiting_online") return null;
