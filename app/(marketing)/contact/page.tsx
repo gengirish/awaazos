@@ -3,6 +3,7 @@ import { Instagram, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 
 import { ContactForm } from "@/components/marketing/ContactForm";
 import { BRAND_NAME } from "@/lib/brand";
+import { siteUrl } from "@/lib/canonical-host";
 import {
   BUSINESS_ADDRESS_LINES,
   BUSINESS_BRAND,
@@ -18,6 +19,7 @@ import { SUPPORT_INSTAGRAM_URL, SUPPORT_MAILTO, supportWhatsappUrl } from "@/lib
 export const metadata: Metadata = {
   title: `Contact us — ${BRAND_NAME}`,
   description: `WhatsApp, email, call or write to the team behind ${BRAND_NAME} in Hyderabad.`,
+  alternates: { canonical: siteUrl("/contact") },
 };
 
 const linkClass =
