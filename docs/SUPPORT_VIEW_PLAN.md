@@ -1,6 +1,6 @@
 # Read-only support view plan
 
-Status: step 1 shipped in #269, except `assertLiveGrant` and `logSupportView`, which move to step 2; steps 2–3 not started. Written 2026-11-24.
+Status: step 1 shipped in #269; step 2 (Orders tab and one bill, `logSupportView`) built 2026-12-01; step 3 not started. Written 2026-11-24.
 
 Why: when a seller writes in about an order ("the buyer says she paid, why is it still unpaid?", "my
 total for Saturday looks wrong"), support has no way to see the store as the seller does.
@@ -109,8 +109,10 @@ than 1 year ago, and their logs with them. This adds no new schedule. The Privac
 Money is shown with `formatINR`, dates with `formatIstDateTime`. The page uses store wording
 (`storeKind()`), so support reads "Products" for a goods store, the same word the seller reads.
 
-Each tab load runs `assertLiveGrant(vendorId)` (one indexed read) and then writes its log row. Both
-happen before any store data is read.
+Each tab load runs `liveSupportGrant(vendorId)` (one indexed read) and then writes its log row. Both
+happen before any store data is read. (Built as `liveSupportGrant` + `logSupportView`; there is no
+separate `assertLiveGrant`.) The buyer's phone is cut to its last 4 digits in SQL, so the full number
+never reaches the support request; one bill opens by its number (`?bill=`).
 
 ## Seller side
 
@@ -136,7 +138,7 @@ Support asks for access over WhatsApp or email: "Can you turn on Help from suppo
 ## Steps
 
 1. **Grant + log + seller switch.** Migration, `lib/support-access.ts` (pure: `grantIsLive`,
-   duration rules), `lib/support-access-server.ts` (create / extend / revoke, `assertLiveGrant`,
+   duration rules), `lib/support-access-server.ts` (create / extend / revoke, `liveSupportGrant`,
    `logSupportView`), the three `/api/vendor/support-access` handlers, and the Settings section.
    Nothing on the admin side yet, so this can ship and be tested on its own.
 2. **Orders view.** `lib/support-view-server.ts` with the Orders and Order selects,

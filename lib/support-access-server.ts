@@ -3,6 +3,7 @@ import {
   grantEndsAt,
   SUPPORT_LOG_SHOWN,
   type SupportAccessHours,
+  type SupportView,
 } from "@/lib/support-access";
 
 /**
@@ -10,8 +11,9 @@ import {
  * lib/support-access.ts; plan in docs/SUPPORT_VIEW_PLAN.md.
  *
  * Every function here is keyed on one `vendorId` the caller already resolved
- * (`requireVendorRole("OWNER")` for the seller's routes). Nothing here reads a
- * buyer, an order or a menu row.
+ * (`requireVendorRole("OWNER")` for the seller's routes, a SUPER_ADMIN's
+ * `/admin/vendors/[id]/support` for the support side). Nothing here reads a
+ * buyer, an order or a menu row: that is lib/support-view-server.ts.
  */
 
 export type SupportAccessState = {
@@ -26,7 +28,11 @@ function liveWhere(vendorId: string, now: Date) {
   return { vendorId, revokedAt: null, endsAt: { gt: now } };
 }
 
-/** The store's live grant (latest end first), or null. */
+/**
+ * The store's live grant (latest end first), or null. Also the support side's
+ * gate: a support screen calls this, then `logSupportView`, before it reads
+ * any store data.
+ */
 export async function liveSupportGrant(vendorId: string, now: Date = new Date()) {
   return prisma.supportAccessGrant.findFirst({
     where: liveWhere(vendorId, now),
@@ -92,4 +98,25 @@ export async function turnOffSupportAccess(vendorId: string, now: Date = new Dat
     data: { revokedAt: now },
   });
   return res.count;
+}
+
+/** Rule 5: one row per support screen load. Screen and time only, never what was on it. */
+export async function logSupportView(
+  grant: { id: string },
+  vendorId: string,
+  adminUserId: string,
+  view: SupportView,
+): Promise<void> {
+  await prisma.supportAccessLog.create({ data: { grantId: grant.id, vendorId, adminUserId, view } });
+}
+
+/** Of these stores, the ones with a live grant now (one query for a page of /admin/vendors rows). */
+export async function storesWithLiveGrant(vendorIds: string[], now: Date = new Date()): Promise<Set<string>> {
+  if (vendorIds.length === 0) return new Set();
+  const rows = await prisma.supportAccessGrant.findMany({
+    where: { vendorId: { in: vendorIds }, revokedAt: null, endsAt: { gt: now } },
+    select: { vendorId: true },
+    distinct: ["vendorId"],
+  });
+  return new Set(rows.map((r) => r.vendorId));
 }

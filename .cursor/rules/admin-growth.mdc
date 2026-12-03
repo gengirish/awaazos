@@ -53,6 +53,16 @@ Platform ADMIN, read on page render only (no timers, no polling). Design notes: 
 - A bet target is an integer in the metric's unit: basis points for a share, a count, or paise.
 - Nudge and Remind (wa.me links to the seller, copy in `content/admin-nudges/`) are SUPER_ADMIN only.
 
+## Support view (`/admin/vendors/[id]/support`)
+
+Read-only, SUPER_ADMIN only, and only while the store's OWNER has Settings → Help from support on (grant rules in the
+header of `lib/support-access.ts`, view rules in `lib/support-view.ts`, plan `docs/SUPPORT_VIEW_PLAN.md`). Each screen
+load runs `liveSupportGrant` then `logSupportView` before any store read; no grant shows "access is off" and logs nothing.
+Reads go only through `lib/support-view-server.ts` with the allowlists in `lib/support-view-selects.ts` (a Vitest denylist
+walks them): no buyer name, phone, address, UTR, notes, screenshot or cost; the phone's last 4 are cut in SQL. Never
+`requireVendorRole`, never the `awz_vendor` cookie, no write routes. Built: Orders tab and one bill (`?bill=`); Menu,
+Pre-orders and Settings tabs are step 3. `/admin/vendors` links to it only while a grant is live (`storesWithLiveGrant`).
+
 ## Referrals ("Refer a seller")
 
 Stores refer other stores; buyers are not part of it. Rules in the header of `lib/referral.ts`
