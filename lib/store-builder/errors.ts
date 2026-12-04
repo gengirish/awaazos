@@ -28,7 +28,8 @@ export type StoreBuilderErrorCode =
   | "rate_limited"
   | "quota_exceeded"
   | "model_unavailable"
-  | "demo_store_failed";
+  | "demo_store_failed"
+  | "not_configured"; // a server env var is missing (operator fix, not the agent's)
 
 export const sbError = {
   notFound: () =>
