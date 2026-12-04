@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { demoStoreResponse, notExpiredDemoWhere } from "@/lib/demo-guard";
 import { PENDING_HOLD_MINUTES } from "@/lib/drops";
 import { bumpOrderSignal } from "@/lib/drops-signal";
 import { prisma } from "@/lib/prisma";
@@ -58,6 +59,7 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
           slug: params.slug,
           isActive: true,
           settings: { is: { publishStorefront: true } },
+          ...notExpiredDemoWhere(),
         },
       },
       select: {
@@ -67,9 +69,12 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
         totalPaise: true,
         dropId: true,
         paymentRejectedAt: true,
+        vendor: { select: { isDemo: true } },
       },
     });
     if (!order) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // A demo store never records a payment (lib/demo-guard.ts); checked before any write.
+    if (order.vendor.isDemo) return demoStoreResponse();
 
     const upiRef = parsed.data.upiRef;
     if (order.paymentRejectedAt && !upiRef) {

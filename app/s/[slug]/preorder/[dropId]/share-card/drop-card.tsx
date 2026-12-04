@@ -1,5 +1,6 @@
 import { renderShareCard, SHARE_CARD_MAX_ITEMS, storeShareCard, type ShareCardData } from "@/app/s/[slug]/share-card/store-card";
 import { getIstTodayStart } from "@/lib/billing-period";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { storeLogoDataUrl } from "@/lib/og-parts";
 import { prisma } from "@/lib/prisma";
 import { findFocusedDrop, focusedDropVisibility, isPlausibleDropId } from "@/lib/storefront-drop";
@@ -25,7 +26,7 @@ import { findFocusedDrop, focusedDropVisibility, isPlausibleDropId } from "@/lib
 async function loadDropCard(slug: string, dropId: string, now: Date): Promise<ShareCardData | "store" | null> {
   const yesterday = new Date(getIstTodayStart(now).getTime() - 24 * 60 * 60 * 1000);
   const vendor = await prisma.vendor.findFirst({
-    where: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+    where: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     select: {
       name: true,
       city: true,

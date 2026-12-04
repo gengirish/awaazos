@@ -1,3 +1,4 @@
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { effectiveDropStatus } from "@/lib/drops";
 import { resolveOffers, salePriceFor, type SalePrice } from "@/lib/offers";
 import { loadOfferRules } from "@/lib/offers-server";
@@ -50,7 +51,7 @@ export async function loadStorefrontProduct(
 ): Promise<StorefrontProduct | null> {
   if (!menuItemId || menuItemId.length > 64) return null;
   const vendor = await prisma.vendor.findFirst({
-    where: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+    where: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     select: {
       id: true,
       name: true,

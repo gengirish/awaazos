@@ -2,6 +2,7 @@ import { Plan } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { prisma } from "@/lib/prisma";
 import { getReceiptQueue } from "@/lib/queues";
 import { AuthError, PlanGateError, requirePlan, requireVendorRole } from "@/lib/rbac";
@@ -43,6 +44,8 @@ function withVendorCookie(res: NextResponse, slug: string | null) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await requireVendorRole("CASHIER", undefined, req);
+    // A demo store never sends WhatsApp from the server (lib/demo-guard.ts).
+    if (ctx.vendor.isDemo) return demoStoreResponse();
     requirePlan(ctx.vendor, Plan.STARTER);
 
     const settings = await prisma.vendorSettings.findUnique({

@@ -36,6 +36,8 @@ Rules every one of them follows:
   (demo stores, e2e helper). Changing the link retires the old one at once — nothing redirects — and
   the `awz_vendor` cookie (it holds the slug) is re-set by the PATCH response.
 - Gated on `VendorSettings.publishStorefront` (default `false`); not opted in → **404, not 403**.
+  A store-builder demo store past `Vendor.demoExpiresAt` is gone the same way: every public lookup spreads
+  `notExpiredDemoWhere()` (`lib/demo-guard.ts`) beside the publish gate, computed per read (null = never expires).
 - Prisma `select` is a hand-written allowlist. `Vendor.phone` / `Vendor.email` never appear.
 - Store banner and logo (`Vendor.bannerUrl` / `logoUrl`): OWNER-only `POST`/`DELETE /api/vendor/banner`
   and `/api/vendor/logo` (`lib/store-image.ts`), edited in Settings → Online store. Upload rules (4 MB,

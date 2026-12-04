@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -11,7 +12,7 @@ import { prisma } from "@/lib/prisma";
  */
 export const loadStoreApp = cache(async (slug: string) =>
   prisma.vendor.findFirst({
-    where: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+    where: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     select: {
       slug: true,
       name: true,

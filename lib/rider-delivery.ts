@@ -24,6 +24,7 @@
 
 import type { DropStatus, PaymentMethod, PaymentStatus, Prisma } from "@prisma/client";
 
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { displayStoreName } from "@/lib/demo-store-schema";
 import { prisma } from "@/lib/prisma";
 import {
@@ -82,7 +83,7 @@ function riderWhere(token: string): Prisma.TransactionWhereInput {
     riderToken: token,
     source: "STOREFRONT",
     fulfilmentType: "DELIVERY",
-    vendor: { isActive: true },
+    vendor: { isActive: true, ...notExpiredDemoWhere() },
   };
 }
 
@@ -163,7 +164,7 @@ export async function recordBuyerReceived(
         where: {
           orderToken: args.orderToken,
           source: "STOREFRONT",
-          vendor: { slug: args.slug, isActive: true, settings: { is: { publishStorefront: true } } },
+          vendor: { slug: args.slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
         },
         select: {
           id: true,

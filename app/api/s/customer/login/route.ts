@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { createLoginToken, customerLinkBase, emailRateKey, safeReturnTo } from "@/lib/customer-auth";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { sendCustomerLoginEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
@@ -67,7 +68,7 @@ export async function POST(req: Request) {
     const slug = slugFromReturnTo(returnTo);
     const vendor = slug
       ? await prisma.vendor.findFirst({
-          where: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+          where: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
           select: { id: true, name: true },
         })
       : null;

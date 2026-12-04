@@ -115,6 +115,7 @@ const SALE_REJECTED_MESSAGES = new Map<string, string>([
   ["subtotal_mismatch", "This bill's total didn't add up. Close this, check the cart and try again."],
   ["total_mismatch", "This bill's total didn't add up. Close this, check the cart and try again."],
   ["discount_mismatch", "Your offers have changed. Reload this page, then ring up the order again."],
+  ["demo_store", "This is a demo store. It can't record sales until the owner claims it."],
 ]);
 
 /**

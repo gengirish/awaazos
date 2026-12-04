@@ -34,6 +34,7 @@ import { MenuOrder, type MenuOrderCategory } from "@/components/storefront/MenuO
 import { ReadOnlyMenuRow } from "@/components/storefront/ReadOnlyMenuRow";
 import { SortableReadOnlyMenu } from "@/components/storefront/CatalogueSort";
 import { showsCatalogueSort } from "@/lib/catalogue-sort";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderedBadgeText } from "@/lib/item-ordered-count";
 import { loadOrderedCounts } from "@/lib/item-ordered-count-server";
 import { PoweredByFooter } from "@/components/storefront/PoweredByFooter";
@@ -243,7 +244,7 @@ export const loadStorefront = cache(async (slug: string) => {
     where: {
       slug,
       isActive: true,
-      settings: { is: { publishStorefront: true } },
+      settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere(),
     },
     select: {
       id: true, // tenant key for server-side checks only; never rendered
@@ -688,6 +689,7 @@ function DropSection({
   notesExample,
   deliveryAreas,
   openDropItemId,
+  demo,
 }: {
   view: DropView;
   slug: string;
@@ -704,6 +706,8 @@ function DropSection({
   deliveryAreas: DeliveryArea[];
   /** This drop's row a product link opened (`resolveOpenItem`); null = none. */
   openDropItemId: string | null;
+  /** A demo store: checkout is off (lib/demo-guard.ts refuses its orders on the server). */
+  demo: boolean;
 }) {
   const { drop, visibility, soldOut } = view;
   const headingId = `drop-${drop.id}`;
@@ -842,6 +846,7 @@ function DropSection({
           notesExample={notesExample}
           offers={view.offers}
           initialDetailId={openDropItemId}
+          demo={demo}
           facts={dropDetailFacts({
             handoverText: `${handoverKind} · ${handoverWindow}`,
             deadlineText: orderable ? `Order by ${formatIstDeadline(drop.closesAt, now)}` : null,
@@ -1128,7 +1133,7 @@ export async function StorefrontView(props: {
 
       {vendor.isDemo ? (
         <p className="relative z-10 bg-awaaz-charcoal px-4 py-2 text-center text-xs font-medium text-white">
-          This is a demo store. Orders placed here are samples and no payment is taken.
+          This is a demo store. Ordering is off and no payment is taken.
         </p>
       ) : null}
 
@@ -1406,6 +1411,7 @@ export async function StorefrontView(props: {
                       openDropItemId={
                         openTarget?.kind === "drop" && openTarget.dropId === view.drop.id ? openTarget.dropItemId : null
                       }
+                      demo={vendor.isDemo}
                     />
                   </Searchable>
                 ))}
@@ -1514,6 +1520,7 @@ export async function StorefrontView(props: {
                     notesExample={orderNoteExample}
                     offers={menuOffers}
                     initialDetailId={openTarget?.kind === "menu" ? openTarget.menuItemId : null}
+                    demo={vendor.isDemo}
                     facts={menuDetailFacts({
                       pickup: menuTypes.includes("PICKUP"),
                       delivery: menuTypes.includes("DELIVERY"),

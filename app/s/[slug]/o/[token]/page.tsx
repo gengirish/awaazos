@@ -34,6 +34,7 @@ import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
 import { formatINR, paiseToRupees } from "@/lib/currency";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderDisplayState, PENDING_HOLD_MINUTES } from "@/lib/drops";
 import { formatFulfilmentWindow, formatIstDate, formatIstTime, formatWindowWithDay } from "@/lib/drops-time";
 import { orderSlotLabel } from "@/lib/menu-slots";
@@ -123,7 +124,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
       vendor: {
         slug,
         isActive: true,
-        settings: { is: { publishStorefront: true } },
+        settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere(),
       },
     },
     select: {

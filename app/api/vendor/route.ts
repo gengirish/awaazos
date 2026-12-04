@@ -5,6 +5,7 @@ import { z } from "zod";
 import { SUPPORTED_VOICE_LANGS } from "@/lib/constants";
 import { deliveryRidersSchema } from "@/lib/delivery-riders";
 import { deliveryAreasSchema } from "@/lib/delivery-areas-schema";
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { COST_METHOD_SETTINGS } from "@/lib/expense";
 import { FSSAI_NUMBER_MESSAGE, FSSAI_NUMBER_PATTERN } from "@/lib/fssai";
 import { menuSlotsSchema } from "@/lib/menu-slots-schema";
@@ -215,6 +216,12 @@ export async function PATCH(req: NextRequest) {
     }
 
     const { menuItems, ...vendorFields } = parsed.data;
+
+    // A demo store never gets a real UPI id (lib/demo-guard.ts). Clearing it, or
+    // re-sending the one it has (a settings form saving other fields), stays allowed.
+    if (ctx.vendor.isDemo && vendorFields.upiId && vendorFields.upiId !== ctx.vendor.upiId) {
+      return demoStoreResponse();
+    }
 
     let stallTypeOther: string | null | undefined;
     if (vendorFields.stallType !== undefined) {

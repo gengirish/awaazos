@@ -33,6 +33,8 @@ export async function GET(req: NextRequest) {
   const ret = connectReturnFrom(req, "query");
   try {
     const ctx = await requireVendorRole("OWNER", undefined, req);
+    // A demo store never connects a way to be paid (lib/demo-guard.ts).
+    if (ctx.vendor.isDemo) return backToPayments("demo_store", ret);
     requirePlan(ctx.vendor, "STARTER");
     const cfg = razorpayOauthConfig();
     if (!cfg || !isSecretBoxConfigured()) return backToPayments("unavailable", ret);
