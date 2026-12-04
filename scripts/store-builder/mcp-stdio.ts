@@ -2,7 +2,8 @@
  * Store-builder MCP server over stdio, for local MCP clients (Claude Desktop, Claude Code,
  * the MCP inspector). Runs the same core in-process as the app, so it needs the app's server
  * env: DATABASE_URL, AUTH_SECRET, AUTH_URL (approval and preview links), DEMO_OWNER_EMAIL,
- * ANTHROPIC_API_KEY (text / image reading), BLOB_READ_WRITE_TOKEN (draft images), and
+ * ANTHROPIC_API_KEY (text / image reading), STORE_BUILDER_BLOB_READ_WRITE_TOKEN (private draft
+ * images; BLOB_READ_WRITE_TOKEN too, to copy photos into a created store), and
  *
  *   AWAAZDO_API_KEY=awzk_…   a key from admin → Agent API keys; its owner owns every draft.
  *

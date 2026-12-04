@@ -141,6 +141,7 @@ file is read. Before changing an area, read its file if it isn't already in cont
 | `app-shell.mdc` | Store wording, `/home`, onboarding gate, setup checklist, tab bar, install, in-app Help |
 | `catalogue.mdc` | Offers, inventory, sizes, cost price, stock purchases, profit and expenses (`/analytics?tab=profit`), AI images |
 | `admin-growth.mdc` | Customer feedback, owner survey, admin decision pages, referrals, demo stores and outreach |
+| `store-builder.mdc` | Chat / image → demo store: the shared service, MCP server (`/api/mcp`, stdio), owner approval screen, preview, agent API keys |
 
 When you add a feature, put its detail in the matching rule file (or a new one with `globs`), and add to this
 file only a rule that applies across areas.
