@@ -132,6 +132,10 @@ compound scope; the frozen rule is per order (`isDropFrozen` on its drop).
 together. Both have totals, "Who gets what" (each item, then the orders it goes to with phone and address),
 packing slips and the handover list. Which orders fall on a day and how items add up live in the header of
 `lib/dispatch-day.ts` (query in `lib/dispatch-day-server.ts`); plan `docs/ORDER_EXPORT_AND_DISPATCH_PLAN.md`.
+The day sheet's "Download for Excel" (MANAGER and up, every plan, no billing gate) is
+`GET /api/storefront-orders/export?from=&to=` (≤ 31 dispatch days): the same orders from `loadDispatchRange`, one
+row per item line, phone last 4 only and no address. Columns, format and rules in the header of `lib/order-export.ts`;
+CSV cells (rupees from paise, formula guard, BOM + CRLF) in `lib/csv.ts`.
 
 **Board layout** (`components/drops/orders/`): at most one banner above the board (`OrdersBannerSlot`, rules in
 `lib/orders-banner.ts`): FSSAI reminder, then the one-time store polish nudge (published stores: test-named items, else no tagline;

@@ -6,7 +6,9 @@ import { CONTEXT_OPTIONS, createMenuItem, createVendorSession } from "./helpers/
 /**
  * Prep sheet for a day (`/orders/prep?date=`, rules in lib/dispatch-day.ts):
  * a pre-order and a slotted menu order handed over on the same day add up to
- * one row per item, and "Who gets what" lists every customer under it.
+ * one row per item, and "Who gets what" lists every customer under it. The
+ * same orders download for Excel (`/api/storefront-orders/export`, rules in
+ * lib/order-export.ts), with the phone cut to its last 4 digits.
  */
 test.describe("Prep sheet for a day", () => {
   test.describe.configure({ timeout: 300_000 });
@@ -118,6 +120,30 @@ test.describe("Prep sheet for a day", () => {
     const slips = page.getByRole("region", { name: "3. Packing list" });
     await expect(slips.getByRole("listitem").filter({ hasText: "Menu Meera" }).first()).toContainText("Menu order · 5–7 pm");
 
+    // ── Download for Excel: the same orders, one row per item ───────────
+    await expect(page.getByRole("link", { name: "This day's orders" })).toHaveAttribute(
+      "href",
+      `/api/storefront-orders/export?from=${day}`,
+    );
+    const file = await page.request.get(`/api/storefront-orders/export?from=${day}`);
+    expect(file.status(), await file.text()).toBe(200);
+    expect(file.headers()["content-type"]).toContain("text/csv");
+    expect(file.headers()["content-disposition"]).toContain(`${vendor.slug}-orders-${day}.csv`);
+    expect(file.headers()["cache-control"]).toContain("no-store");
+    const bytes = await file.body();
+    // A BOM first, so Excel reads it as UTF-8.
+    expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const rows = bytes.subarray(3).toString("utf8").split("\r\n").filter(Boolean);
+    expect(rows[0]).toMatch(/^Dispatch date,Time,Bill no\.,/);
+    expect(rows.filter((r) => r.includes("Drop Divya"))).toHaveLength(1);
+    expect(rows.filter((r) => r.includes("Menu Meera"))).toHaveLength(2);
+    expect(rows.find((r) => r.includes("Drop Divya"))).toContain(dropTitle);
+    expect(rows.join("\n")).toContain("XXXXXX4332");
+    expect(rows.join("\n")).not.toContain("9848054332");
+    const dayBefore = new Date(Date.parse(`${day}T00:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const backwards = await page.request.get(`/api/storefront-orders/export?from=${day}&to=${dayBefore}`);
+    expect(backwards.status()).toBe(400);
+
     // ── Another day has neither ──────────────────────────────────────────
     const nextDay = new Date(Date.parse(`${day}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     // A click that lands while the page is still hydrating can be lost: click until it moves.
@@ -143,6 +169,12 @@ test.describe("Prep sheet for a day", () => {
       await pageB.goto(`/orders/prep?date=${day}`);
       await expect(pageB.getByText("No orders to hand over on this day")).toBeVisible();
       await expect(pageB.getByText("Menu Meera")).toHaveCount(0);
+      const fileB = await pageB.request.get(`/api/storefront-orders/export?from=${day}`);
+      expect(fileB.status()).toBe(200);
+      const textB = (await fileB.body()).toString("utf8");
+      // The header row only.
+      expect(textB.split("\r\n").filter(Boolean)).toHaveLength(1);
+      expect(textB).not.toContain("Menu Meera");
     } finally {
       await ctxB.close();
     }

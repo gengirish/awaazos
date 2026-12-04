@@ -1,8 +1,8 @@
 /**
  * Server half of the prep sheet by day (rules in lib/dispatch-day.ts): one
- * tenant-scoped read of the storefront orders handed over on an IST day, the
- * pre-orders behind them and the catalogue items they name. Read on render,
- * nothing written, no timer.
+ * tenant-scoped read of the storefront orders handed over on an IST day (or a
+ * range of days, for the order export), the pre-orders behind them and the
+ * catalogue items they name. Read on render or download, nothing written, no timer.
  */
 
 import type { FulfilmentMode } from "@prisma/client";
@@ -27,23 +27,43 @@ export type DispatchDayDrop = {
   pickupNote: string | null;
 };
 
-export type DispatchDay = {
-  day: string;
-  /** Every storefront order of the day, cancelled and lapsed ones included (the page filters). */
-  orders: BoardOrder[];
-  /** The pre-orders whose handover starts that day, soonest first. */
+/** One day's order, with the day it is handed over on (rule 1 of lib/dispatch-day.ts). */
+export type DispatchOrder = BoardOrder & { dispatchDay: string };
+
+export type DispatchRange = {
+  /** Every storefront order handed over in the range, cancelled and lapsed ones included, oldest first. */
+  orders: DispatchOrder[];
+  /** The pre-orders whose handover starts in the range, soonest first. */
   drops: DispatchDayDrop[];
   products: DayProduct[];
-  /** Whether menu orders are on now, so more of them may still come for a day not yet over. */
-  acceptMenuOrders: boolean;
-  /** The order list was cut at DISPATCH_DAY_MAX_ORDERS. */
+  /** The order list was cut at `maxOrders`. */
   truncated: boolean;
 };
 
-export async function loadDispatchDay(vendorId: string, day: string, now: Date = new Date()): Promise<DispatchDay> {
-  const { start, end } = istDayBounds(day);
+export type DispatchDay = Omit<DispatchRange, "orders"> & {
+  day: string;
+  /** Every storefront order of the day, cancelled and lapsed ones included (the page filters). */
+  orders: BoardOrder[];
+  /** Whether menu orders are on now, so more of them may still come for a day not yet over. */
+  acceptMenuOrders: boolean;
+};
 
-  const [dropRows, rows, settings] = await Promise.all([
+/**
+ * The storefront orders handed over on the IST days `fromDay` to `toDay`
+ * (inclusive, `YYYY-MM-DD`), the pre-orders behind them and the items they name.
+ * The prep sheet reads one day; the order export reads a range, so the file and
+ * the sheet agree.
+ */
+export async function loadDispatchRange(
+  vendorId: string,
+  fromDay: string,
+  toDay: string,
+  { now = new Date(), maxOrders = DISPATCH_DAY_MAX_ORDERS }: { now?: Date; maxOrders?: number } = {},
+): Promise<DispatchRange> {
+  const start = istDayBounds(fromDay).start;
+  const end = istDayBounds(toDay).end;
+
+  const [dropRows, rows] = await Promise.all([
     prisma.drop.findMany({
       where: { vendorId, status: { not: "DRAFT" }, fulfilmentStartsAt: { gte: start, lt: end } },
       orderBy: [{ fulfilmentStartsAt: "asc" }, { createdAt: "asc" }],
@@ -71,17 +91,19 @@ export async function loadDispatchDay(vendorId: string, day: string, now: Date =
         ],
       },
       orderBy: { createdAt: "asc" },
-      take: DISPATCH_DAY_MAX_ORDERS,
+      take: maxOrders,
       select: boardOrderSelect,
     }),
-    prisma.vendorSettings.findUnique({ where: { vendorId }, select: { acceptMenuOrders: true } }),
   ]);
 
   const dropStarts = new Map(dropRows.map((d) => [d.id, d.fulfilmentStartsAt]));
   // The query and rule 1 say the same thing; the check keeps them from drifting apart.
-  const orders = rows
-    .filter((r) => dispatchDayOf(r, r.dropId ? dropStarts.get(r.dropId) : null) === day)
-    .map((r) => toBoardOrder(r, now));
+  const orders: DispatchOrder[] = [];
+  for (const r of rows) {
+    const dispatchDay = dispatchDayOf(r, r.dropId ? dropStarts.get(r.dropId) : null);
+    if (dispatchDay < fromDay || dispatchDay > toDay) continue;
+    orders.push({ ...toBoardOrder(r, now), dispatchDay });
+  }
 
   const itemIds = Array.from(
     new Set(orders.flatMap((o) => o.items.flatMap((i) => (i.menuItemId ? [i.menuItemId] : [])))),
@@ -102,7 +124,6 @@ export async function loadDispatchDay(vendorId: string, day: string, now: Date =
         });
 
   return {
-    day,
     orders,
     drops: dropRows.map((d) => ({
       id: d.id,
@@ -122,7 +143,14 @@ export async function loadDispatchDay(vendorId: string, day: string, now: Date =
       sortOrder: i.sortOrder,
       sizes: i.variants,
     })),
-    acceptMenuOrders: settings?.acceptMenuOrders ?? false,
-    truncated: rows.length === DISPATCH_DAY_MAX_ORDERS,
+    truncated: rows.length === maxOrders,
   };
+}
+
+export async function loadDispatchDay(vendorId: string, day: string, now: Date = new Date()): Promise<DispatchDay> {
+  const [range, settings] = await Promise.all([
+    loadDispatchRange(vendorId, day, day, { now }),
+    prisma.vendorSettings.findUnique({ where: { vendorId }, select: { acceptMenuOrders: true } }),
+  ]);
+  return { ...range, day, acceptMenuOrders: settings?.acceptMenuOrders ?? false };
 }

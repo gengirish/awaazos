@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -17,7 +17,8 @@ import {
   formatIstTimeRange,
   formatRelativeIstDay,
 } from "@/lib/drops-time";
-import { AuthError, requireVendorRole } from "@/lib/rbac";
+import { ORDER_EXPORT_MAX_DAYS } from "@/lib/order-export";
+import { AuthError, requireVendorRole, staffRoleAtLeast } from "@/lib/rbac";
 import { storeVocabulary } from "@/lib/store-vocabulary";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -78,6 +79,9 @@ export default async function DayPrepPage(props: Props) {
   const openDrops = data.drops.filter((d) => d.effectiveStatus === "OPEN" || d.effectiveStatus === "SCHEDULED");
   const menuStillComing = data.acceptMenuOrders && day >= today;
   const pickupNotes = data.drops.filter((d) => d.pickupNote);
+  // The file leaves the device: managers and owners only, as the route checks (lib/order-export.ts).
+  const canExport = staffRoleAtLeast(ctx.staff.role, "MANAGER");
+  const exportPath = "/api/storefront-orders/export";
 
   function sourceOf(o: BoardOrder): string | null {
     if (o.dropId) return dropTitle.get(o.dropId) ?? null;
@@ -138,6 +142,41 @@ export default async function DayPrepPage(props: Props) {
             </Button>
           </form>
         </nav>
+
+        {canExport && (
+          <section aria-labelledby="export-h" className="mb-4 rounded-md border p-3 print:hidden">
+            <h2 id="export-h" className="text-sm font-semibold">
+              Download for Excel
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              A row for each {vocab.item} in each order, for Excel or Google Sheets: each customer&apos;s name, area and the last 4 digits of
+              their phone. Up to {ORDER_EXPORT_MAX_DAYS} days at a time.
+            </p>
+            <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
+              <a href={`${exportPath}?from=${day}`} download className={linkClass}>
+                <Download className="h-4 w-4" aria-hidden />
+                This day&apos;s orders
+              </a>
+              <form method="get" action={exportPath} className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label htmlFor="export-from" className="block text-xs font-medium text-muted-foreground">
+                    From
+                  </label>
+                  <Input id="export-from" type="date" name="from" defaultValue={day} required className="w-auto" />
+                </div>
+                <div>
+                  <label htmlFor="export-to" className="block text-xs font-medium text-muted-foreground">
+                    To
+                  </label>
+                  <Input id="export-to" type="date" name="to" defaultValue={shiftDay(day, 6)} required className="w-auto" />
+                </div>
+                <Button type="submit" variant="outline">
+                  Download these days
+                </Button>
+              </form>
+            </div>
+          </section>
+        )}
 
         {(openDrops.length > 0 || menuStillComing) && packing.length > 0 && (
           <div
