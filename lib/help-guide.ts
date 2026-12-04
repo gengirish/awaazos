@@ -258,6 +258,16 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "quantities totals kitchen print cooking packing list prep",
   },
   {
+    id: "prep-by-day",
+    group: "drops",
+    title: "See everything to hand over on one day",
+    steps: "On the Orders screen tap More actions, then {prepSheet} for a day, and pick the day. It adds up every {item} from your pre-orders and {lower:catalogueOrders} for that day, then lists who gets each one with their phone and address, a slip per order and the delivery list. Ready to print.",
+    nav: "orders",
+    href: "/orders/prep",
+    trail: ["More actions", "{prepSheet} for a day"],
+    keywords: "day date dispatch bake list totals who gets what customers addresses packing slips print",
+  },
+  {
     id: "share-drop",
     group: "drops",
     title: "Share a pre-order on Instagram",

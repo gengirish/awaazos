@@ -145,6 +145,8 @@ export type BoardDrop = {
   deliveryFeePaise: number;
   items: {
     id: string;
+    /** The catalogue item it sells. */
+    menuItemId: string;
     name: string;
     emoji: string | null;
     maxQty: number | null;
@@ -193,6 +195,7 @@ function toBoardDrop(drop: BoardDropRow, now: Date): BoardDrop {
     deliveryFeePaise: drop.deliveryFeePaise,
     items: drop.items.map((i) => ({
       id: i.id,
+      menuItemId: i.menuItemId,
       name: i.menuItem.name,
       emoji: i.menuItem.emoji,
       maxQty: i.maxQty,

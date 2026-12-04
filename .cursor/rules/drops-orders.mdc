@@ -126,6 +126,13 @@ the board; `/drops/[id]` only redirects there. **Don't add a second orders page.
 go to the order's own route family (`orderActionBase` in `lib/drops-board.ts`), so each keeps its
 compound scope; the frozen rule is per order (`isDropFrozen` on its drop).
 
+**Prep sheets** are print pages, not boards (their only action is "Copy for rider"), built from
+`components/drops/prep/PrepSheetParts.tsx`: one pre-order's at `/drops/[id]/prep`, and one IST day's at
+`/orders/prep?date=YYYY-MM-DD` (board "⋯" → "Prep sheet for a day"), which takes pre-orders and menu orders
+together. Both have totals, "Who gets what" (each item, then the orders it goes to with phone and address),
+packing slips and the handover list. Which orders fall on a day and how items add up live in the header of
+`lib/dispatch-day.ts` (query in `lib/dispatch-day-server.ts`); plan `docs/ORDER_EXPORT_AND_DISPATCH_PLAN.md`.
+
 **Board layout** (`components/drops/orders/`): at most one banner above the board (`OrdersBannerSlot`, rules in
 `lib/orders-banner.ts`): FSSAI reminder, then the one-time store polish nudge (published stores: test-named items, else no tagline;
 `storePolishNudge`, "Got it" hides that reason for good), then install, then the owner survey, then "Earn free months"

@@ -3,6 +3,7 @@
 import type { FulfilmentMode, StaffRole } from "@prisma/client";
 import {
   BellRing,
+  CalendarDays,
   ChefHat,
   ChevronDown,
   CircleAlert,
@@ -1365,6 +1366,8 @@ function BoardHeader({
           },
         ]
       : []),
+    // Every order handed over on one day, pre-orders and menu orders together (lib/dispatch-day.ts).
+    { label: `${vocab.prepSheet} for a day`, href: "/orders/prep", icon: CalendarDays },
     { label: "Order settings", href: "/settings/orders", icon: Settings },
   ];
   // A drop is shared while it takes orders; otherwise the store, while its menu does.
