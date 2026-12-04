@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/admin/earnings", label: "Sales earnings", superAdminOnly: true, sales: true },
   { href: "/admin/store-builder", label: "Store builder", superAdminOnly: false, sales: true },
   { href: "/admin/mcp-keys", label: "Agent API keys", superAdminOnly: false, sales: true },
+  { href: "/admin/demo-claims", label: "Store claims (Instagram)", superAdminOnly: false, sales: false },
   { href: "/admin/affiliates", label: "Partners", superAdminOnly: true, sales: false },
   { href: "/admin/communities", label: "Community pages", superAdminOnly: false, sales: false },
   { href: "/admin/pricing", label: "Pricing calculator", superAdminOnly: false, sales: false },

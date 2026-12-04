@@ -51,6 +51,9 @@ export const SIGNED_IN_SECTIONS: ReadonlySet<string> = new Set([
   // app/approve: the store-builder owner approval screen (lib/store-builder/approvals-server.ts).
   // The page also checks the session itself and 404s for anyone but the draft's owner.
   "approve",
+  // app/claim-store: a signed-in merchant verifies and claims a store-builder demo store
+  // (lib/demo-claim-verify-server.ts). The page 404s unless the store is still claimable.
+  "claim-store",
 ]);
 
 export function isSignedInSection(pathname: string): boolean {

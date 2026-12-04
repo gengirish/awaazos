@@ -82,6 +82,11 @@ const envSchema = z.object({
   DEMO_STORE_TTL_DAYS: z.string().optional(),
   STORE_BUILDER_DAILY_DRAFT_CAP: z.string().optional(),
   STORE_BUILDER_DAILY_STORE_CAP: z.string().optional(),
+  // Store-builder demo store claim (lib/demo-claim-verify-server.ts). Id of the approved Gupshup
+  // WhatsApp template whose one parameter {{1}} is the code; unset = the WhatsApp code is not offered.
+  DEMO_CLAIM_OTP_TEMPLATE: z.string().optional(),
+  // Our Instagram account that receives claim-code DMs (without @); unset = Instagram claim not offered.
+  DEMO_CLAIM_INSTAGRAM_HANDLE: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -1,6 +1,6 @@
 ---
 description: Feedback, owner survey, admin pages, referrals, demo stores and outreach, moved from CLAUDE.md
-paths: ["app/admin/**","app/api/admin/**","app/api/internal/**","app/api/demo-claim/**","app/api/survey/**","app/api/vendor/survey/**","app/(auth)/claim/**","components/admin/**","components/referrals/**","components/survey/**","lib/demo-*.ts","lib/referral*.ts","lib/affiliate*.ts","app/go/**","lib/owner-survey*.ts","lib/order-feedback*.ts","lib/admin-*.ts","lib/sales-*.ts","lib/gtm-timeline.ts","lib/activation-funnel.ts","lib/seller-heartbeat.ts","lib/order-funnel.ts","lib/outreach-message.ts","content/admin-nudges/**","scripts/**"]
+paths: ["app/admin/**","app/api/admin/**","app/api/internal/**","app/api/demo-claim/**","app/api/survey/**","app/api/vendor/survey/**","app/(auth)/claim/**","app/claim-store/**","app/api/claim-store/**","components/admin/**","components/referrals/**","components/survey/**","lib/demo-*.ts","lib/referral*.ts","lib/affiliate*.ts","app/go/**","lib/owner-survey*.ts","lib/order-feedback*.ts","lib/admin-*.ts","lib/sales-*.ts","lib/gtm-timeline.ts","lib/activation-funnel.ts","lib/seller-heartbeat.ts","lib/order-funnel.ts","lib/outreach-message.ts","content/admin-nudges/**","scripts/**"]
 ---
 
 <!-- Generated from .cursor/rules/admin-growth.mdc by scripts/sync-agent-rules.mjs. Edit the source, then re-run. -->
@@ -156,6 +156,10 @@ only; unset → 401), not `requireVendorRole`. Rules live in `lib/demo-store.ts`
   delete, and everything at ADMIN or above stays 404. `/admin/earnings` reports their share
   (`lib/sales-earnings.ts`: `SALES_SHARE_BPS` of what the store pays excluding GST, `SALES_SHARE_MONTHS` from
   its first charge, read from `SubscriptionEvent`); it moves no money, records no payouts and doesn't see refunds.
+- **Store-builder demo store claim** (`docs/INTERNAL_DEMO_STORES.md`, "Store-builder demo stores: claim"): only stores with
+  `demoExpiresAt` set, live; the signed-in claimant must verify first (`lib/demo-claim-verify*.ts`): a WhatsApp OTP via an approved
+  Gupshup template, or an Instagram DM code an ADMIN confirms on `/admin/demo-claims`. Codes hashed, bound to claimant + store,
+  5 tries; completing burns the verification in the transfer's transaction (`claimVerifiedDemoStore`). Audit payloads `{ method }` only.
 
 **Fixture demo stores** (`lib/demo-fixture.ts`, `lib/demo-fixture-server.ts`): `npm run seed:demo-store --
 --category=bakery|meals|wellness|crafts|jewellery|clothing --city=<city> [--name=…] [--create] [--allow-remote]` builds a clean

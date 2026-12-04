@@ -484,3 +484,55 @@ CREATE TABLE "admin_invites" (
 CREATE UNIQUE INDEX "admin_invites_tokenHash_key" ON "admin_invites"("tokenHash");
 CREATE INDEX "admin_invites_email_idx" ON "admin_invites"("email");
 ```
+
+## Store-builder demo stores: claim
+
+Store-builder demo stores (`isDemo` and `demoExpiresAt` set) lapse after
+`DEMO_STORE_TTL_DAYS` unless the real merchant claims them. Outreach demo stores
+(`demoExpiresAt` null) are untouched: they keep the email claim link above, and
+this flow answers 404 for them. A signed-in account alone is not enough: the
+claimant first proves they run the business. Rules in `lib/demo-claim-verify.ts`
+(pure), database side in `lib/demo-claim-verify-server.ts`, sender in
+`lib/demo-claim-sender.ts`; rows in `DemoClaimVerification`.
+
+The storefront's demo banner on such a store links "Is this your business? Claim it"
+to `/claim-store/<slug>` (a signed-in section; signed out → sign-in, then back).
+Every demo store's payment chip reads "Ordering is off (demo)".
+
+| Method | How | Limits |
+| --- | --- | --- |
+| `whatsapp_otp` | A 6-digit code goes to the store's saved WhatsApp number (`VendorSettings.whatsappNumber`, an Indian mobile in E.164) through Gupshup's template API; the claimant types it in | 10 min, 5 tries, single use |
+| `instagram_code` | The claimant is shown a code (`AWZ-7K3QXP`, once) to DM from the store's Instagram account (`VendorSettings.instagramHandle`) to ours (`DEMO_CLAIM_INSTAGRAM_HANDLE`). A platform ADMIN who received it enters the code on `/admin/demo-claims` and ticks that it came from that handle. We never read Instagram | 48 h, 5 wrong admin entries |
+
+- A method is offered only when it can work: WhatsApp needs the number and all of
+  `GUPSHUP_API_KEY`, `GUPSHUP_APP_NAME`, `GUPSHUP_SOURCE_NUMBER`, `DEMO_CLAIM_OTP_TEMPLATE`
+  (the approved template's id; its one parameter `{{1}}` is the code). Instagram needs
+  the store's handle and `DEMO_CLAIM_INSTAGRAM_HANDLE`. Otherwise the page says why.
+- Codes are stored only as HMAC-SHA256 (key `AUTH_SECRET`) over method, store,
+  claimant and code, so a verification is bound to one claimant and one store. Each
+  try is counted with a conditional increment before the compare.
+- Once verified, the claimant has 72 h to press "Claim my store"
+  (`POST /api/claim-store/<slug>/complete`). In one transaction the verification is
+  burned (`usedAt`, conditional `updateMany`), every other open verification for the
+  store is closed, and `claimVerifiedDemoStore` (`lib/demo-store.ts`) runs the same
+  `transferDemoStore` as a claim link (claimant OWNER, demo account out, `isDemo`
+  false, `upiId` null, trial starts, setup restarts, samples archived), then sets
+  `demoExpiresAt` null. Nothing switches payments on. A lapsed store can't be claimed.
+- Limits: 5 codes per store per hour and 10 per account per day (counted from the
+  table, fails closed), plus per-IP and per-account limiters on the routes.
+- `DemoAuditLog`: `claim_verify_started`, `claim_verify_locked`, `claim_verified`,
+  then the transfer's `claim`; actor `claim:<User.id>` or `admin:<User.id>`; payload
+  `{ method }` only, never a phone, code or handle. Logs carry a phone's last 4 at most.
+
+Routes (all JSON, `force-dynamic`, Node):
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/claim-store/{slug}` | signed in | Methods on offer, the caller's latest verification |
+| `POST /api/claim-store/{slug}/start` `{ method }` | signed in | Start; Instagram returns the code once (201) |
+| `POST /api/claim-store/{slug}/verify` `{ code }` | signed in | Check the WhatsApp code (400 wrong, 410 locked/expired) |
+| `POST /api/claim-store/{slug}/complete` | signed in + verified | Take the store (403 `not_verified`); sets `awz_vendor` |
+| `GET /api/admin/demo-claims` | ADMIN+ (404 below) | Pending Instagram checks |
+| `POST /api/admin/demo-claims/{id}/confirm` `{ code, fromStoreAccount: true }` | ADMIN+ (404 below, SALES too) | Confirm the DM's code |
+
+DB test: `lib/__tests__/demo-claim-verify.db.test.ts` (a fake sender captures the code; nothing is sent).

@@ -560,6 +560,8 @@ async function transferDemoStore(
     where: { id: t.vendorId },
     data: {
       isDemo: false,
+      // A claimed store never expires (store-builder demo stores carry an expiry).
+      demoExpiresAt: null,
       ownerName: t.name,
       email: t.email,
       // The placeholder must not take a real buyer's money: the owner adds
@@ -653,4 +655,30 @@ export async function handOverWithLogin(
     if (isUniqueViolation(err, "email")) throw new DemoStoreError(409, "email_in_use");
     throw err;
   }
+}
+
+/**
+ * A store-builder demo store handed to a claimant who proved they run the
+ * business (lib/demo-claim-verify-server.ts). Same transfer as a claim link
+ * (archives the samples), then clears `demoExpiresAt` so the claimed store never
+ * lapses. Runs inside the caller's transaction, after it has burned the
+ * verification; returns the slug.
+ */
+export async function claimVerifiedDemoStore(
+  tx: Prisma.TransactionClient,
+  t: { vendorId: string; userId: string; name: string; email: string; actor: string; now: Date },
+): Promise<string> {
+  const v = await tx.vendor.findUniqueOrThrow({ where: { id: t.vendorId }, select: { demoExternalRef: true } });
+  const slug = await transferDemoStore(tx, {
+    vendorId: t.vendorId,
+    externalRef: v.demoExternalRef ?? "",
+    userId: t.userId,
+    name: t.name,
+    email: t.email,
+    sampleOrders: "archive",
+    actor: t.actor,
+    now: t.now,
+  });
+  await tx.vendor.update({ where: { id: t.vendorId }, data: { demoExpiresAt: null } });
+  return slug;
 }
