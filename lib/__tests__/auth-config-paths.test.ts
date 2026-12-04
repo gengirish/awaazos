@@ -85,7 +85,7 @@ describe("authorized() for a signed-out visitor", () => {
     },
   );
 
-  it.each(["/pos", "/menu", "/orders?drop=x", "/settings/billing", "/drops/abc/prep", "/onboarding", "/admin/metrics", "/home", "/receipts/AWZ-1"])(
+  it.each(["/pos", "/menu", "/orders?drop=x", "/settings/billing", "/drops/abc/prep", "/onboarding", "/admin/metrics", "/home", "/receipts/AWZ-1", "/approve/ckabc123def456ghi789jkl0"])(
     "%s is refused, so Auth.js redirects to /sign-in",
     (p) => {
       const url = new URL(`http://localhost${p}`);
@@ -93,7 +93,7 @@ describe("authorized() for a signed-out visitor", () => {
     },
   );
 
-  it.each(["/", "/pricing", "/contact", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/robots.txt", "/sitemap.xml", "/sign-in"])(
+  it.each(["/", "/pricing", "/contact", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/preview/d0123456789abcdef01234567.tok", "/robots.txt", "/sitemap.xml", "/sign-in"])(
     "%s is public",
     (p) => {
       expect(authorized({ auth: null, request: request(p) })).toBe(true);
