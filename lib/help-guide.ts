@@ -268,6 +268,16 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "day date dispatch bake list totals who gets what customers addresses packing slips print",
   },
   {
+    id: "download-orders",
+    group: "drops",
+    title: "Download orders for Excel",
+    steps: "Open {prepSheet} for a day from More actions on the Orders screen, then tap This day's orders, or pick From and To and tap Download these days. You get a row for each {item} in each order, with the customer's name, area and the last 4 digits of their phone. Owners and managers only.",
+    nav: "orders",
+    href: "/orders/prep",
+    trail: ["More actions", "{prepSheet} for a day", "Download for Excel"],
+    keywords: "export csv excel google sheets spreadsheet download orders file",
+  },
+  {
     id: "share-drop",
     group: "drops",
     title: "Share a pre-order on Instagram",

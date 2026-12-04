@@ -1,6 +1,7 @@
 # Order export, prep sheet by day, dispatch list
 
-Status: step 1 (prep sheet by day) built on `feat/prep-sheet-by-day`, 2026-12-04. Step 2 waits for her sheet.
+Status: step 1 (prep sheet by day) live, PR #294, 2026-12-04. Step 2 (export) built on `feat/order-export`, 2026-12-04,
+with default columns until her sheet arrives; decisions 1 and 3 taken (see below).
 
 A seller asked for three things:
 
@@ -176,7 +177,13 @@ gets section 2 ("Who gets what"), which costs nothing once the component exists.
 - E2E: download as vendor A, check header and that a known bill is present; vendor B's download has none of A's rows;
   the API auth sweep (new route must 401 signed out).
 
-## Decisions needed
+## Decisions
+
+Taken 2026-12-04 for step 2: **1 → (b)**, phone last 4 only and no address in the file (name and area are in; notes and
+UPI reference are not). **3 → every plan**, no gate. **4 → CSV**. Her sheet hasn't arrived, so the columns are a default
+set (`ORDER_EXPORT_COLUMNS` in `lib/order-export.ts`), one row per item line; matching her sheet is an edit there. The
+`/orders` "⋯" menu has no download entry: `/orders` is at its bundle budget, so the range form sits on the day sheet,
+which that menu already links.
 
 1. **Full phone and address in the export file.** CLAUDE.md's PII rule says "CSV exports carry last-4 only". Her sheet
    will almost certainly want full phone and address (it's a dispatch sheet). Options:

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { istDayRangeFromQuery } from "@/lib/billing-period";
 import { paiseToRupees } from "@/lib/currency";
+import { csvText } from "@/lib/csv";
 import { formatIstDate } from "@/lib/datetime";
 import { withStatementTimeout } from "@/lib/db-timeout";
 import { lastFourDigits } from "@/lib/phone";
@@ -91,7 +92,7 @@ export async function GET(req: NextRequest) {
     for (const r of rows) {
       const itemCount = r.orderItems.reduce((s, o) => s + o.qty, 0);
       const row = [
-        csvEscape(r.billNumber),
+        csvText(r.billNumber),
         csvEscape(formatIstDate(r.createdAt)),
         csvEscape(formatIstTime(r.createdAt)),
         csvEscape(String(itemCount)),
@@ -102,8 +103,8 @@ export async function GET(req: NextRequest) {
         csvEscape(r.paymentMethod),
         csvEscape(r.paymentStatus),
         csvEscape(maskCustomerPhone(r.customerPhone)),
-        csvEscape(r.upiRef ?? ""),
-        csvEscape(r.offerName ?? ""),
+        csvText(r.upiRef ?? ""),
+        csvText(r.offerName ?? ""),
       ].join(",");
       lines.push(row);
     }
