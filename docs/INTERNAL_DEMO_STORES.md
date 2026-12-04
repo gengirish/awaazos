@@ -36,6 +36,20 @@ The same actions have a GUI for the outreach team; see "Admin GUI" below.
   `/s/<slug>` is `noindex` with a "demo store" note. The name shows as
   "<name> (DEMO)" in the store header and the app shell. There are no public
   store listings to exclude them from.
+- **Can't take an order or a payment** (`lib/demo-guard.ts`, every `isDemo`
+  store, outreach demos included): the server answers `403 { error: "demo_store",
+  message }` before any write or Razorpay / Gupshup call to storefront and menu
+  orders, Razorpay start / verify, "I've paid" and payment screenshots, counter
+  sales (`/api/transactions`), `POST /api/receipts/send`, Razorpay keys and
+  Connect, a new UPI id (`PATCH /api/vendor`) and the UPI QR upload. The store
+  page shows a "Demo store — ordering is off" checkout button. Sample orders
+  are written straight through Prisma, so they still appear, and finishing them
+  on the board stays open. Claiming lifts the guard; it never turns payments on
+  by itself: the owner connects their own.
+- **Expiry:** a store-builder demo store with `demoExpiresAt` in the past is
+  gone on every public surface (`/s/<slug>/**`, `/api/s/**`, `/d`, `/r`): 404,
+  like an unpublished store, computed on each read. Null never expires (the
+  stores made by this API).
 - **UPI QR** on the store and order pages carries a "SAMPLE" badge while the
   store is a demo (`UpiQrImage` `sample`). The badge is small on purpose so
   the code still scans.
@@ -50,6 +64,8 @@ The same actions have a GUI for the outreach team; see "Admin GUI" below.
 | `profile.name` | `Vendor.name` (stored clean; " (DEMO)" is added on display) |
 | `profile.category` | `Vendor.stallType` (+ `stallTypeOther`), shown as the store-type chip. Food: `home_bakery` → HOME_BAKERY ("Home bakery"), likewise `home_kitchen`, `cloud_kitchen`, `cafe`, `sweets`, `catering`; `street_food`; `general` (a kitchen). Products: `jewellery_accessories` → OTHER "Jewellery & accessories", `clothing` → CLOTHING, `wellness` → OTHER "Wellness products", `crafts_decor` → OTHER "Crafts & decor", `kirana` → KIRANA. A product category gives the store "Products" wording, the photo gallery and product emoji; **never file a non-food seller as `general`**, or every item shows 🍽️. A store filed wrong is re-filed with `npm run demo:fix-store-kind -- <slug> --category=<product category>` (dry run; `--apply` writes; demo stores only; re-picks only items on 🍽️ with no photo) |
 | `profile.area` | `Vendor.city` |
+| `profile.tagline` (optional) | `VendorSettings.tagline`, one line under the store name (lib/store-tagline.ts: whitespace collapsed, 2–120 characters) |
+| `profile.theme` (optional) | `VendorSettings.theme`, one of `STORE_THEMES` (`orange`, `green`, `amber`, `red`, `blue`, `purple`); omitted → `orange` |
 | `profile.instagram` | `VendorSettings.instagramHandle` (normalised; invalid → none) |
 | `profile.display_phone` | `VendorSettings.whatsappNumber`, not public |
 | `profile.languages` | `VendorSettings.voiceLang` = first of en/hi offered, else en (te/kn/ta are dormant) |
@@ -57,6 +73,7 @@ The same actions have a GUI for the outreach team; see "Admin GUI" below.
 | `profile.delivery_fee_paise` | `VendorSettings.menuDeliveryFeePaise` (0 … 100000, default 0) |
 | `items[].name` | `MenuItem.name`; the emoji is suggested from it and the store kind (`suggestEmoji(name, kind)`: cake → 🎂, cupcake → 🧁; on a product store bracelet → 💍, hair clip → 🎀), else 🍽️ for a kitchen and 🛍️ for a product store |
 | `items[].unit` | `MenuItem.unit`, shown as "₹1,200 / kg" |
+| `items[].description` (optional) | `MenuItem.description`, one line for buyers (≤ 200 characters) |
 | `sample_orders[]` | STOREFRONT `Transaction` with `isSample`, pickup, back-dated 47 min apart |
 | `…event_date` | `Transaction.fulfilAt` |
 | `…advance_paid_paise` | `Transaction.advancePaidPaise`, order stays PENDING; equal to the total → PAID |
@@ -118,6 +135,8 @@ components:
               enum: [home_bakery, home_kitchen, cloud_kitchen, cafe, sweets, catering, street_food, general, jewellery_accessories, clothing, wellness, crafts_decor, kirana]
               default: general
             area: { type: string, maxLength: 120 }
+            tagline: { type: string, minLength: 2, maxLength: 120, description: One line; whitespace is collapsed }
+            theme: { type: string, enum: [orange, green, amber, red, blue, purple] }
             instagram: { type: string, maxLength: 120 }
             display_phone: { type: string, pattern: "^\\+?(91)?[6-9]\\d{9}$" }
             languages:
@@ -140,6 +159,7 @@ components:
               unit: { type: string, pattern: "^[a-zA-Z][a-zA-Z0-9 .]{0,15}$" }
               price_paise: { type: integer, minimum: 1, maximum: 10000000 }
               category: { type: string, maxLength: 40 }
+              description: { type: string, maxLength: 200 }
         sample_orders:
           type: array
           maxItems: 50

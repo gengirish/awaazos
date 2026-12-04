@@ -117,11 +117,19 @@ async function demoOwnerId(tx: Prisma.TransactionClient): Promise<string> {
 
 // ─── Create ─────────────────────────────────────────────────────────
 
+export type CreateDemoStoreOptions = {
+  /** When an unclaimed store-builder demo store lapses → `Vendor.demoExpiresAt`. Unset = never. */
+  demoExpiresAt?: Date;
+  /** Clock for tests (rate-limit window, sample-order back-dating). */
+  now?: Date;
+};
+
 export async function createDemoStore(
   input: DemoStoreCreateInput,
   actor: string,
-  now: Date = new Date(),
+  opts: CreateDemoStoreOptions = {},
 ): Promise<DemoStoreSummary> {
+  const now = opts.now ?? new Date();
   const existing = await prisma.vendor.findUnique({
     where: { demoExternalRef: input.external_ref },
     select: { id: true, slug: true, isDemo: true, isActive: true },
@@ -137,7 +145,10 @@ export async function createDemoStore(
 
   for (let attempt = 0; attempt < 8; attempt++) {
     try {
-      const vendor = await prisma.$transaction((tx) => writeDemoStore(tx, input, actor, now), { timeout: 20_000 });
+      const vendor = await prisma.$transaction(
+        (tx) => writeDemoStore(tx, input, actor, now, opts.demoExpiresAt ?? null),
+        { timeout: 20_000 },
+      );
       return summary(vendor, true);
     } catch (err) {
       if (isUniqueViolation(err, "demoExternalRef")) {
@@ -159,6 +170,7 @@ async function writeDemoStore(
   input: DemoStoreCreateInput,
   actor: string,
   now: Date,
+  demoExpiresAt: Date | null,
 ): Promise<{ id: string; slug: string }> {
   const { profile } = input;
   const ownerId = await demoOwnerId(tx);
@@ -185,6 +197,7 @@ async function writeDemoStore(
       trialEndsAt: null,
       isDemo: true,
       demoExternalRef: input.external_ref,
+      demoExpiresAt,
       settings: {
         create: {
           publishStorefront: true,
@@ -197,6 +210,8 @@ async function writeDemoStore(
           acceptWhatsappOrders: false,
           showWhatsappOnStore: false,
           voiceLang: demoVoiceLang(profile.languages),
+          tagline: profile.tagline ?? null,
+          ...(profile.theme ? { theme: profile.theme } : {}),
         },
       },
       staff: { create: { userId: ownerId, name: "IntelliForge demo", role: "OWNER" } },
@@ -215,6 +230,7 @@ async function writeDemoStore(
       tags: [],
       emoji: suggestEmoji(item.name, kind) ?? fallbackEmoji,
       category: item.category ?? "General",
+      description: item.description ?? null,
       hsnCode: null,
       isPopular: false,
       isAvailable: true,
