@@ -20,7 +20,9 @@ import { cn } from "@/lib/utils";
  * demo-store screen uses /api/admin/demo-stores/<ref>. An AI banner (only on the
  * seller's own routes) is a preview until "Use this banner" uploads it the same way.
  * `StoreBackgroundClient` is the same control for the background tile
- * (`Vendor.backgroundUrl`, /api/vendor/background, lib/store-background.ts).
+ * (`Vendor.backgroundUrl`, /api/vendor/background, lib/store-background.ts), and
+ * `UpiQrUploadClient` for the seller's own UPI QR picture (`Vendor.upiQrUrl`,
+ * /api/vendor/upi-qr), offered in setup's payment step and Settings → Payments.
  */
 export type StoreImagesClientProps = {
   storeName: string;
@@ -30,22 +32,31 @@ export type StoreImagesClientProps = {
   endpointBase?: string;
 };
 
-type Kind = "banner" | "logo" | "background";
+type Kind = "banner" | "logo" | "background" | "upiQr";
 
-const SPEC: Record<Kind, { label: string; hint: string; downscale: (picked: File) => DownscaleOptions }> = {
+/** Route segment under `endpointBase` (lib/store-image.ts). */
+const PATH: Record<Kind, string> = { banner: "banner", logo: "logo", background: "background", upiQr: "upi-qr" };
+
+const SPEC: Record<
+  Kind,
+  { label: string; noun: string; hint: string; downscale: (picked: File) => DownscaleOptions }
+> = {
   banner: {
     label: "Banner",
+    noun: "banner",
     hint: "A wide photo across the top of your store page. Landscape works best; the middle stays visible on phones.",
     downscale: () => ({ maxWidth: 1600, maxHeight: 1600, type: "image/jpeg", quality: 0.85 }),
   },
   logo: {
     label: "Logo",
+    noun: "logo",
     hint: "A square picture next to your store name. Without one, customers see the first letter of the name.",
     // PNG keeps a transparent background; at 512 px it stays small.
     downscale: () => ({ maxWidth: 512, maxHeight: 512, type: "image/png" }),
   },
   background: {
     label: "Background",
+    noun: "background",
     hint: "One small picture, like a peacock feather or a block print, repeated across and down the page. It is shown faded so your items stay easy to read; a picture whose edges match up repeats without seams.",
     // Shown about 200 px wide, so 600 px stays sharp on any phone. A PNG keeps
     // its transparency (a cut-out feather over the page colour); photos go JPEG.
@@ -54,9 +65,18 @@ const SPEC: Record<Kind, { label: string; hint: string; downscale: (picked: File
         ? { maxWidth: 600, maxHeight: 600, type: "image/png" }
         : { maxWidth: 600, maxHeight: 600, type: "image/jpeg", quality: 0.85 },
   },
+  upiQr: {
+    label: "Your UPI QR (optional)",
+    noun: "UPI QR",
+    hint: "The QR code from your UPI app (GPay, PhonePe, Paytm or your bank's app). A screenshot is fine. Customers can scan it when the QR we make from your UPI ID doesn't work for them.",
+    // PNG keeps the code's edges sharp; a whole-phone screenshot still leaves the code big enough to scan.
+    downscale: () => ({ maxWidth: 1200, maxHeight: 1600, type: "image/png" }),
+  },
 };
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const btn =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium ring-offset-background transition-opacity focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
@@ -87,12 +107,12 @@ function ImageField({
 
   async function upload(picked: File) {
     setBusy("upload");
-    setStatus(`Uploading ${spec.label.toLowerCase()}…`);
+    setStatus(`Uploading ${spec.noun}…`);
     try {
       const file = await downscaleImage(picked, spec.downscale(picked));
       const body = new FormData();
       body.append("file", file);
-      const res = await fetch(`${endpointBase}/${kind}`, { method: "POST", body, credentials: "include" });
+      const res = await fetch(`${endpointBase}/${PATH[kind]}`, { method: "POST", body, credentials: "include" });
       const data = (await res.json().catch(() => ({}))) as { data?: { url: string }; error?: string };
       if (!res.ok || !data.data) {
         const msg = data.error ?? "Could not upload.";
@@ -101,8 +121,8 @@ function ImageField({
         return;
       }
       setUrl(data.data.url);
-      setStatus(`${spec.label} saved.`);
-      toast.success(`${spec.label} saved.`);
+      setStatus(`${capitalise(spec.noun)} saved.`);
+      toast.success(`${capitalise(spec.noun)} saved.`);
       router.refresh();
     } catch {
       setStatus("Network error — please try again.");
@@ -144,7 +164,7 @@ function ImageField({
     setBusy("remove");
     setStatus("");
     try {
-      const res = await fetch(`${endpointBase}/${kind}`, { method: "DELETE", credentials: "include" });
+      const res = await fetch(`${endpointBase}/${PATH[kind]}`, { method: "DELETE", credentials: "include" });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         const msg = data.error ?? "Could not remove.";
@@ -153,8 +173,8 @@ function ImageField({
         return;
       }
       setUrl(null);
-      setStatus(`${spec.label} removed.`);
-      toast.success(`${spec.label} removed.`);
+      setStatus(`${capitalise(spec.noun)} removed.`);
+      toast.success(`${capitalise(spec.noun)} removed.`);
       router.refresh();
     } catch {
       setStatus("Network error — please try again.");
@@ -168,7 +188,22 @@ function ImageField({
     <div className="space-y-2">
       <p className="text-sm font-medium">{spec.label}</p>
 
-      {kind === "background" ? (
+      {kind === "upiQr" ? (
+        url ? (
+          <Image
+            src={url}
+            alt="Your UPI QR"
+            width={176}
+            height={176}
+            unoptimized
+            className="h-44 w-44 rounded-lg border bg-white object-contain p-1"
+          />
+        ) : (
+          <div className="flex h-44 w-44 items-center justify-center rounded-lg border border-dashed bg-muted/40 px-3 text-center">
+            <p className="text-sm text-muted-foreground">No QR picture yet</p>
+          </div>
+        )
+      ) : kind === "background" ? (
         url ? (
           <div
             role="img"
@@ -240,7 +275,7 @@ function ImageField({
           ) : (
             <ImagePlus className="h-4 w-4" aria-hidden="true" />
           )}
-          {url ? `Change ${spec.label.toLowerCase()}` : `Upload ${spec.label.toLowerCase()}`}
+          {url ? `Change ${spec.noun}` : `Upload ${spec.noun}`}
         </label>
         {url ? (
           <button
@@ -339,5 +374,24 @@ export function StoreBackgroundClient({
       {!isOwner && <p className="text-sm text-muted-foreground">Only the owner can change this.</p>}
       <ImageField kind="background" storeName={storeName} initialUrl={initialUrl} isOwner={isOwner} endpointBase="/api/vendor" />
     </div>
+  );
+}
+
+/**
+ * The seller's own UPI QR picture (`Vendor.upiQrUrl`), saved the moment it is
+ * picked. Only an addition to the UPI ID: the ID stays what the store is paid to,
+ * and the QR we draw from it stays the first one buyers see.
+ */
+export function UpiQrUploadClient({
+  storeName,
+  initialUrl,
+  isOwner,
+}: {
+  storeName: string;
+  initialUrl: string | null;
+  isOwner: boolean;
+}) {
+  return (
+    <ImageField kind="upiQr" storeName={storeName} initialUrl={initialUrl} isOwner={isOwner} endpointBase="/api/vendor" />
   );
 }

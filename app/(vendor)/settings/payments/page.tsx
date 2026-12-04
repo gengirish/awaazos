@@ -56,6 +56,8 @@ export default async function PaymentsSettingsPage(props: { searchParams: Promis
         <PaymentMethodsClient
           initialUpiId={vendor.upiId}
           initialUpiName={vendor.upiName}
+          initialUpiQrUrl={vendor.upiQrUrl}
+          storeName={vendor.name}
           initialAcceptPayOnDelivery={settings?.acceptPayOnDelivery ?? true}
           isOwner={isOwner}
           storeKind={storeKind}

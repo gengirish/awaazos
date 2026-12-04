@@ -50,6 +50,7 @@ import {
   StoreSearchEmpty,
   StoreSearchProvider,
 } from "@/components/storefront/StoreSearch";
+import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -258,6 +259,7 @@ export const loadStorefront = cache(async (slug: string) => {
       backgroundUrl: true,
       upiId: true,
       upiName: true,
+      upiQrUrl: true, // the seller's own QR picture, a fallback under ours (never on demo stores)
       plan: true, // these three and the Razorpay columns only decide `payment.online`; only that boolean leaves the server
       planExpiresAt: true,
       trialEndsAt: true,
@@ -1594,6 +1596,9 @@ export async function StorefrontView(props: {
                       linksMobileOnly
                       className="mt-4"
                     />
+                  ) : null}
+                  {vendor.upiQrUrl && !vendor.isDemo ? (
+                    <StoreOwnUpiQr url={vendor.upiQrUrl} payeeName={payeeName} className="mt-4" />
                   ) : null}
                 </div>
               </section>
