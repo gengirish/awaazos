@@ -87,6 +87,9 @@ const envSchema = z.object({
   DEMO_CLAIM_OTP_TEMPLATE: z.string().optional(),
   // Our Instagram account that receives claim-code DMs (without @); unset = Instagram claim not offered.
   DEMO_CLAIM_INSTAGRAM_HANDLE: z.string().optional(),
+  // Store-builder MCP route (app/api/mcp): exact browser origins allowed, comma-separated.
+  // Unset = any request carrying an Origin header is refused (MCP clients send none).
+  MCP_ALLOWED_ORIGINS: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
