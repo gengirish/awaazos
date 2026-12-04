@@ -72,6 +72,16 @@ const envSchema = z.object({
   // Unset → no "Sound familiar?" row on / and every /v/<id> 404s. Those pages are static,
   // so a change needs a redeploy.
   PAIN_REEL_BASE_URL: z.string().optional(),
+  // Store builder (lib/store-builder/, docs/STORE_BUILDER.md). Private Blob store for
+  // uploaded draft images (screenshots hold personal data): never the public store.
+  STORE_BUILDER_BLOB_READ_WRITE_TOKEN: z.string().optional(),
+  // Vision model for extraction; unset = ANTHROPIC_FALLBACK_MODEL.
+  STORE_BUILDER_EXTRACT_MODEL: z.string().optional(),
+  // Limits, read at call time (lib/store-builder/constants.ts). Unset = the defaults there.
+  STORE_DRAFT_TTL_HOURS: z.string().optional(),
+  DEMO_STORE_TTL_DAYS: z.string().optional(),
+  STORE_BUILDER_DAILY_DRAFT_CAP: z.string().optional(),
+  STORE_BUILDER_DAILY_STORE_CAP: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
