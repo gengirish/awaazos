@@ -53,6 +53,7 @@
     "@auth/prisma-adapter": "^2.11.3",
     "@hookform/resolvers": "^7.0.9",
     "@khmyznikov/pwa-install": "0.7.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/client": "^6.3.1",
     "@radix-ui/react-dialog": "^1.1.4",
     "@radix-ui/react-dropdown-menu": "^2.2.1",
