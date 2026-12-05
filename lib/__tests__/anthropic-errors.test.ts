@@ -115,7 +115,7 @@ function toolReply(name: string, input: unknown): Reply {
       id: "msg_test",
       type: "message",
       role: "assistant",
-      model: "claude-sonnet-4-5",
+      model: "claude-sonnet-4-6",
       content: [{ type: "tool_use", id: "toolu_test", name, input }],
       stop_reason: "tool_use",
       stop_sequence: null,
@@ -206,7 +206,7 @@ describe("POST /api/ai/parse-order with SDK errors", () => {
     const res = await parseOrderPOST(orderReq());
     expect(res.status).toBe(200);
     const body = (await res.json()) as { items: { menuItemId: string; qty: number }[]; modelUsed: string };
-    expect(body.modelUsed).toBe("claude-sonnet-4-5");
+    expect(body.modelUsed).toBe("claude-sonnet-4-6");
     expect(body.items.map((i) => [i.menuItemId, i.qty])).toEqual([["mi_chai", 2]]);
     expect([h.haikuCalls, h.sonnetCalls]).toEqual([1, 1]);
   });
@@ -216,7 +216,7 @@ describe("POST /api/ai/parse-order with SDK errors", () => {
     h.sonnet = ORDER_OK;
     const res = await parseOrderPOST(orderReq());
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { modelUsed: string }).modelUsed).toBe("claude-sonnet-4-5");
+    expect(((await res.json()) as { modelUsed: string }).modelUsed).toBe("claude-sonnet-4-6");
   });
 
   it("both tiers fail → 500 Internal server error", async () => {
