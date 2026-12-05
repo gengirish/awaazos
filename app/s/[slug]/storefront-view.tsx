@@ -34,6 +34,7 @@ import { MenuOrder, type MenuOrderCategory } from "@/components/storefront/MenuO
 import { ReadOnlyMenuRow } from "@/components/storefront/ReadOnlyMenuRow";
 import { SortableReadOnlyMenu } from "@/components/storefront/CatalogueSort";
 import { showsCatalogueSort } from "@/lib/catalogue-sort";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderedBadgeText } from "@/lib/item-ordered-count";
 import { loadOrderedCounts } from "@/lib/item-ordered-count-server";
 import { PoweredByFooter } from "@/components/storefront/PoweredByFooter";
@@ -208,6 +209,9 @@ const CONTACT_LINK =
   "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-background px-4 text-sm font-semibold text-foreground shadow-xs transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
 /** Header pill-row pills (Back, Share, Sign in / My orders / Dashboard). */
+/** On any demo store the payment fact says this instead, so the page never promises payment. */
+const DEMO_PAYMENT_TEXT = "Ordering is off (demo)";
+
 const PILL =
   "inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-background/90 px-3.5 text-xs font-semibold text-foreground shadow-xs transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
@@ -243,13 +247,14 @@ export const loadStorefront = cache(async (slug: string) => {
     where: {
       slug,
       isActive: true,
-      settings: { is: { publishStorefront: true } },
+      settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere(),
     },
     select: {
       id: true, // tenant key for server-side checks only; never rendered
       slug: true,
       name: true,
       isDemo: true,
+      demoExpiresAt: true, // set = a store-builder demo store, which the merchant can claim (/claim-store)
       city: true,
       state: true,
       stallType: true,
@@ -688,6 +693,7 @@ function DropSection({
   notesExample,
   deliveryAreas,
   openDropItemId,
+  demo,
 }: {
   view: DropView;
   slug: string;
@@ -704,6 +710,8 @@ function DropSection({
   deliveryAreas: DeliveryArea[];
   /** This drop's row a product link opened (`resolveOpenItem`); null = none. */
   openDropItemId: string | null;
+  /** A demo store: checkout is off (lib/demo-guard.ts refuses its orders on the server). */
+  demo: boolean;
 }) {
   const { drop, visibility, soldOut } = view;
   const headingId = `drop-${drop.id}`;
@@ -842,6 +850,7 @@ function DropSection({
           notesExample={notesExample}
           offers={view.offers}
           initialDetailId={openDropItemId}
+          demo={demo}
           facts={dropDetailFacts({
             handoverText: `${handoverKind} · ${handoverWindow}`,
             deadlineText: orderable ? `Order by ${formatIstDeadline(drop.closesAt, now)}` : null,
@@ -849,7 +858,7 @@ function DropSection({
             pickupNote: types.includes("PICKUP") ? drop.pickupNote : null,
             deliveryAreas,
             deliveryFeePaise: drop.deliveryFeePaise,
-            paymentText: paymentFactText(payment),
+            paymentText: demo ? DEMO_PAYMENT_TEXT : paymentFactText(payment),
           })}
         />
       </div>
@@ -1063,7 +1072,7 @@ export async function StorefrontView(props: {
     online: payment.online,
     fssaiNumber: vendor.settings?.fssaiNumber ?? null,
     ratingText: ratings ? publicRatingText(ratings) : null,
-  });
+  }).map((f) => (vendor.isDemo && f.kind === "payment" ? { ...f, text: DEMO_PAYMENT_TEXT } : f));
   const instagramHandle = vendor.settings?.instagramHandle ?? null;
   const instagramLink = instagramProfileUrl(instagramHandle);
   const community = whatsappCommunityLink(vendor.settings?.whatsappCommunityUrl);
@@ -1128,7 +1137,19 @@ export async function StorefrontView(props: {
 
       {vendor.isDemo ? (
         <p className="relative z-10 bg-awaaz-charcoal px-4 py-2 text-center text-xs font-medium text-white">
-          This is a demo store. Orders placed here are samples and no payment is taken.
+          This is a demo store. Ordering is off and no payment is taken.
+          {/* Store-builder demo stores (demoExpiresAt set) can be claimed by the real merchant after a check. */}
+          {vendor.demoExpiresAt ? (
+            <>
+              {" "}
+              <Link
+                href={`/claim-store/${vendor.slug}`}
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+              >
+                Is this your business? Claim it
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
 
@@ -1406,6 +1427,7 @@ export async function StorefrontView(props: {
                       openDropItemId={
                         openTarget?.kind === "drop" && openTarget.dropId === view.drop.id ? openTarget.dropItemId : null
                       }
+                      demo={vendor.isDemo}
                     />
                   </Searchable>
                 ))}
@@ -1514,6 +1536,7 @@ export async function StorefrontView(props: {
                     notesExample={orderNoteExample}
                     offers={menuOffers}
                     initialDetailId={openTarget?.kind === "menu" ? openTarget.menuItemId : null}
+                    demo={vendor.isDemo}
                     facts={menuDetailFacts({
                       pickup: menuTypes.includes("PICKUP"),
                       delivery: menuTypes.includes("DELIVERY"),
@@ -1521,7 +1544,7 @@ export async function StorefrontView(props: {
                       deliveryAreas,
                       deliveryFeePaise: vendor.settings?.menuDeliveryFeePaise ?? 0,
                       nextSlotLabel: nextMenuSlot ? menuSlotLabel(nextMenuSlot, now) : null,
-                      paymentText: paymentFactText(payment),
+                      paymentText: vendor.isDemo ? DEMO_PAYMENT_TEXT : paymentFactText(payment),
                     })}
                   />
                 ) : null}

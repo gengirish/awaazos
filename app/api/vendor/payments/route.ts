@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { demoStoreResponse } from "@/lib/demo-guard";
 import {
   dropWillTakeOrdersWhere,
   hasPaymentMethod,
@@ -124,6 +125,8 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const ctx = await requireVendorRole("OWNER", undefined, req);
+    // A demo store never connects a way to be paid (lib/demo-guard.ts); before the Razorpay key check.
+    if (ctx.vendor.isDemo) return demoStoreResponse();
     requirePlan(ctx.vendor, "STARTER");
     if (!isSecretBoxConfigured()) return notConfigured();
 

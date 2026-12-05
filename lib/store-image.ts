@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { deleteBlobQuietly, ImageUploadError, readImageUpload } from "@/lib/blob-image";
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { withVendorCookie } from "@/lib/drops-api";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
@@ -57,6 +58,8 @@ export async function uploadStoreImage(req: NextRequest, kind: SellerStoreImageK
   const field = FIELD[kind];
   try {
     const ctx = await requireVendorRole("OWNER", undefined, req);
+    // A demo store never takes a UPI QR (lib/demo-guard.ts); before the upload is read.
+    if (kind === "upiQr" && ctx.vendor.isDemo) return demoStoreResponse();
     // Validated before touching Blob storage — never pay for an upload we reject.
     const { file, ext } = await readImageUpload(req);
 

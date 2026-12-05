@@ -143,6 +143,8 @@ export type MenuOrderProps = {
   initialDetailId?: string | null;
   /** Gallery tiles at 3:4 (clothing stores). */
   portraitTiles?: boolean;
+  /** A demo store: the cart works, checkout is off (CartBar `demo`). */
+  demo?: boolean;
 };
 
 const NO_OFFERS: readonly ResolvedOffer[] = [];
@@ -630,6 +632,7 @@ export function MenuOrder(props: MenuOrderProps) {
           canPay={canPay}
           onCheckout={() => setOpen(true)}
           buttonRef={checkoutRef}
+          demo={props.demo}
         />
       )}
 

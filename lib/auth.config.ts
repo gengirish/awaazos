@@ -48,6 +48,12 @@ export const SIGNED_IN_SECTIONS: ReadonlySet<string> = new Set([
   "receipts",
   "admin",
   "home",
+  // app/approve: the store-builder owner approval screen (lib/store-builder/approvals-server.ts).
+  // The page also checks the session itself and 404s for anyone but the draft's owner.
+  "approve",
+  // app/claim-store: a signed-in merchant verifies and claims a store-builder demo store
+  // (lib/demo-claim-verify-server.ts). The page 404s unless the store is still claimable.
+  "claim-store",
 ]);
 
 export function isSignedInSection(pathname: string): boolean {
@@ -92,6 +98,9 @@ export function isPublicPath(pathname: string): boolean {
   // Rider "Delivered" links (/d/<token>). The route 404s unless the token
   // matches a Transaction.riderToken, so this allowlist exposes nothing on its own.
   if (pathname.startsWith("/d/")) return true;
+  // Store-builder draft previews (/preview/<draftId>.<token>, lib/store-builder/preview-token.ts):
+  // read-only, 404 unless the HMAC token matches an open, unexpired draft. Grants no approval.
+  if (pathname.startsWith("/preview/")) return true;
   // Storefront write paths (place order, submit UTR). Same opt-in gate: every
   // handler under /api/s/ 404s unless the vendor has publishStorefront = true.
   if (pathname.startsWith("/api/s/")) return true;

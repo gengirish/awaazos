@@ -12,6 +12,8 @@ import type { FulfilmentMode, StallType } from "@prisma/client";
 import { z } from "zod";
 
 import { STORE_NAME_MAX } from "@/lib/store-name";
+import { STORE_TAGLINE_MAX } from "@/lib/store-tagline";
+import { STORE_THEMES } from "@/lib/store-theme";
 
 export const DEMO_UPI_ID = "demo@upi";
 export const DEMO_NAME_SUFFIX = " (DEMO)";
@@ -26,6 +28,8 @@ export const DEMO_MAX_PRICE_PAISE = 10_000_000;
 const MAX_ITEMS = 100;
 const MAX_ORDERS = 50;
 const MAX_LINE_QTY = 99;
+/** `MenuItem.description` is VarChar(200). */
+export const ITEM_DESCRIPTION_MAX = 200;
 
 /**
  * Outreach category → StallType, shown as the store-type chip on /s/<slug>.
@@ -129,6 +133,8 @@ const itemSchema = z
       .optional(),
     price_paise: paise(DEMO_MAX_PRICE_PAISE).refine((n) => n > 0, "must be more than 0"),
     category: z.string().trim().min(1).max(40).optional(),
+    /** One line for buyers under the name (`MenuItem.description`). */
+    description: z.string().trim().min(1).max(ITEM_DESCRIPTION_MAX).optional(),
   })
   .strict();
 
@@ -160,6 +166,14 @@ export const demoStoreCreateSchema = z
           .max(STORE_NAME_MAX - DEMO_NAME_SUFFIX.length),
         category: z.enum(Object.keys(DEMO_CATEGORIES) as [DemoCategory, ...DemoCategory[]]).default("general"),
         area: z.string().trim().min(1).max(120).optional(),
+        /** `VendorSettings.tagline`, lib/store-tagline.ts rules: one line, 2–120 characters. */
+        tagline: z
+          .string()
+          .transform((s) => s.replace(/\s+/g, " ").trim())
+          .pipe(z.string().min(2).max(STORE_TAGLINE_MAX))
+          .optional(),
+        /** `VendorSettings.theme` (lib/store-theme.ts); omitted → the column default, orange. */
+        theme: z.enum(STORE_THEMES).optional(),
         instagram: z.string().trim().min(1).max(120).optional(),
         display_phone: z
           .string()

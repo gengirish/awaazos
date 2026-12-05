@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { ReactNode } from "react";
 
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { effectiveDropStatus } from "@/lib/drops";
 import { formatFulfilmentWindow, formatIstDayLabel, formatIstTime } from "@/lib/drops-time";
 import { fulfilmentModeLabel, OG_COLORS as C, Price, storeLogoDataUrl, truncate } from "@/lib/og-parts";
@@ -79,7 +80,7 @@ export type ShareCardData = {
 
 async function loadCard(slug: string, now: Date): Promise<ShareCardData | null> {
   const vendor = await prisma.vendor.findFirst({
-    where: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+    where: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     select: {
       id: true,
       name: true,

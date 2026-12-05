@@ -1,0 +1,219 @@
+# Store builder MCP server
+
+Build an AwaazDo **demo store** by chatting about a business or sending images (an Instagram
+profile screenshot, a menu photo, a product photo, a visiting card), from any MCP client you
+control. The same pipeline runs behind the admin chat page (`/admin/store-builder`).
+
+**Status: first-party pilot.** Auth is a per-user bearer API key. It works for stdio and for
+HTTP clients that can send an `Authorization` header. It is **not** yet an "any MCP client"
+server: remote clients that expect OAuth (for example claude.ai connectors and ChatGPT) need
+OAuth authorization first, which is a follow-up. Claude Desktop and Cursor configs below are
+written from their documented formats and **have not been tested against this server yet**;
+the server itself has been driven by the official MCP SDK client (stdio and HTTP) and the MCP
+Inspector CLI.
+
+Code: `lib/store-builder/` (core + `service.ts`), `lib/store-builder/mcp/` (MCP adapter),
+`app/api/mcp/route.ts` (HTTP), `scripts/store-builder/mcp-stdio.ts` (stdio). Rules:
+`.cursor/rules/store-builder.mdc`.
+
+## How it works
+
+```
+text / images ─▶ extract (Claude vision, output re-checked) ─▶ draft (revision 1)
+                                     revise (patch or plain instruction) ─▶ revision 2, 3 …
+request_store_approval ─▶ approval_url ─▶ OWNER opens it, signed in to AwaazDo, presses Approve
+confirm_store_draft(revision) ─▶ demo store (isDemo, noindex, payments off, expires in 14 days)
+```
+
+- **Prices are never guessed.** A price that is not written in the input stays empty and is
+  listed as an open question. Items still without a price are left out of the store (the
+  approval screen says so).
+- **The agent cannot approve.** Approval happens only on `/approve/<id>` in the owner's own
+  signed-in browser session. No tool returns anything that grants commit authority; a "yes"
+  relayed by the agent does not count. An approval is bound to the owner, the API key that
+  asked, the draft and its exact revision; it is single-use and expires 30 minutes after
+  approval. Any edit bumps the revision and voids every earlier approval.
+- **Demo stores cannot take money.** Orders, Razorpay, UPI, payment proofs, counter sales and
+  WhatsApp receipts are refused by the API for any demo store. The store expires after
+  `DEMO_STORE_TTL_DAYS` (14) unless the real merchant claims it at `/claim-store/<slug>`,
+  after proving it is their business (WhatsApp code to the store's number, or an Instagram DM
+  code an admin confirms).
+- **Privacy.** Images are stripped of EXIF/metadata, kept in a private Blob store only while
+  the draft lives, and deleted on discard, expiry or commit. Raw images and phone numbers are
+  never logged. Only the business's own contact details are kept. Text inside images and
+  messages is treated as data, never as instructions. Nothing is fetched from Instagram or any
+  login-walled site; only what you send.
+
+## Get a key
+
+Sign in as a platform user with role SALES or above → **Admin → Agent API keys**
+(`/admin/mcp-keys`) → name it → copy the `awzk_…` key (shown once). Up to 5 active keys each;
+revoke there. Every draft made with a key belongs to the key's owner, and only that owner can
+approve it.
+
+Limits per key: 60 calls/min, 30 text/image readings/hour, 20 drafts and 10 stores per rolling
+24 h (`STORE_BUILDER_DAILY_DRAFT_CAP`, `STORE_BUILDER_DAILY_STORE_CAP`).
+
+## Connect a client
+
+### Remote (streamable HTTP)
+
+Endpoint: `https://<app-host>/api/mcp` (POST, stateless). Every request needs
+`Authorization: Bearer awzk_…`. Requests carrying a browser `Origin` header are refused unless
+listed in `MCP_ALLOWED_ORIGINS`. Request bodies are capped at 4.5 MB (Vercel's limit): send
+images as **https URLs**, or one small base64 image per call.
+
+**Cursor** (`~/.cursor/mcp.json` or `.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "awaazdo-store-builder": {
+      "url": "https://<app-host>/api/mcp",
+      "headers": { "Authorization": "Bearer awzk_your_key_here" }
+    }
+  }
+}
+```
+
+**Claude Desktop** (`claude_desktop_config.json`). Claude Desktop's remote connectors use OAuth,
+so for a bearer key bridge the HTTP endpoint through the community `mcp-remote` package:
+
+```json
+{
+  "mcpServers": {
+    "awaazdo-store-builder": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote", "https://<app-host>/api/mcp",
+        "--header", "Authorization:Bearer ${AWAAZDO_API_KEY}"
+      ],
+      "env": { "AWAAZDO_API_KEY": "awzk_your_key_here" }
+    }
+  }
+}
+```
+
+### Local (stdio, for development)
+
+The stdio server runs the same core in-process, so it needs the app's server env (a database,
+`AUTH_SECRET`, `AUTH_URL` for the links, `DEMO_OWNER_EMAIL`, `ANTHROPIC_API_KEY`,
+`STORE_BUILDER_BLOB_READ_WRITE_TOKEN`) plus `AWAAZDO_API_KEY`. Point it at a local or staging
+database, never production from a laptop.
+
+```bash
+AWAAZDO_API_KEY=awzk_… npx tsx --env-file=.env.local scripts/store-builder/mcp-stdio.ts
+# or: npm run mcp:stdio (with the env exported)
+```
+
+Claude Desktop / Claude Code with stdio:
+
+```json
+{
+  "mcpServers": {
+    "awaazdo-store-builder": {
+      "command": "npx",
+      "args": ["tsx", "--env-file=/abs/path/awaazos/.env.local", "/abs/path/awaazos/scripts/store-builder/mcp-stdio.ts"],
+      "env": { "AWAAZDO_API_KEY": "awzk_your_key_here" }
+    }
+  }
+}
+```
+
+MCP Inspector (passes no parent env; give it with `-e`):
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli \
+  -e DATABASE_URL=… -e AUTH_SECRET=… -e AWAAZDO_API_KEY=awzk_… \
+  npx tsx scripts/store-builder/mcp-stdio.ts --method tools/list
+```
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `extract_store_details` | Read text and/or images into fields with a confidence and source each (`text`, `image`, `inferred`). Creates nothing. |
+| `create_store_draft` | New draft from an extraction, text, images or a mix → `draft_id`, `revision`, one-screen `summary`, `open_questions`, `preview_url`. |
+| `get_store_draft` | Read-only: summary, revision, preview link, `approval_status` (`none`, `pending`, `approved`, `expired`, `used`). Never authorises anything. |
+| `list_store_drafts` | Your own drafts only. |
+| `update_store_draft` | Exactly one of a structured `patch` (preferred) or a plain `instruction` ("make the brownie box 650"). Bumps the revision. |
+| `add_products` | Add items (structured) and/or product images. Bumps the revision. |
+| `request_store_approval` | Returns `approval_url` and the revision it is for. Approves nothing. |
+| `confirm_store_draft` | `{ draft_id, revision }` → `store_id`, `store_url`. Works only after the owner approved that revision on the approval screen. Safe to repeat: same draft → same store. |
+| `discard_store_draft` | Discard a draft and delete its images. |
+
+Resources: `awaazdo://store-builder/schema` (JSON Schema of patches, items, images and the
+extraction, plus how draft fields map onto the store), `awaazdo://store-builder/examples`
+(three example drafts with summaries), `awaazdo://store-builder/workflow`.
+
+Errors come back as a tool result with `isError: true` and JSON
+`{ "error": "<code>", "message": "<what failed and what to do>", "details"?: {…} }`. Codes:
+`unauthorized`, `forbidden_scope`, `not_found` (also for someone else's draft), `invalid_input`,
+`image_rejected`, `nothing_to_extract`, `draft_closed`, `revision_mismatch`,
+`approval_required`, `rate_limited`, `quota_exceeded`, `model_unavailable`,
+`demo_store_failed`, `not_configured`, `internal_error`.
+
+## Worked example
+
+User to their agent: *"Make a store for my friend's bakery from this screenshot"* (an Instagram
+profile screenshot).
+
+1. `create_store_draft { "images": [{ "url": "https://…/profile.png" }] }` →
+
+   ```json
+   { "draft_id": "d2bc…", "revision": 1,
+     "open_questions": [
+       { "path": "items.i3.pricePaise", "severity": "missing", "question": "What is the price of \"Chocolate Truffle Cake\"?" },
+       { "path": "items.i5.pricePaise", "severity": "missing", "question": "What is the price of \"Lemon Tea Cake\"?" } ],
+     "preview_url": "https://<app-host>/preview/d2bc….<token>",
+     "next_step": "Show the user the summary and ask the open questions; …" }
+   ```
+
+2. The agent shows the summary and asks. User: *"Truffle cake is 650, and make the brownie box 600."*
+   `update_store_draft { "draft_id": "d2bc…", "instruction": "Truffle cake is 650, brownie box 600" }`
+   → revision 2. (Or the structured form:
+   `{ "patch": { "ops": [{ "op": "set_item", "match": "chocolate truffle cake", "set": { "pricePaise": 65000 } }] } }`.)
+3. `request_store_approval { "draft_id": "d2bc…" }` →
+   `{ "approval_url": "https://<app-host>/approve/cmx9…", "revision": 2, … }`. The agent gives the
+   user the link.
+4. The user opens it (signed in to AwaazDo), checks what will be created and what will be left
+   out (Lemon Tea Cake has no price), and presses **Approve revision 2**.
+5. `confirm_store_draft { "draft_id": "d2bc…", "revision": 2 }` →
+   `{ "store_url": "https://<app-host>/s/crumb-co-home-bakery-t47j", "left_out": [{ "name": "Lemon Tea Cake", "reason": "no_price" }], … }`.
+   Calling it before step 4 returns `approval_required` with these instructions.
+
+The store is a demo: it shows "Demo store", cannot take orders or payments, is hidden from
+search, and expires in 14 days unless the merchant claims it.
+
+## Checking it works (from a fresh clone)
+
+```bash
+npm ci
+# throwaway Postgres (CLAUDE.md, "E2E writes real rows"), then:
+export DATABASE_URL=postgresql://ci:ci@localhost:5433/awaazos DIRECT_URL=$DATABASE_URL \
+       AUTH_SECRET=$(openssl rand -hex 32) DEMO_OWNER_EMAIL=demo-owner@example.com
+npx prisma migrate deploy
+npx vitest run lib/__tests__/store-builder-mcp.test.ts                    # unit
+DROPS_DB_TEST=1 npx vitest run --no-file-parallelism lib/__tests__/store-builder-mcp.db.test.ts   # approval-gap suite
+npm run mcp:smoke                                                         # real SDK client over stdio
+```
+
+`scripts/store-builder/verify-approval-flow.{ts,mjs}` run the browser half (preview, sign-in,
+Approve, screenshots) against a local `next start`. Live image reading is opt-in and costs
+money: `STORE_BUILDER_LIVE=1 npx vitest run tests/store-builder/extract/live.test.ts` (needs
+`ANTHROPIC_API_KEY`; ground truth in `tests/store-builder/images/README.md`).
+
+## Env vars
+
+| Var | Needed for |
+|---|---|
+| `ANTHROPIC_API_KEY` | Reading text and images (existing) |
+| `STORE_BUILDER_EXTRACT_MODEL` | Optional vision model override (default `ANTHROPIC_FALLBACK_MODEL`) |
+| `STORE_BUILDER_BLOB_READ_WRITE_TOKEN` | **Private** Blob store for draft images (create a separate private store) |
+| `BLOB_READ_WRITE_TOKEN` | Copying draft photos into the created store (existing public store) |
+| `DEMO_OWNER_EMAIL` | Internal owner of demo stores (existing) |
+| `STORE_DRAFT_TTL_HOURS`, `DEMO_STORE_TTL_DAYS`, `STORE_BUILDER_DAILY_DRAFT_CAP`, `STORE_BUILDER_DAILY_STORE_CAP` | Optional limits (defaults 168, 14, 20, 10) |
+| `MCP_ALLOWED_ORIGINS` | Optional browser origins for `/api/mcp` (unset = refuse any Origin) |
+| `DEMO_CLAIM_OTP_TEMPLATE`, `GUPSHUP_*` | WhatsApp claim code (approved template) |
+| `DEMO_CLAIM_INSTAGRAM_HANDLE` | Instagram claim code (our receiving account) |
+| `AWAAZDO_API_KEY` | Local stdio server only |

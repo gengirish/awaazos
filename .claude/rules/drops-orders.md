@@ -93,6 +93,10 @@ file on the second (iOS drops the gesture across a fetch). Shared Satori parts: 
   Connect flow (Razorpay's co-branded onboarding), so there is no separate referral link. Connect starts
   from Settings → Payments or from setup's payment step and comes back to the one it started from: a fixed
   name (`?return=onboarding`, then a cookie scoped to the callback), never a URL (`lib/razorpay-connect.ts`).
+- **A demo store (`Vendor.isDemo`) never takes an order or a payment**, enforced in the routes (`lib/demo-guard.ts`,
+  403 `demo_store`, before any write or Razorpay / Gupshup call): storefront and menu orders, Razorpay start / verify,
+  "I've paid" and screenshots, counter sales, `receipts/send`, Razorpay keys and Connect, a new UPI id, the UPI QR.
+  Sample orders are written by Prisma and finishing them stays open; claiming lifts it and turns no payment on.
 - **"I've paid" never marks an order paid.** The buyer sees "Payment done?" with a screenshot picker
   (`PaidClaimForm`), or one "Payment done" button with no private Blob store. A direct UPI payment is
   invisible to us, so this signal stays: it is what keeps a drop's stock held. `POST /api/s/[slug]/orders/[token]/utr` records

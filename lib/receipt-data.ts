@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { Prisma } from "@prisma/client";
 
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { prisma } from "@/lib/prisma";
 import { vendorLocationLine, publicReceiptUrl, type ReceiptView } from "@/lib/receipt";
 import { appBaseUrl } from "@/lib/storefront-razorpay";
@@ -164,7 +165,7 @@ export async function loadVendorReceipt(
 export async function loadPublicReceipt(token: string): Promise<ReceiptView | null> {
   if (!token || token.length > 64) return null;
   const row = await prisma.transaction.findFirst({
-    where: { receipt: { is: { publicToken: token } }, vendor: { isActive: true } },
+    where: { receipt: { is: { publicToken: token } }, vendor: { isActive: true, ...notExpiredDemoWhere() } },
     select: RECEIPT_TX_SELECT,
   });
   return row ? toView(row, token, appBaseUrl()) : null;

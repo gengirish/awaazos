@@ -72,6 +72,24 @@ const envSchema = z.object({
   // Unset → no "Sound familiar?" row on / and every /v/<id> 404s. Those pages are static,
   // so a change needs a redeploy.
   PAIN_REEL_BASE_URL: z.string().optional(),
+  // Store builder (lib/store-builder/, docs/STORE_BUILDER_MCP.md). Private Blob store for
+  // uploaded draft images (screenshots hold personal data): never the public store.
+  STORE_BUILDER_BLOB_READ_WRITE_TOKEN: z.string().optional(),
+  // Vision model for extraction; unset = ANTHROPIC_FALLBACK_MODEL.
+  STORE_BUILDER_EXTRACT_MODEL: z.string().optional(),
+  // Limits, read at call time (lib/store-builder/constants.ts). Unset = the defaults there.
+  STORE_DRAFT_TTL_HOURS: z.string().optional(),
+  DEMO_STORE_TTL_DAYS: z.string().optional(),
+  STORE_BUILDER_DAILY_DRAFT_CAP: z.string().optional(),
+  STORE_BUILDER_DAILY_STORE_CAP: z.string().optional(),
+  // Store-builder demo store claim (lib/demo-claim-verify-server.ts). Id of the approved Gupshup
+  // WhatsApp template whose one parameter {{1}} is the code; unset = the WhatsApp code is not offered.
+  DEMO_CLAIM_OTP_TEMPLATE: z.string().optional(),
+  // Our Instagram account that receives claim-code DMs (without @); unset = Instagram claim not offered.
+  DEMO_CLAIM_INSTAGRAM_HANDLE: z.string().optional(),
+  // Store-builder MCP route (app/api/mcp): exact browser origins allowed, comma-separated.
+  // Unset = any request carrying an Origin header is refused (MCP clients send none).
+  MCP_ALLOWED_ORIGINS: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

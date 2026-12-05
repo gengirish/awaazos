@@ -50,6 +50,11 @@ model Vendor {
   // claims it; excluded from platform metrics and subscriptions; noindex.
   isDemo             Boolean   @default(false)
   demoExternalRef    String?   @unique // The outreach workflow's idempotency key; kept after claim
+  // Store-builder demo stores (lib/store-builder/) only: past this instant the store is
+  // treated as gone on every read (storefront 404) and the daily retention cron deletes it,
+  // unless the merchant claimed it first (claim clears isDemo and this). Null = never expires
+  // (the outreach demo stores made by POST /api/internal/demo-stores).
+  demoExpiresAt      DateTime?
   // The store whose referral link this store signed up through (lib/referral.ts).
   // Set once at sign-up, never changed. Null = not referred.
   referredByVendorId String?
@@ -60,34 +65,35 @@ model Vendor {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  menuItems             MenuItem[]
-  itemVariants          ItemVariant[]
-  stockPurchases        StockPurchase[]
-  expenses              Expense[]
-  menuItemImages        MenuItemImage[]
-  transactions          Transaction[]
-  receipts              Receipt[]
-  staff                 StaffMember[]
-  settings              VendorSettings?
-  dailySummaries        DailySummary[]
-  billSequences         BillSequence[]
-  voiceParseLogs        VoiceParseLog[]
-  drops                 Drop[]
-  pushSubscriptions     PushSubscription[]
-  subscriptionEvents    SubscriptionEvent[]
-  offers                Offer[]
-  demoHandovers         DemoHandover[]
-  demoPipeline          DemoPipeline?
-  communities           CommunityMember[]
-  referredBy            Vendor?              @relation("VendorReferrals", fields: [referredByVendorId], references: [id], onDelete: SetNull)
-  referrals             Vendor[]             @relation("VendorReferrals")
-  referralRewardsEarned ReferralReward[]     @relation("ReferralRewardReferrer")
-  referralRewardFrom    ReferralReward?      @relation("ReferralRewardReferred")
-  referralCredits       ReferralCredit[]
-  orderFeedback         OrderFeedback[]
-  ownerSurveyResponse   OwnerSurveyResponse?
-  supportAccessGrants   SupportAccessGrant[]
-  affiliateReferral     AffiliateReferral?
+  menuItems              MenuItem[]
+  itemVariants           ItemVariant[]
+  stockPurchases         StockPurchase[]
+  expenses               Expense[]
+  menuItemImages         MenuItemImage[]
+  transactions           Transaction[]
+  receipts               Receipt[]
+  staff                  StaffMember[]
+  settings               VendorSettings?
+  dailySummaries         DailySummary[]
+  billSequences          BillSequence[]
+  voiceParseLogs         VoiceParseLog[]
+  drops                  Drop[]
+  pushSubscriptions      PushSubscription[]
+  subscriptionEvents     SubscriptionEvent[]
+  offers                 Offer[]
+  demoHandovers          DemoHandover[]
+  demoPipeline           DemoPipeline?
+  demoClaimVerifications DemoClaimVerification[]
+  communities            CommunityMember[]
+  referredBy             Vendor?                 @relation("VendorReferrals", fields: [referredByVendorId], references: [id], onDelete: SetNull)
+  referrals              Vendor[]                @relation("VendorReferrals")
+  referralRewardsEarned  ReferralReward[]        @relation("ReferralRewardReferrer")
+  referralRewardFrom     ReferralReward?         @relation("ReferralRewardReferred")
+  referralCredits        ReferralCredit[]
+  orderFeedback          OrderFeedback[]
+  ownerSurveyResponse    OwnerSurveyResponse?
+  supportAccessGrants    SupportAccessGrant[]
+  affiliateReferral      AffiliateReferral?
 
   @@index([slug])
   @@index([referredByVendorId])
@@ -773,6 +779,8 @@ model User {
   staffMemberships    StaffMember[]
   pushSubscriptions   PushSubscription[]
   passwordResetTokens PasswordResetToken[]
+  mcpApiKeys          McpApiKey[]
+  storeDrafts         StoreDraft[]
 
   @@index([email])
   @@map("users")
@@ -1361,4 +1369,157 @@ model SupportAccessLog {
   @@index([vendorId, createdAt])
   @@index([grantId])
   @@map("support_access_logs")
+}
+
+// ─── STORE BUILDER (chat / image → demo store, served over MCP) ─────
+// lib/store-builder/. A draft is built from text and images, revised, then turned into
+// a demo store (lib/demo-store.ts createDemoStore) only after its owner approves that exact
+// revision on an authenticated AwaazDo screen. Nothing here runs on a timer: expiry is
+// computed on read and the daily retention cron deletes what has expired.
+
+// A per-user key for the store-builder MCP server. Only the SHA-256 is stored; the key is
+// shown once. The key's owner (userId) is the tenant: every draft made with it belongs to them.
+model McpApiKey {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String    @db.VarChar(60)
+  keyHash       String    @unique // sha256 hex of the full key
+  keyPrefix     String    @db.VarChar(16) // first characters, for the key list ("awzk_3f9a…")
+  scopes        String[]  @default(["demo_store:create"])
+  // Per-key daily caps; null = the defaults in lib/store-builder/constants.ts.
+  dailyDraftCap Int?
+  dailyStoreCap Int?
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  drafts    StoreDraft[]
+  approvals StoreDraftApproval[]
+
+  @@index([userId])
+  @@map("mcp_api_keys")
+}
+
+enum StoreDraftStatus {
+  OPEN
+  COMMITTED
+  DISCARDED
+}
+
+model StoreDraft {
+  id                String           @id @default(cuid())
+  ownerUserId       String
+  owner             User             @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  // The key that made it; null = made on the admin chat page (signed-in session).
+  apiKeyId          String?
+  apiKey            McpApiKey?       @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  channel           String           @db.VarChar(12) // "mcp" | "web_chat"
+  status            StoreDraftStatus @default(OPEN)
+  // Bumped by every edit; an approval is valid only for the revision it names.
+  revision          Int              @default(1)
+  draft             Json // StoreDraftData (lib/store-builder/types.ts), the current revision
+  // The preview link is HMAC(AUTH_SECRET, id + nonce); only the nonce is stored. A new nonce kills old links.
+  previewNonce      String
+  expiresAt         DateTime
+  committedVendorId String?          @unique
+  committedAt       DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  revisions StoreDraftRevision[]
+  images    StoreDraftImage[]
+  approvals StoreDraftApproval[]
+
+  @@index([ownerUserId, createdAt])
+  @@index([apiKeyId, createdAt])
+  @@index([expiresAt])
+  @@map("store_drafts")
+}
+
+// Version history: one row per revision, the full draft as it was.
+model StoreDraftRevision {
+  id        String     @id @default(cuid())
+  draftId   String
+  draft     StoreDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  revision  Int
+  data      Json
+  source    String     @db.VarChar(20) // create | patch | instruction | add_products | image
+  note      String?    @db.VarChar(200)
+  createdAt DateTime   @default(now())
+
+  @@unique([draftId, revision])
+  @@map("store_draft_revisions")
+}
+
+// An uploaded image (EXIF stripped) in the private Blob store. Lives only as long as the
+// draft: deleted on discard, on expiry, and (unless promoted to the store's logo or an item
+// photo) on commit.
+model StoreDraftImage {
+  id        String     @id @default(cuid())
+  draftId   String
+  draft     StoreDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  blobUrl   String
+  mime      String     @db.VarChar(20)
+  bytes     Int
+  sha256    String     @db.VarChar(64)
+  width     Int?
+  height    Int?
+  createdAt DateTime   @default(now())
+
+  @@index([draftId])
+  @@map("store_draft_images")
+}
+
+enum StoreApprovalStatus {
+  PENDING
+  APPROVED
+  USED
+}
+
+// The owner's yes to one revision of one draft, recorded only by the authenticated approval
+// screen (or a verified first-party chat), never by an API-key call. Single use. Valid for
+// that revision, that owner and that key only; an edit makes it stale (revision mismatch).
+model StoreDraftApproval {
+  id                String              @id @default(cuid())
+  draftId           String
+  draft             StoreDraft          @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  revision          Int
+  ownerUserId       String // the tenant the request was made for
+  apiKeyId          String? // the key that asked; confirm must come from the same key
+  apiKey            McpApiKey?          @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  status            StoreApprovalStatus @default(PENDING)
+  requestExpiresAt  DateTime // the approval link stops working after this
+  reviewerUserId    String?
+  channel           String?             @db.VarChar(12) // "web" | "whatsapp"
+  approvedAt        DateTime?
+  approvalExpiresAt DateTime? // approvedAt + 30 min by default
+  usedAt            DateTime?
+  createdAt         DateTime            @default(now())
+
+  @@index([draftId, revision])
+  @@map("store_draft_approvals")
+}
+
+// Proof that the person claiming a store-builder demo store runs that business: a one-time
+// code sent to the store's WhatsApp number, or a code the merchant DMs from the store's
+// Instagram account (an ADMIN confirms it arrived). Only the code's SHA-256 is stored.
+model DemoClaimVerification {
+  id             String    @id @default(cuid())
+  vendorId       String
+  vendor         Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  claimantUserId String
+  method         String    @db.VarChar(20) // whatsapp_otp | instagram_code
+  codeHash       String
+  targetLast4    String?   @db.VarChar(4)
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  verifiedBy     String? // "otp" or "admin:<User.id>"
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([vendorId, createdAt])
+  @@index([claimantUserId])
+  @@map("demo_claim_verifications")
 }
