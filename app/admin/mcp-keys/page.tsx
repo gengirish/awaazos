@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BRAND_NAME } from "@/lib/brand";
@@ -36,19 +35,14 @@ export default async function McpKeysPage() {
   const atCap = activeMine >= MAX_ACTIVE_KEYS_PER_USER;
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to API keys
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Outreach</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Agent API keys</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Agent API keys</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           An AI agent uses one of these keys to build demo stores in your name through the {BRAND_NAME} store builder.
           Each key can make a limited number of drafts and stores a day, and every store still needs your approval
           before it goes live. You can have {MAX_ACTIVE_KEYS_PER_USER} active keys.
         </p>
-        <AdminNav current="/admin/mcp-keys" superAdmin={user.role === "SUPER_ADMIN"} sales={user.role === "SALES"} />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl space-y-8">
@@ -69,7 +63,7 @@ export default async function McpKeysPage() {
         <KeyList title="Your keys" headingId="mine-heading" keys={mine} showOwner={false} />
         {manageAll ? <KeyList title="Everyone else's keys" headingId="others-heading" keys={others} showOwner /> : null}
       </main>
-    </div>
+    </>
   );
 }
 

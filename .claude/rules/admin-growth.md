@@ -39,12 +39,28 @@ Once sent, the form answers with a film for the top pain (`lib/survey-film.ts`):
 in Settings the Help film the kitchen Reel is cut from, when the store is offered it. A pain no film shows keeps the
 plain thank-you. Only published files go into the page; nothing about the answers comes back from the server.
 
+## Admin shell and Today (`/admin`)
+
+- **Sidebar** (`app/admin/layout.tsx`, `components/admin/AdminSidebar.tsx`): every `/admin/*` page shares it. Which links a
+  role sees is the one table in `lib/admin-nav.ts`, which must mirror each page's own `requirePlatformRole` guard (the layout
+  only checks SALES+; pages keep their guards; `e2e/admin-access.spec.ts` asserts sidebar = server). A new admin page joins
+  that table and the spec. Badges (at risk, pipeline queue, Instagram claims) are `unstable_cache` 60 s, only for links the role
+  sees (`lib/admin-nav-badges-server.ts`). No `loading.tsx` under `app/admin`: it would turn the role 404 into a 200.
+- **Today** (`app/admin/page.tsx`, rules in the header of `lib/admin-today.ts`): every number is derived from the loaders
+  `/admin/metrics` uses (`getAdminMetrics`, `loadOrderFunnel`, `loadSellerHeartbeat`, with `days` 7 or 30 via `?period=`), so
+  the two pages agree for 7 days. Each section streams in its own `<Suspense>` after the role check and shows its own error
+  (`settle`). SUPER_ADMIN: four cards (free access ending = `trialEndsAt` within 30 days while `billingAccess` is "trial"),
+  Nudge / Nudge all (a dialog of one wa.me link per store; nothing opens or sends by itself) and Ctrl/Cmd+K search
+  (`GET /api/admin/search`, SUPER_ADMIN, stores via `listAdminVendors`, orders by AWZ bill prefix, no contact fields, Zod in
+  and out, `ApiResponse<T>` from `lib/api-response.ts`). ADMIN: no free-access card, nudges or search. SALES: their own
+  demo-store tiles and queue and their earnings only (`loadSalesToday`).
+
 ## Admin decision pages (`/admin/metrics`, `/admin/bets`)
 
 Platform ADMIN, read on page render only (no timers, no polling). Design notes: `docs/admin-redesign/`.
 
 - `/admin/metrics` has the weekly cards, the order leak map (`lib/order-funnel.ts`) and the seller heartbeat (`lib/seller-heartbeat.ts`).
-  All windows are the last 7 complete IST days.
+  All windows are the last 7 complete IST days (`ADMIN_METRICS_CONFIG.windowDays`).
 - `/admin/bets` has three parts:
   - the Bet Board: `AdminBet`, a hypothesis tied to one metric key in `BET_METRICS` (`lib/admin-bets.ts`), the same 7-day numbers as `/admin/metrics`;
   - the GTM timeline: 60 days of paid bills and GMV, with `AdminTimelineMarker` rows plus derived demo-created and first-paid markers (`lib/gtm-timeline.ts`);

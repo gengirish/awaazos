@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { AskSupportAccessButton } from "@/components/admin/AskSupportAccessButton";
 import { FreeAccessForm } from "@/components/admin/FreeAccessForm";
 import { StoreContactCard } from "@/components/admin/StoreContactCard";
@@ -85,18 +84,13 @@ export default async function AdminVendorsPage(props: { searchParams: Promise<{ 
   const maxYmd = freeAccessMaxYmd(now);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#stores" className="sr-only focus:not-sr-only">
-        Skip to stores
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Platform admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Stores</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Stores</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Let a store use {BRAND_NAME} free until a date you pick, set its own price using what its owner told us in
           the survey, or ask its owner for feedback.
         </p>
-        <AdminNav current="/admin/vendors" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl">
@@ -206,6 +200,6 @@ export default async function AdminVendorsPage(props: { searchParams: Promise<{ 
           ) : null}
         </section>
       </main>
-    </div>
+    </>
   );
 }

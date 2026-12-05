@@ -226,6 +226,12 @@ export const STALLED_LABEL: Record<StalledFilter, string> = {
   started: "Started, not paid",
 };
 
+/** How far an unpaid order got, in words (/admin/metrics leak map and /admin Today). */
+export function stalledStageLabel(o: Pick<StalledOrder, "stage" | "payOnDelivery">): string {
+  if (o.stage === "not_started") return "Didn't start paying";
+  return o.payOnDelivery ? "Pay on delivery, not collected" : "Started paying, not paid";
+}
+
 export function parseStalledFilter(raw: string | string[] | undefined): StalledFilter | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return STALLED_FILTERS.find((f) => f === value) ?? null;

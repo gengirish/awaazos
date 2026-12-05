@@ -17,7 +17,12 @@ import { createVendorSession } from "./helpers/vendor";
 type AdminRole = Exclude<UserRole, "USER">;
 
 const ADMIN_PAGES: readonly { path: string; open: readonly AdminRole[] }[] = [
+  { path: "/admin", open: ["SALES", "ADMIN", "SUPER_ADMIN"] },
   { path: "/admin/demo-stores", open: ["SALES", "ADMIN", "SUPER_ADMIN"] },
+  { path: "/admin/store-builder", open: ["SALES", "ADMIN", "SUPER_ADMIN"] },
+  { path: "/admin/mcp-keys", open: ["SALES", "ADMIN", "SUPER_ADMIN"] },
+  { path: "/admin/demo-claims", open: ["ADMIN", "SUPER_ADMIN"] },
+  { path: "/admin/affiliates", open: ["SUPER_ADMIN"] },
   { path: "/admin/demo-stores/new", open: ["SALES", "ADMIN", "SUPER_ADMIN"] },
   { path: "/admin/earnings", open: ["SALES", "SUPER_ADMIN"] },
   { path: "/admin/metrics", open: ["ADMIN", "SUPER_ADMIN"] },
@@ -55,6 +60,17 @@ test.describe("admin pages by platform role", () => {
           const allowed = open.includes(role);
           expect(res?.status(), `${role} → ${path}`).toBe(allowed ? 200 : 404);
           if (allowed) await expect(page.getByRole("heading", { level: 1 }).first(), path).toBeVisible();
+        }
+
+        // The sidebar links a page exactly when the server lets this role open it.
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.goto("/admin");
+        const sidebar = page.getByRole("navigation", { name: "Admin sections" });
+        for (const { path, open } of ADMIN_PAGES) {
+          if (path === "/admin/demo-stores/new") continue; // reached from the pipeline page, not the sidebar
+          await expect(sidebar.locator(`a[href="${path}"]`), `${role} sidebar → ${path}`).toHaveCount(
+            open.includes(role) ? 1 : 0,
+          );
         }
       });
     }

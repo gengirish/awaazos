@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { AffiliateStopToggle, CopyAffiliateLink, DeleteAffiliatePayout } from "@/components/admin/AffiliateActions";
 import { AffiliateForm } from "@/components/admin/AffiliateForm";
 import { AffiliatePayoutForm } from "@/components/admin/AffiliatePayoutForm";
@@ -44,20 +43,15 @@ export default async function AdminAffiliatesPage() {
   const todayIst = `${yyyy}-${mm}-${dd}`;
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to partners
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Growth</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Partners</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Partners</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           People who bring sellers through their own link, for a share of what those stores pay, excluding GST. A
           seller who signs up through a partner&apos;s link gets the longer referral trial. Earnings become payable{" "}
           {AFFILIATE_HOLD_DAYS} days after each payment; pay balances of {formatINR(AFFILIATE_PAYOUT_MIN_PAISE)} or
           more, then record the payout here.
         </p>
-        <AdminNav current="/admin/affiliates" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl space-y-8">
@@ -87,7 +81,7 @@ export default async function AdminAffiliatesPage() {
           )}
         </section>
       </main>
-    </div>
+    </>
   );
 }
 

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { DemoStoreForm } from "@/components/admin/DemoStoreForm";
@@ -25,25 +24,13 @@ export default async function NewDemoStorePage() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to the form
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Outreach</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Build a demo store</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Build a demo store</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           A store with the seller&apos;s dishes and sample orders, owned by the internal demo account until they claim
           it. Nothing is sent to the seller, and payments always go to demo@upi.
         </p>
-        <nav aria-label="Admin" className="mt-2">
-          <Link
-            href="/admin/demo-stores"
-            className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-          >
-            Demo-store pipeline
-          </Link>
-        </nav>
       </header>
       <main id="main" className="mx-auto max-w-3xl">
         <DemoStoreForm
@@ -52,6 +39,6 @@ export default async function NewDemoStorePage() {
           reels={painReelLinks(env.PAIN_REEL_BASE_URL, appBaseUrl())}
         />
       </main>
-    </div>
+    </>
   );
 }

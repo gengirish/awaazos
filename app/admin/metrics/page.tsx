@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { OrderLeakMap } from "@/components/admin/OrderLeakMap";
 import { SellerHeartbeat } from "@/components/admin/SellerHeartbeat";
 import { TrackingTripwireBanner } from "@/components/admin/TrackingTripwireBanner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type MetricChange, describeChange } from "@/lib/admin-metric-change";
+import { ONE_DECIMAL, changeToneClass, formatVoiceShare } from "@/lib/admin-format";
 import { getAdminMetrics } from "@/lib/admin-metrics";
 import { ADMIN_METRICS_CONFIG } from "@/lib/admin-metrics-config";
 import type { TripwireResult } from "@/lib/admin-tripwires";
@@ -28,24 +28,13 @@ const IST_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
-const ONE_DECIMAL = new Intl.NumberFormat("en-IN", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
 const MS_PER_DAY = 86_400_000;
-
-function toneClass(change: MetricChange): string {
-  if (change.tone === "up") return "text-success";
-  if (change.tone === "down") return "text-destructive";
-  return "text-muted-foreground";
-}
 
 /** "+3 sellers · small base" under a card's number, vs the previous 7 days. */
 function ChangeLine({ change }: { change: MetricChange }) {
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <span className={cn("font-semibold tabular-nums", toneClass(change))}>{change.label}</span>
+      <span className={cn("font-semibold tabular-nums", changeToneClass(change))}>{change.label}</span>
       <span className="text-muted-foreground">vs previous 7 days</span>
       {change.smallBase ? (
         <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">small base</span>
@@ -122,7 +111,7 @@ export default async function AdminMetricsPage(props: {
   const gmvChange = describeChange(metrics.gmvPaise.current, metrics.gmvPaise.prior, smallBase.gmvPaise, {
     kind: "paise",
   });
-  const voicePctLabel = `${ONE_DECIMAL.format(metrics.voiceShare.share * 100)}%`;
+  const voicePctLabel = formatVoiceShare(metrics.voiceShare.share);
   const windowLabel = `${formatIstDate(metrics.windows.thisWeekStart)} to ${formatIstDate(
     new Date(metrics.windows.todayStart.getTime() - MS_PER_DAY),
   )}`;
@@ -131,17 +120,12 @@ export default async function AdminMetricsPage(props: {
   const generatedAt = IST_DATE_TIME_FORMAT.format(metrics.windows.now);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to metrics
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-5xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">{BRAND_NAME} — weekly health</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">{BRAND_NAME} — weekly health</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Last 7 complete days in IST, {windowLabel} · Generated {generatedAt}
         </p>
-        <AdminNav current="/admin/metrics" superAdmin={canManageStores} />
       </header>
 
       <main id="main" className="mx-auto max-w-5xl space-y-4">
@@ -278,6 +262,6 @@ export default async function AdminMetricsPage(props: {
           hrefFor={(b) => metricsHref({ badge: b, leak: leakFilter }, "heartbeat-heading")}
         />
       </main>
-    </div>
+    </>
   );
 }

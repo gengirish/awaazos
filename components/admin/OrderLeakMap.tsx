@@ -15,6 +15,7 @@ import {
   type StageCounts,
   type StalledFilter,
   type StalledOrder,
+  stalledStageLabel,
   stepRate,
 } from "@/lib/order-funnel";
 import type { LoadedOrderFunnel } from "@/lib/order-funnel-server";
@@ -36,11 +37,6 @@ const STATUS_LABEL: Record<StalledOrder["status"], string | null> = {
   cancelled: "Cancelled",
   delivered: "Handed over, not marked paid",
 };
-
-function stageLabel(o: StalledOrder): string {
-  if (o.stage === "not_started") return "Didn't start paying";
-  return o.payOnDelivery ? "Pay on delivery, not collected" : "Started paying, not paid";
-}
 
 type Props = {
   funnel: LoadedOrderFunnel;
@@ -261,7 +257,7 @@ export function OrderLeakMap({ funnel, expectedOrders, filter, messages, hrefFor
                     <div className="col-span-2">
                       <dt className="text-xs text-muted-foreground">Got to</dt>
                       <dd>
-                        {stageLabel(o)}
+                        {stalledStageLabel(o)}
                         {status ? (
                           <span className="ml-2 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{status}</span>
                         ) : null}

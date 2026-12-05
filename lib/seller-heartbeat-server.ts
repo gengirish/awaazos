@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { REAL_SALES, istDayStart } from "@/lib/admin-metrics";
 import { publicStoreUrl } from "@/lib/demo-store";
+import { billingAccess } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
 import {
   type HeartbeatRow,
@@ -36,6 +37,9 @@ export async function loadSellerHeartbeat(
         slug: true,
         createdAt: true,
         ownerName: true,
+        plan: true,
+        planExpiresAt: true,
+        trialEndsAt: true,
         phone: withContacts,
         settings: withContacts ? { select: { whatsappNumber: true } } : false,
       },
@@ -49,6 +53,7 @@ export async function loadSellerHeartbeat(
 
   const lastPaidBy = new Map(lastPaid.map((g) => [g.vendorId, g._max.paidAt]));
   const sellers = vendors.map((v) => {
+    const access = billingAccess(v, now);
     const phone = withContacts
       ? (storeContact({ owners: [], email: null, phone: v.phone ?? null, whatsappNumber: v.settings?.whatsappNumber ?? null })
           .phones[0]?.number ?? null)
@@ -61,6 +66,7 @@ export async function loadSellerHeartbeat(
       lastPaidAt: lastPaidBy.get(v.id) ?? null,
       ownerName: v.ownerName,
       phone,
+      trialEndsAt: access.kind === "trial" ? access.endsAt : null,
     };
   });
   const paidBills = bills.flatMap((b) => (b.paidAt ? [{ ...b, paidAt: b.paidAt }] : []));

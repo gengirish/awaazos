@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BRAND_NAME } from "@/lib/brand";
 import { formatIstDateTime } from "@/lib/datetime";
@@ -14,9 +13,6 @@ import { ConfirmInstagramClaim } from "./ConfirmInstagramClaim";
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Store claims — ${BRAND_NAME}` };
 
-/** Until AdminNav lists this page, it passes its own href through the nav's type. */
-const CURRENT = "/admin/demo-claims" as unknown as Parameters<typeof AdminNav>[0]["current"];
-
 /**
  * /admin/demo-claims — platform ADMIN+ (404 for anyone else, SALES included).
  * Store-builder demo store claims waiting on an Instagram DM: the admin who
@@ -24,9 +20,8 @@ const CURRENT = "/admin/demo-claims" as unknown as Parameters<typeof AdminNav>[0
  * (lib/demo-claim-verify-server.ts). We never read Instagram ourselves.
  */
 export default async function DemoClaimsPage() {
-  let user: Awaited<ReturnType<typeof requirePlatformRole>>["user"];
   try {
-    ({ user } = await requirePlatformRole("ADMIN"));
+    await requirePlatformRole("ADMIN");
   } catch (err) {
     if (err instanceof AuthError) notFound();
     throw err;
@@ -35,19 +30,14 @@ export default async function DemoClaimsPage() {
   const ours = atHandle(ourInstagramHandle());
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to claims
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Outreach</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Store claims by Instagram</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Store claims by Instagram</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           A merchant claiming a demo store was given a code to DM from the store&apos;s Instagram account to{" "}
           {ours || "our Instagram account (DEMO_CLAIM_INSTAGRAM_HANDLE is not set)"}. When the DM arrives, check it
           came from the handle shown, then enter the code it carried. Only then can they take the store.
         </p>
-        <AdminNav current={CURRENT} superAdmin={user.role === "SUPER_ADMIN"} sales={false} />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl">
@@ -78,6 +68,6 @@ export default async function DemoClaimsPage() {
           </ul>
         )}
       </main>
-    </div>
+    </>
   );
 }

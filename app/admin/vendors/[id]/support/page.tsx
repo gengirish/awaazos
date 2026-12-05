@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OrderSource, PaymentMethod, PaymentStatus } from "@prisma/client";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { AskSupportAccessButton } from "@/components/admin/AskSupportAccessButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,13 +91,10 @@ export default async function SupportViewPage(props: {
   const grant = await liveSupportGrant(store.id);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to support view
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-5xl">
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Internal · Support view · read only
+          Support view · read only
         </p>
         <h1 className="mt-1 font-display text-3xl font-bold text-foreground">{store.name}</h1>
         <p className="mt-1 font-mono text-xs text-muted-foreground">/s/{store.slug}</p>
@@ -107,7 +103,6 @@ export default async function SupportViewPage(props: {
             Back to this store on Stores
           </Link>
         </p>
-        <AdminNav current="/admin/vendors" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-5xl">
@@ -144,7 +139,7 @@ export default async function SupportViewPage(props: {
           </Notice>
         )}
       </main>
-    </div>
+    </>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   type HeartbeatBadge,
   type HeartbeatRow,
   SPARK_DAYS,
+  lastPaidLabel,
 } from "@/lib/seller-heartbeat";
 import { cn } from "@/lib/utils";
 
@@ -22,13 +23,6 @@ const BADGE_CLASS: Record<HeartbeatBadge, string> = {
 };
 
 const ONE_DECIMAL = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-function lastPaidLabel(daysIdle: number | null): string {
-  if (daysIdle === null) return "Never paid";
-  if (daysIdle === 0) return "Paid today";
-  if (daysIdle === 1) return "Last paid yesterday";
-  return `Last paid ${daysIdle} days ago`;
-}
 
 function sparkLabel(spark: readonly number[]): string {
   const total = spark.reduce((a, b) => a + b, 0);

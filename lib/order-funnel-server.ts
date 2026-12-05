@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { istDayStart, storefrontOrdersWhere } from "@/lib/admin-metrics";
+import { ADMIN_METRICS_CONFIG } from "@/lib/admin-metrics-config";
 import { fillAdminTemplate } from "@/lib/admin-template";
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
@@ -15,8 +16,6 @@ import { prisma } from "@/lib/prisma";
 import { storeContact } from "@/lib/store-contact";
 import { readStoreViews } from "@/lib/store-views";
 import { appBaseUrl } from "@/lib/storefront-razorpay";
-
-const WINDOW_DAYS = 7;
 
 export type FunnelStore = {
   name: string;
@@ -33,16 +32,16 @@ export type LoadedOrderFunnel = OrderFunnel & {
 };
 
 /**
- * The last 7 complete IST days, the same window as the cards above it. Seller
+ * The last `days` complete IST days (default 7), the same window as the cards above it. Seller
  * contacts are read only when `withContacts` (SUPER_ADMIN, as on /admin/vendors).
  */
 export async function loadOrderFunnel(
   now: Date,
-  { withContacts }: { withContacts: boolean },
+  { withContacts, days: windowDays = ADMIN_METRICS_CONFIG.windowDays }: { withContacts: boolean; days?: number },
 ): Promise<LoadedOrderFunnel> {
-  const windowStart = istDayStart(WINDOW_DAYS, now);
+  const windowStart = istDayStart(windowDays, now);
   const windowEnd = istDayStart(0, now);
-  const days = Array.from({ length: WINDOW_DAYS }, (_, i) => istDayStart(WINDOW_DAYS - i, now));
+  const days = Array.from({ length: windowDays }, (_, i) => istDayStart(windowDays - i, now));
 
   const [rows, views] = await Promise.all([
     prisma.transaction.findMany({
