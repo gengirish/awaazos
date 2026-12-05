@@ -29,7 +29,7 @@ want exists in that version. NEVER guess SDK shape.
 
 ```
 PRIMARY:  process.env.ANTHROPIC_PRIMARY_MODEL   (default 'claude-haiku-4-5')
-FALLBACK: process.env.ANTHROPIC_FALLBACK_MODEL  (default 'claude-sonnet-4-5')
+FALLBACK: process.env.ANTHROPIC_FALLBACK_MODEL  (default 'claude-sonnet-4-6')
 ```
 
 Centralize model IDs in `lib/anthropic.ts` constants, NOT scattered through
