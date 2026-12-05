@@ -60,3 +60,107 @@ export const SUPPORT_STORE_SELECT = {
   isActive: true,
   isDemo: true,
 } satisfies Prisma.VendorSelect;
+
+/** One catalogue row on the Menu tab: price, sizes, stock fields (left is derived), tags. Never cost. */
+export const SUPPORT_MENU_ITEM_SELECT = {
+  id: true,
+  name: true,
+  category: true,
+  priceInPaise: true,
+  unit: true,
+  isAvailable: true,
+  showOnline: true,
+  tags: true,
+  stockQty: true,
+  stockCountedAt: true,
+  lowStockAt: true,
+  variants: {
+    select: {
+      id: true,
+      label: true,
+      priceInPaise: true,
+      isAvailable: true,
+      stockQty: true,
+      stockCountedAt: true,
+      lowStockAt: true,
+    },
+    orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
+  },
+} satisfies Prisma.MenuItemSelect;
+
+/** A deleted (archived) item: enough to answer "where did my item go?". */
+export const SUPPORT_DELETED_ITEM_SELECT = {
+  id: true,
+  name: true,
+  category: true,
+  archivedAt: true,
+} satisfies Prisma.MenuItemSelect;
+
+/** An offer as Settings → Offers states it (lib/offers.ts `offerRuleSummary`), plus when and where it applies. */
+export const SUPPORT_OFFER_SELECT = {
+  id: true,
+  name: true,
+  eligibility: true,
+  eligibleItemIds: true,
+  eligibleTag: true,
+  minQty: true,
+  requiredTag: true,
+  requiredTagQty: true,
+  discountType: true,
+  percentBps: true,
+  freeItemId: true,
+  freeItemQty: true,
+  onMenuOrders: true,
+  onDrops: true,
+  onPos: true,
+  dropIds: true,
+  isActive: true,
+  startsAt: true,
+  endsAt: true,
+} satisfies Prisma.OfferSelect;
+
+/** One pre-order on the Pre-orders tab: its times, status and items with their caps (sold is derived). */
+export const SUPPORT_DROP_SELECT = {
+  id: true,
+  title: true,
+  status: true,
+  opensAt: true,
+  closesAt: true,
+  fulfilmentMode: true,
+  fulfilmentStartsAt: true,
+  fulfilmentEndsAt: true,
+  deliveryFeePaise: true,
+  showEverydayMenu: true,
+  items: {
+    select: {
+      id: true,
+      priceInPaise: true,
+      maxQty: true,
+      perOrderLimit: true,
+      menuItem: { select: { name: true } },
+    },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+  },
+} satisfies Prisma.DropSelect;
+
+/**
+ * The store's switches on the Settings tab. No numbers, keys, tokens or
+ * handles: Razorpay, UPI and Instagram reach the page as yes / no only,
+ * worked out in SQL (lib/support-view-server.ts), and the slot and area
+ * lists as counts.
+ */
+export const SUPPORT_SETTINGS_SELECT = {
+  publishStorefront: true,
+  acceptMenuOrders: true,
+  menuFulfilmentMode: true,
+  menuDeliveryFeePaise: true,
+  acceptPayOnDelivery: true,
+  acceptWhatsappOrders: true,
+  showWhatsappOnStore: true,
+  theme: true,
+  tagline: true,
+  taxEnabled: true,
+  voiceLang: true,
+  receiptPaper: true,
+  autoPrintReceipt: true,
+} satisfies Prisma.VendorSettingsSelect;

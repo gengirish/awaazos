@@ -61,8 +61,12 @@ header of `lib/support-access.ts`, view rules in `lib/support-view.ts`, plan `do
 load runs `liveSupportGrant` then `logSupportView` before any store read; no grant shows "access is off" and logs nothing.
 Reads go only through `lib/support-view-server.ts` with the allowlists in `lib/support-view-selects.ts` (a Vitest denylist
 walks them): no buyer name, phone, address, UTR, notes, screenshot or cost; the phone's last 4 are cut in SQL. Never
-`requireVendorRole`, never the `awz_vendor` cookie, no write routes. Built: Orders tab and one bill (`?bill=`); Menu,
-Pre-orders and Settings tabs are step 3. `/admin/vendors` links to it only while a grant is live (`storesWithLiveGrant`).
+`requireVendorRole`, never the `awz_vendor` cookie, no write routes. Tabs (`?tab=`): Orders with one bill (`?bill=`), Menu
+("Products" by store kind; stock left and sold counts through the seller's own functions), Pre-orders, Settings (switches
+only: UPI ID, Razorpay, WhatsApp number, Instagram, group link and riders reach it as yes / no or a count, worked out in SQL).
+`/admin/vendors` links to it only while a grant is live (`storesWithLiveGrant`); otherwise "Ask the owner for access" (and the
+off page) emails the store's owners a link to `/settings/support` (`POST /api/admin/vendors/[id]/support-access-request`,
+SUPER_ADMIN, 2 a day per store): it asks, it never grants.
 
 ## Referrals ("Refer a seller")
 

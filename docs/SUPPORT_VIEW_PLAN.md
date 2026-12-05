@@ -1,6 +1,6 @@
 # Read-only support view plan
 
-Status: step 1 shipped in #269; step 2 (Orders tab and one bill, `logSupportView`) built 2026-12-01; step 3 not started. Written 2026-11-24.
+Status: step 1 shipped in #269; step 2 (Orders tab and one bill, `logSupportView`) built 2026-12-01 (#290); step 3 (Menu, Pre-orders and Settings tabs, "Ask the owner for access" email) built 2026-12-02. Written 2026-11-24.
 
 Why: when a seller writes in about an order ("the buyer says she paid, why is it still unpaid?", "my
 total for Saturday looks wrong"), support has no way to see the store as the seller does.
