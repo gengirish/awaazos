@@ -3,13 +3,14 @@
  * and transport per request, no session id, JSON responses.
  *
  * Order of checks on every request, all before the body is read:
- *  1. method: POST only (GET/DELETE → 405; there are no sessions or server-sent streams);
- *  2. Origin: a request carrying an Origin header is refused unless it is in MCP_ALLOWED_ORIGINS
+ *  1. Origin: a request carrying an Origin header is refused unless it is in MCP_ALLOWED_ORIGINS
  *     (unset = refuse every Origin). MCP clients send none; browsers always do, so this stops
  *     DNS-rebinding and cross-site requests;
- *  3. per-IP rate limit (bounds key guessing; keys are 256-bit random anyway);
- *  4. Content-Length over Vercel's 4.5 MB request limit → 413 (the transport also stops reading there);
- *  5. Bearer API key (authenticateBearer: identical 401 for missing / wrong / revoked; per-key 429).
+ *  2. per-IP rate limit (bounds key guessing; keys are 256-bit random anyway);
+ *  3. Content-Length over Vercel's 4.5 MB request limit → 413 (the transport also stops reading there);
+ *  4. Bearer API key (authenticateBearer: identical 401 for missing / wrong / revoked; per-key 429);
+ *  5. method: POST only (GET/DELETE → 405; no sessions or server-sent streams). Last, so an
+ *     anonymous caller gets 401 whatever the method.
  *
  * Never logs the key, the Authorization header or the body.
  */
@@ -73,7 +74,6 @@ export function methodNotAllowed(): Response {
 
 export async function handleMcpHttpRequest(req: Request, opts: McpHttpOptions = {}): Promise<Response> {
   const log = opts.log ?? defaultMcpLog;
-  if (req.method !== "POST") return methodNotAllowed();
 
   if (!originAllowed(req.headers.get("origin"))) {
     return rpcError(403, RPC_REFUSED, "Requests from a browser origin are not accepted here. Call this endpoint from an MCP client.", {
@@ -115,6 +115,8 @@ export async function handleMcpHttpRequest(req: Request, opts: McpHttpOptions = 
     log("store_builder_mcp_auth_failed", { error: err instanceof Error ? err.name : typeof err });
     return rpcError(500, -32603, "Internal server error", { error: "internal_error" });
   }
+  // After the key check, so an anonymous caller learns nothing, whatever the method (e2e/api-auth-sweep.spec.ts).
+  if (req.method !== "POST") return methodNotAllowed();
 
   const server = createStoreBuilderMcpServer(caller, opts.deps, { log });
   const transport = new WebStandardStreamableHTTPServerTransport({

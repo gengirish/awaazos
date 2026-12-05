@@ -273,15 +273,26 @@ describe("HTTP route", () => {
     expect(ok.status).toBe(200);
   });
 
-  it("405 for GET, DELETE and PUT", async () => {
+  it("401 for GET, DELETE and PUT without a key; 405 with one", async () => {
+    const real = await vi.importActual<typeof import("@/lib/store-builder/auth-server")>("@/lib/store-builder/auth-server");
+    h.auth.mockImplementation(real.authenticateBearer);
+    const route = await import("@/app/api/mcp/route");
+    const req = (method: string, headers: Record<string, string> = {}) =>
+      new Request("http://localhost:3000/api/mcp", { method, headers });
     for (const method of ["GET", "DELETE", "PUT"]) {
-      const res = await handleMcpHttpRequest(new Request("http://localhost:3000/api/mcp", { method }));
+      expect((await handleMcpHttpRequest(req(method))).status).toBe(401);
+    }
+    expect((await route.GET(req("GET"))).status).toBe(401);
+    expect((await route.DELETE(req("DELETE"))).status).toBe(401);
+
+    h.auth.mockReset();
+    h.auth.mockResolvedValue(caller);
+    for (const method of ["GET", "DELETE", "PUT"]) {
+      const res = await handleMcpHttpRequest(req(method, { authorization: "Bearer awzk_x" }));
       expect(res.status).toBe(405);
       expect(res.headers.get("allow")).toBe("POST");
     }
-    const route = await import("@/app/api/mcp/route");
-    expect((await route.GET()).status).toBe(405);
-    expect((await route.DELETE()).status).toBe(405);
+    expect((await route.GET(req("GET", { authorization: "Bearer awzk_x" }))).status).toBe(405);
     expect(route.runtime).toBe("nodejs");
     expect(route.dynamic).toBe("force-dynamic");
     expect(route.maxDuration).toBe(120);

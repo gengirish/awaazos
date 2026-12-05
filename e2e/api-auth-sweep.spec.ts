@@ -35,6 +35,7 @@ const PUBLIC: { prefix: string; why: string }[] = [
   { prefix: "/api/webhooks/", why: "HMAC instead of a session (webhooks-machine-auth.spec.ts)" },
   { prefix: "/api/admin-invite", why: "invite token instead of a session; /accept needs one (checked below)" },
   { prefix: "/api/demo-claim", why: "claim token instead of a session" },
+  { prefix: "/api/preview/", why: "store-builder draft preview images, keyed on an HMAC preview token (store-builder-mcp tests)" },
   { prefix: "/api/vendor/payments/razorpay/callback", why: "OAuth redirect target, state-checked" },
   { prefix: "/api/vendor/payments/razorpay/connect", why: "browser navigation: sends a signed-out seller to sign-in (checked below)" },
 ];
