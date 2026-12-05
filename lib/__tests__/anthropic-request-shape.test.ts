@@ -220,7 +220,7 @@ describe("Anthropic request shape (wire body)", () => {
 
       expect(call.path).toBe("/v1/messages");
       expect(call.anthropicBeta).toBeNull();
-      expect(body.model).toBe(key.endsWith("haiku") ? "claude-haiku-4-5" : "claude-sonnet-4-5");
+      expect(body.model).toBe(key.endsWith("haiku") ? "claude-haiku-4-5" : "claude-sonnet-4-6");
       expect(body.max_tokens).toBe(maxTokens);
       expect(body.temperature).toBe(0.1);
       expect(typeof body.system).toBe("string");

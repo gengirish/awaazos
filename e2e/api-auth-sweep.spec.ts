@@ -37,6 +37,8 @@ const PUBLIC: { prefix: string; why: string }[] = [
   { prefix: "/api/demo-claim", why: "claim token instead of a session" },
   { prefix: "/api/vendor/payments/razorpay/callback", why: "OAuth redirect target, state-checked" },
   { prefix: "/api/vendor/payments/razorpay/connect", why: "browser navigation: sends a signed-out seller to sign-in (checked below)" },
+  { prefix: "/api/mcp", why: "store-builder MCP: Bearer API key instead of a session; POST without one is 401, GET/DELETE 405 (stateless)" },
+  { prefix: "/api/preview/", why: "store-builder draft preview image, keyed on a signed preview token; every miss is 404" },
 ];
 
 type Route = { path: string; methods: Method[] };

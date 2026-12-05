@@ -33,7 +33,7 @@ describe("anthropicModelClient", () => {
         { type: "text", text: "hello" },
       ],
       tool,
-      model: "claude-sonnet-4-5",
+      model: "claude-sonnet-4-6",
     });
     expect(out).toEqual({ ok: 1 });
     const [body, opts] = create.mock.calls[0]! as [Record<string, unknown>, Record<string, unknown>];
@@ -68,7 +68,7 @@ describe("anthropicModelClient", () => {
 
   it("no tool call, truncation and refusal become actionable errors", async () => {
     const run = (reply: Partial<Anthropic.Message>) =>
-      anthropicModelClient({ client: sdk(reply).client }).callTool({ system: "s", content: [{ type: "text", text: "x" }], tool, model: "claude-sonnet-4-5" });
+      anthropicModelClient({ client: sdk(reply).client }).callTool({ system: "s", content: [{ type: "text", text: "x" }], tool, model: "claude-sonnet-4-6" });
     await expect(run({ content: [{ type: "text", text: "hi", citations: null } as Anthropic.TextBlock], stop_reason: "end_turn" })).rejects.toMatchObject({ code: "model_unavailable", status: 503 });
     await expect(run({ content: [], stop_reason: "max_tokens" })).rejects.toThrow(/cut off/);
     await expect(run({ content: [], stop_reason: "refusal" })).rejects.toMatchObject({ code: "invalid_input" });
@@ -77,7 +77,7 @@ describe("anthropicModelClient", () => {
   it("maps SDK errors to model_unavailable (or invalid_input for a 400)", async () => {
     const timeout = new Anthropic.APIConnectionTimeoutError();
     const e = await anthropicModelClient({ client: sdk(timeout).client })
-      .callTool({ system: "s", content: [{ type: "text", text: "x" }], tool, model: "claude-sonnet-4-5" })
+      .callTool({ system: "s", content: [{ type: "text", text: "x" }], tool, model: "claude-sonnet-4-6" })
       .catch((x: unknown) => x);
     expect(e).toBeInstanceOf(StoreBuilderError);
     expect((e as StoreBuilderError).code).toBe("model_unavailable");
