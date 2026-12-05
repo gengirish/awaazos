@@ -251,7 +251,7 @@ erDiagram
         string transcript "no PII"
         string lang
         string sttSource "webspeech | sarvam | openai | groq | whisper"
-        string modelUsed "claude-haiku-4-5 | claude-sonnet-4-5"
+        string modelUsed "claude-haiku-4-5 | claude-sonnet-4-6"
         boolean escalated
         int itemCount
         string confidence "high | medium | low"

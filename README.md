@@ -181,7 +181,7 @@ npm run worker  # or: npx tsx workers/index.ts
 
 1. Sign up at https://console.anthropic.com
 2. Create an API key, paste into `ANTHROPIC_API_KEY`
-3. Default models are `claude-haiku-4-5` (primary) and `claude-sonnet-4-5` (fallback) — override with `ANTHROPIC_PRIMARY_MODEL` / `ANTHROPIC_FALLBACK_MODEL` if needed
+3. Default models are `claude-haiku-4-5` (primary) and `claude-sonnet-4-6` (fallback) — override with `ANTHROPIC_PRIMARY_MODEL` / `ANTHROPIC_FALLBACK_MODEL` if needed
 
 ---
 
