@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { RetryRefundButton } from "@/components/admin/RetryRefundButton";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -52,18 +51,13 @@ export default async function AdminReferralsPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#top-referrers" className="sr-only focus:not-sr-only">
-        Skip to referrers
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-5xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Platform admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Referrals</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Referrals</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Stores that signed up through another store&apos;s invite link, and the free months their referrers
           earned. Demo stores are left out.
         </p>
-        <AdminNav current="/admin/referrals" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-5xl space-y-10">
@@ -261,6 +255,6 @@ export default async function AdminReferralsPage() {
           ) : null}
         </section>
       </main>
-    </div>
+    </>
   );
 }

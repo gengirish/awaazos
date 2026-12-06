@@ -226,6 +226,13 @@
     --awaaz-cream: 30 50% 96%;
   }
 
+  /* Platform admin (app/admin/layout.tsx): the app-wide --destructive is 3.8:1 as text on white, under AA;
+     the admin pages use red text for counts and labels, so they take a darker red (5.9:1 as text, and still
+     AA under --destructive-foreground as a fill). Scoped here until the app-wide value is changed on purpose. */
+  [data-admin-shell] {
+    --destructive: 0 72% 46%;
+  }
+
   [data-theme="green"] {
     --primary: 142 72% 29%;
     --ring: 142 72% 29%;

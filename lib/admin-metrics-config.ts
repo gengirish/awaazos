@@ -14,6 +14,11 @@ export const ADMIN_METRICS_CONFIG = {
     /** ₹10,000. */
     gmvPaise: 1_000_000,
   },
+  /**
+   * Complete IST days in the default window of /admin/metrics and /admin (Today), today left out.
+   * /admin can ask for 30 (`?period=30d`); the tripwires always judge their own last `tripwireDays`.
+   */
+  windowDays: 7,
   /** Days a metric must sit at exactly 0 (with its related metric above 0) before a tripwire fires. */
   tripwireDays: 7,
   /** Days a dismissed "Possible tracking issue" banner stays hidden on that device. */

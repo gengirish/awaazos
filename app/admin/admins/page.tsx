@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
 import { AdminInviteCreate, AdminInviteRevoke, AdminRemove } from "@/components/admin/AdminTeamControls";
-import { AdminNav } from "@/components/admin/AdminNav";
 import { Badge } from "@/components/ui/badge";
 import { ADMIN_INVITE_TTL_DAYS, listPendingAdminInvites, listPlatformAdmins } from "@/lib/admin-invites";
 import { formatIstDate } from "@/lib/datetime";
@@ -28,19 +27,14 @@ export default async function AdminsPage() {
   const [admins, invites] = await Promise.all([listPlatformAdmins(), listPendingAdminInvites()]);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to admins
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Platform admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Admins</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Admins</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           An admin can build demo stores, make claim links, delete unclaimed demo stores and see the weekly metrics.
           Only super admins see every store, give free access and manage admins. A sales intern sees only the demo
           stores they built and their own earnings, and can&apos;t delete stores.
         </p>
-        <AdminNav current="/admin/admins" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl space-y-8">
@@ -106,6 +100,6 @@ export default async function AdminsPage() {
           )}
         </section>
       </main>
-    </div>
+    </>
   );
 }

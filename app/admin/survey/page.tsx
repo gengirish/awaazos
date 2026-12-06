@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { StoreSurveySummary } from "@/components/admin/StoreSurveySummary";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatIstDate } from "@/lib/datetime";
@@ -96,18 +95,13 @@ export default async function AdminSurveyPage() {
   const publicSummary = summariseSurvey(publicRows);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to the results
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Platform admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Owner survey</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Owner survey</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           What store owners say is hard, so we know what to build. {summary.responses}{" "}
           {summary.responses === 1 ? "store has" : "stores have"} answered.
         </p>
-        <AdminNav current="/admin/survey" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl space-y-6">
@@ -185,6 +179,6 @@ export default async function AdminSurveyPage() {
           ) : null}
         </section>
       </main>
-    </div>
+    </>
   );
 }

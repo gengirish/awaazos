@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/currency";
 import { formatIstDate } from "@/lib/datetime";
@@ -33,18 +32,13 @@ export default async function SalesEarningsPage() {
   const reps = await loadSalesEarnings(isSales ? userId : undefined);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to earnings
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Outreach</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Sales earnings</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Sales earnings</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {SALES_SHARE_BPS / 100}% of what each demo store pays once claimed, excluding GST, for {SALES_SHARE_MONTHS}{" "}
           months from its first charge. Figures are before any refunds and any tax deducted at payout.
         </p>
-        <AdminNav current="/admin/earnings" superAdmin={!isSales} sales={isSales} />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl space-y-6">
@@ -57,7 +51,7 @@ export default async function SalesEarningsPage() {
           reps.map((rep) => <RepCard key={rep.userId} rep={rep} showWho={!isSales} />)
         )}
       </main>
-    </div>
+    </>
   );
 }
 

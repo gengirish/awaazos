@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BRAND_NAME } from "@/lib/brand";
@@ -40,32 +39,14 @@ export default async function StoreBuilderPage() {
   });
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to the chat
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-5xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Outreach</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Store builder</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Store builder</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Describe a seller or send screenshots of their profile, menu or products. You get a draft demo store to
           check and correct by chatting. Nothing is created until you approve it yourself, and nothing is sent to
           the seller.
         </p>
-        <nav aria-label="Admin" className="mt-2 flex flex-wrap gap-x-5">
-          <Link
-            href="/admin/demo-stores"
-            className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-          >
-            Demo-store pipeline
-          </Link>
-          <Link
-            href="/admin/mcp-keys"
-            className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-          >
-            Agent API keys
-          </Link>
-        </nav>
       </header>
       <main id="main" className="mx-auto max-w-5xl">
         <StoreBuilderChat
@@ -75,6 +56,6 @@ export default async function StoreBuilderPage() {
           maxBodyBytes={MAX_BODY_BYTES}
         />
       </main>
-    </div>
+    </>
   );
 }

@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 
 import Link from "next/link";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { PipelineClient } from "@/components/admin/pipeline/PipelineClient";
 import { StoreHealthLine } from "@/components/admin/StoreHealthLine";
 import { Button } from "@/components/ui/button";
@@ -42,18 +41,13 @@ export default async function AdminDemoStoresPage() {
   const items = await loadPipelineItems(isSales ? await demoVendorIdsBuiltBy(`admin:${userId}`) : undefined, now);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
+    <>
       <Toaster richColors position="top-center" />
-      <a href="#demo-stores" className="sr-only focus:not-sr-only">
-        Skip to demo stores
-      </a>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Platform admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Demo-store pipeline</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Demo-store pipeline</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {isSales ? "Every store you built" : "Every store built"} for a prospect, and what to do next to get it claimed.
         </p>
-        <AdminNav current="/admin/demo-stores" superAdmin={superAdmin} sales={isSales} />
         <Button asChild className="mt-4">
           <Link href="/admin/demo-stores/new">Build a demo store</Link>
         </Button>
@@ -72,6 +66,6 @@ export default async function AdminDemoStoresPage() {
           <p className="mt-4 text-sm text-muted-foreground">Showing the newest {DEMO_PIPELINE_LIMIT} demo stores.</p>
         ) : null}
       </main>
-    </div>
+    </>
   );
 }
