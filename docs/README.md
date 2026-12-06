@@ -42,6 +42,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 |---|---|
 | [`CLEANUP_PLAN.md`](CLEANUP_PLAN.md) | Stale code, references and docs cleanup, with progress notes |
 | [`CLERK_MIGRATION_PLAN.md`](CLERK_MIGRATION_PLAN.md) | Proposal to move vendor/staff auth from Auth.js to Clerk |
+| [`STORE_BUILDER_MCP_OAUTH_PLAN.md`](STORE_BUILDER_MCP_OAUTH_PLAN.md) | Proposal: OAuth on the store-builder MCP server so claude.ai and ChatGPT connectors can connect (not built) |
 | [`PWA_OFFLINE_PLAN.md`](PWA_OFFLINE_PLAN.md) | Offline counter sales (built; the plan records the decisions) |
 | [`NON_FOOD_SELLERS_PLAN.md`](NON_FOOD_SELLERS_PLAN.md) | Non-food sellers after #106: licence type, courier shipping, food-word leftovers (description, stock and sizes shipped) |
 

@@ -7,7 +7,7 @@ control. The same pipeline runs behind the admin chat page (`/admin/store-builde
 **Status: first-party pilot.** Auth is a per-user bearer API key. It works for stdio and for
 HTTP clients that can send an `Authorization` header. It is **not** yet an "any MCP client"
 server: remote clients that expect OAuth (for example claude.ai connectors and ChatGPT) need
-OAuth authorization first, which is a follow-up. Claude Desktop and Cursor configs below are
+OAuth authorization first, which is a follow-up (plan: `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`). Claude Desktop and Cursor configs below are
 written from their documented formats and **have not been tested against this server yet**;
 the server itself has been driven by the official MCP SDK client (stdio and HTTP) and the MCP
 Inspector CLI.
