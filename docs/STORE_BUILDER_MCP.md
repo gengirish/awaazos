@@ -4,12 +4,12 @@ Build an AwaazDo **demo store** by chatting about a business or sending images (
 profile screenshot, a menu photo, a product photo, a visiting card), from any MCP client you
 control. The same pipeline runs behind the admin chat page (`/admin/store-builder`).
 
-**Status: first-party pilot.** Auth is a per-user bearer API key. It works for stdio and for
-HTTP clients that can send an `Authorization` header. It is **not** yet an "any MCP client"
-server: remote clients that expect OAuth (for example claude.ai connectors and ChatGPT) need
-OAuth authorization first, which is a follow-up (plan: `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`). Claude Desktop and Cursor configs below are
-written from their documented formats and **have not been tested against this server yet**;
-the server itself has been driven by the official MCP SDK client (stdio and HTTP) and the MCP
+**Status: first-party pilot.** Two ways in, both SALES+ only: a per-user bearer **API key**
+(stdio, and HTTP clients that can send an `Authorization` header), or **OAuth** for clients that
+sign in instead (claude.ai custom connectors, Claude Code; ChatGPT is phase 2). OAuth design and
+decisions: `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`. The Cursor and `mcp-remote` configs below are
+written from their documented formats and **have not been tested against this server yet**; the
+server itself has been driven by the official MCP SDK client (stdio and HTTP) and the MCP
 Inspector CLI.
 
 Code: `lib/store-builder/` (core + `service.ts`), `lib/store-builder/mcp/` (MCP adapter),
@@ -62,6 +62,29 @@ Endpoint: `https://<app-host>/api/mcp` (POST, stateless). Every request needs
 `Authorization: Bearer awzk_…`. Requests carrying a browser `Origin` header are refused unless
 listed in `MCP_ALLOWED_ORIGINS`. Request bodies are capped at 4.5 MB (Vercel's limit): send
 images as **https URLs**, or one small base64 image per call.
+
+**claude.ai** (web, Desktop, mobile): Settings → Connectors → Add custom connector →
+`https://awaazdo.store/api/mcp`, then Connect. You sign in to AwaazDo with a SALES+ account and
+press Allow; Claude gets a token, no key to paste. The connection appears under Admin → Agent API
+keys as a "Connected app" and is revoked there like a key. Creating a store still needs your
+press of Approve on `/approve/<id>`.
+
+**Claude Code**: `claude mcp add --transport http awaazdo https://awaazdo.store/api/mcp`, then
+`/mcp` → Authenticate (it uses a loopback redirect, which the server accepts on any port).
+
+How the OAuth side works (code in `lib/store-builder/oauth/`):
+
+- A `401` from `/api/mcp` carries `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/api/mcp", scope="demo_store:create"`.
+  Discovery documents live under `app/.well-known/` (no database, outside middleware, CDN-cached).
+- Clients register with DCR (`POST /api/oauth/register`): public clients only, redirect URIs on
+  `MCP_OAUTH_REDIRECT_HOSTS` (default `claude.ai,chatgpt.com`) or loopback.
+- `/oauth/authorize` is the consent screen (PKCE S256 required, `resource` must be this server's
+  `/api/mcp`, `iss` on every response). Allow makes one `McpApiKey` row of kind `OAUTH` per user
+  and client; its id is `Caller.apiKeyId`, so approvals and daily caps work as for keys.
+- `POST /api/oauth/token`: code (60 s, once) → access token `awzo_` (1 h) + refresh token
+  `awzr_` (30 days, rotated on every use; reusing a spent one revokes the family).
+  `POST /api/oauth/revoke` (RFC 7009). Only SHA-256 hashes are stored; expiry is checked on
+  read and the daily retention cron deletes what has expired.
 
 **Cursor** (`~/.cursor/mcp.json` or `.cursor/mcp.json`):
 
@@ -214,6 +237,7 @@ money: `STORE_BUILDER_LIVE=1 npx vitest run tests/store-builder/extract/live.tes
 | `DEMO_OWNER_EMAIL` | Internal owner of demo stores (existing) |
 | `STORE_DRAFT_TTL_HOURS`, `DEMO_STORE_TTL_DAYS`, `STORE_BUILDER_DAILY_DRAFT_CAP`, `STORE_BUILDER_DAILY_STORE_CAP` | Optional limits (defaults 168, 14, 20, 10) |
 | `MCP_ALLOWED_ORIGINS` | Optional browser origins for `/api/mcp` (unset = refuse any Origin) |
+| `MCP_OAUTH_REDIRECT_HOSTS` | Optional https hosts OAuth clients may register redirects on (default `claude.ai,chatgpt.com`; loopback always allowed) |
 | `DEMO_CLAIM_OTP_TEMPLATE`, `GUPSHUP_*` | WhatsApp claim code (approved template) |
 | `DEMO_CLAIM_INSTAGRAM_HANDLE` | Instagram claim code (our receiving account) |
 | `AWAAZDO_API_KEY` | Local stdio server only |

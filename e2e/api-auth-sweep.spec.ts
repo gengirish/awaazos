@@ -39,6 +39,7 @@ const PUBLIC: { prefix: string; why: string }[] = [
   { prefix: "/api/vendor/payments/razorpay/connect", why: "browser navigation: sends a signed-out seller to sign-in (checked below)" },
   { prefix: "/api/mcp", why: "store-builder MCP: Bearer API key instead of a session; POST without one is 401, GET/DELETE 405 (stateless)" },
   { prefix: "/api/preview/", why: "store-builder draft preview image, keyed on a signed preview token; every miss is 404" },
+  { prefix: "/api/oauth/", why: "store-builder MCP OAuth: token/register/revoke are anonymous by protocol (PKCE, code, refresh token); mcp-oauth.spec.ts" },
 ];
 
 type Route = { path: string; methods: Method[] };

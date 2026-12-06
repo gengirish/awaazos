@@ -39,6 +39,14 @@ describe("safeCallbackPath", () => {
     expect(safeCallbackPath("/orders#top")).toBe("/orders#top");
   });
 
+  it("keeps an OAuth authorize request, encoded redirect_uri and all", () => {
+    const authorize =
+      "/oauth/authorize?response_type=code&client_id=awzc_x&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback" +
+      "&code_challenge=" + "a".repeat(43) + "&code_challenge_method=S256&state=" + "s".repeat(600) +
+      "&resource=https%3A%2F%2Fawaazdo.store%2Fapi%2Fmcp";
+    expect(safeCallbackPath(authorize)).toBe(authorize);
+  });
+
   it("falls back to the landing when there is none", () => {
     expect(safeCallbackPath(null)).toBe(HOME_PATH);
     expect(safeCallbackPath(undefined)).toBe(HOME_PATH);
@@ -56,7 +64,8 @@ describe("safeCallbackPath", () => {
       "javascript:alert(1)",
       "/\tevil",
       " /orders",
-      "/" + "a".repeat(600),
+      "/" + "a".repeat(2100),
+      "/x%2F%2Fevil.example?ok=1",
     ]) {
       expect(safeCallbackPath(raw), raw).toBe(HOME_PATH);
     }

@@ -6,6 +6,9 @@
  * - Everyone lists and revokes their own keys; ADMIN+ can list and revoke anyone's. Anything
  *   outside that is the same 404 as an unknown id.
  * - The raw key leaves this module once, from createApiKey. Hashes never leave it.
+ * - OAuth connections (kind OAUTH: claude.ai, ChatGPT; lib/store-builder/oauth/) are rows of the same
+ *   table: they are listed and revoked here too, but made only on the consent screen and don't count
+ *   toward the key cap.
  */
 import type { UserRole } from "@prisma/client";
 
@@ -26,6 +29,7 @@ export type ApiKeyViewer = { id: string; role: UserRole };
 
 export type ApiKeySummary = {
   id: string;
+  kind: "API_KEY" | "OAUTH";
   name: string;
   keyPrefix: string;
   scopes: string[];
@@ -43,6 +47,7 @@ export const API_KEY_SCOPES = [SCOPE_DEMO_STORE_CREATE] as const;
 
 const summarySelect = {
   id: true,
+  kind: true,
   name: true,
   keyPrefix: true,
   scopes: true,
@@ -56,6 +61,7 @@ const summarySelect = {
 
 type SummaryRow = {
   id: string;
+  kind: "API_KEY" | "OAUTH";
   name: string;
   keyPrefix: string;
   scopes: string[];
@@ -89,7 +95,7 @@ export async function createApiKey(
   const row = await prisma.$transaction(async (tx) => {
     // Serialise key creation per user so two requests can't both pass the cap.
     await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${user.id} FOR UPDATE`;
-    const active = await tx.mcpApiKey.count({ where: { userId: user.id, revokedAt: null } });
+    const active = await tx.mcpApiKey.count({ where: { userId: user.id, kind: "API_KEY", revokedAt: null } });
     if (active >= MAX_ACTIVE_KEYS_PER_USER) {
       throw new StoreBuilderError(
         "quota_exceeded",

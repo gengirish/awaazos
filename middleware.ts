@@ -21,6 +21,8 @@ export const config = {
     //    Sitemap line names the canonical host.
     //  - food/: the dish drawings public store pages show (lib/food-images.ts)
     //  - demo/: product drawings for fixture demo stores (lib/demo-fixture.ts)
-    "/((?!_next/static|_next/image|favicon.ico|api/webhooks|api/health|api/ready|sw.js|offline.html|manifest.webmanifest|icon-192.png|icon-512.png|apple-touch-icon.png|badge-72.png|opengraph-image.png|robots.txt|sitemap.xml|food/|demo/).*)",
+    //  - .well-known/: OAuth discovery for the store-builder MCP server (lib/store-builder/oauth/metadata.ts);
+    //    read by claude.ai / ChatGPT with no session, and cookie-free so the CDN caches them
+    "/((?!_next/static|_next/image|favicon.ico|api/webhooks|api/health|api/ready|sw.js|offline.html|manifest.webmanifest|icon-192.png|icon-512.png|apple-touch-icon.png|badge-72.png|opengraph-image.png|robots.txt|sitemap.xml|food/|demo/|.well-known/).*)",
   ],
 };

@@ -3,6 +3,8 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { retentionCutoffs } from "@/lib/retention";
 import { deleteDraftImageBlobs } from "@/lib/store-builder/image-store-server";
+import { UNUSED_CLIENT_TTL_MS } from "@/lib/store-builder/oauth/config";
+import { runOAuthRetention } from "@/lib/store-builder/oauth/tokens-server";
 import { supportAccessRetentionCutoff } from "@/lib/support-access";
 
 export type RetentionRunResult = {
@@ -15,6 +17,8 @@ export type RetentionRunResult = {
   demoStoresDeleted: number;
   /** Lapsed approval requests, and approvals used or expired more than a week ago. */
   storeApprovalsDeleted: number;
+  /** Store-builder MCP OAuth: expired codes and tokens, and registered clients never used in 30 days. */
+  oauthRowsDeleted: number;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -26,7 +30,8 @@ const DEMO_STORE_BATCH = 100;
  * Deletes what has outlived lib/retention.ts, and support access grants a year
  * after they ended (lib/support-access.ts rule 6; their view logs cascade).
  * Also the store builder's leftovers (lib/store-builder/): expired drafts and their
- * private images, expired unclaimed demo stores, and stale approvals.
+ * private images, expired unclaimed demo stores, and stale approvals; and the MCP OAuth
+ * server's expired codes and tokens and never-used clients (lib/store-builder/oauth/).
  * Idempotent: a second run the same day finds nothing to delete. Run by the
  * daily cron (app/api/cron/retention) and by hand through
  * POST /api/admin/retention/run.
@@ -46,11 +51,13 @@ export async function runRetention(
     }),
   ]);
   const storeBuilder = await runStoreBuilderRetention(now);
+  const oauthRowsDeleted = await runOAuthRetention(now, UNUSED_CLIENT_TTL_MS);
   const result = {
     voiceLogsDeleted: voice.count,
     receiptsDeleted: receipts.count,
     supportGrantsDeleted: support.count,
     ...storeBuilder,
+    oauthRowsDeleted,
   };
   logger.info({ event: "retention_run_complete", requestedBy, ...result }, "retention cleanup complete");
   return result;

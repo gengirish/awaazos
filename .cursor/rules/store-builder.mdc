@@ -1,6 +1,6 @@
 ---
 description: Store builder — chat / image → demo store, served over MCP and the admin chat page
-globs: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**"]
+globs: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**"]
 alwaysApply: false
 ---
 
@@ -27,3 +27,18 @@ Full guide: `docs/STORE_BUILDER_MCP.md`. Contract: `lib/store-builder/types.ts`.
   retention cron deletes what has expired.
 - **Demo stores** made here have `demoExpiresAt`; they can't take orders or payments (`lib/demo-guard.ts`) and are
   claimed only after merchant verification (`lib/demo-claim-verify*.ts`).
+
+## OAuth (claude.ai / ChatGPT connectors)
+
+Code `lib/store-builder/oauth/`, plan `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`.
+
+- **A connection is an `McpApiKey` row** (kind `OAUTH`, one per user and client). Its id is `Caller.apiKeyId`;
+  never add a second caller identity. Revoking the row kills its tokens on the next call.
+- **Consent only on `/oauth/authorize`** (server action, signed-in SALES+ user, consent every time). Consent lets
+  an agent draft; it never approves a store. A code is issued nowhere else.
+- **Never redirect to an unchecked URI**: unknown client or unregistered redirect URI → error page. Redirect
+  URIs: exact match, loopback port free, https only on `MCP_OAUTH_REDIRECT_HOSTS`. `iss` on every response.
+- **PKCE S256 only; tokens bound to `resource`** (`<issuer>/api/mcp`, issuer from env, never the Host header).
+- **Opaque, hashed, checked on read**: codes 60 s once, access 1 h, refresh 30 days rotated with family revoke on
+  reuse. No timers; `runOAuthRetention` in the daily cron cleans up. Never log a token, code or verifier.
+- Discovery under `app/.well-known/` reads no database and stays outside the middleware matcher.

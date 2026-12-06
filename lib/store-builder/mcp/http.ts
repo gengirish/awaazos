@@ -9,7 +9,9 @@
  *     DNS-rebinding and cross-site requests;
  *  3. per-IP rate limit (bounds key guessing; keys are 256-bit random anyway);
  *  4. Content-Length over Vercel's 4.5 MB request limit → 413 (the transport also stops reading there);
- *  5. Bearer API key (authenticateBearer: identical 401 for missing / wrong / revoked; per-key 429).
+ *  5. Bearer API key or OAuth access token (authenticateBearer: identical 401 for missing / wrong /
+ *     expired / revoked; per-key 429). The 401 names our protected-resource metadata in
+ *     WWW-Authenticate, which is how claude.ai and ChatGPT discover the OAuth server (RFC 9728).
  *
  * Never logs the key, the Authorization header or the body.
  */
@@ -19,6 +21,7 @@ import { getClientIp, makeLimiter } from "@/lib/ratelimit";
 import { authenticateBearer } from "@/lib/store-builder/auth-server";
 import { StoreBuilderError } from "@/lib/store-builder/errors";
 import { defaultMcpLog, type McpLog } from "@/lib/store-builder/mcp/errors";
+import { OAUTH_SCOPES, protectedResourceMetadataUrl } from "@/lib/store-builder/oauth/config";
 import { createStoreBuilderMcpServer } from "@/lib/store-builder/mcp/server";
 import { MCP_MAX_REQUEST_BYTES } from "@/lib/store-builder/mcp/tools";
 import type { ServiceDeps } from "@/lib/store-builder/service";
@@ -26,7 +29,18 @@ import type { ServiceDeps } from "@/lib/store-builder/service";
 /** Per client IP, before authentication. Above the per-key limit (60/min) so one busy agent is never cut off here. */
 export const mcpIpRateLimit = makeLimiter({ name: "mcp-ip", windowMs: 60_000, max: 120 });
 
-export const WWW_AUTHENTICATE = 'Bearer realm="awaazdo-mcp"';
+/**
+ * The 401 challenge: where the protected-resource metadata is and which scope to ask for, plus
+ * error="invalid_token" when a credential was sent (so a client refreshes or reconnects).
+ */
+export function wwwAuthenticate(tokenSent: boolean): string {
+  const parts = [
+    `Bearer resource_metadata="${protectedResourceMetadataUrl()}"`,
+    `scope="${OAUTH_SCOPES.join(" ")}"`,
+  ];
+  if (tokenSent) parts.push('error="invalid_token"');
+  return parts.join(", ");
+}
 
 /** JSON-RPC "server error" range codes for transport-level refusals. */
 const RPC_UNAUTHORIZED = -32001;
@@ -101,7 +115,8 @@ export async function handleMcpHttpRequest(req: Request, opts: McpHttpOptions = 
   } catch (err) {
     if (err instanceof StoreBuilderError) {
       if (err.status === 401) {
-        return rpcError(401, RPC_UNAUTHORIZED, err.message, { error: err.code }, { "WWW-Authenticate": WWW_AUTHENTICATE });
+        const tokenSent = err.details?.tokenSent === true;
+        return rpcError(401, RPC_UNAUTHORIZED, err.message, { error: err.code }, { "WWW-Authenticate": wwwAuthenticate(tokenSent) });
       }
       const retryAfterSec = typeof err.details?.retryAfterSec === "number" ? err.details.retryAfterSec : null;
       return rpcError(

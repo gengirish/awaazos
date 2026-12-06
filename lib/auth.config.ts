@@ -101,6 +101,13 @@ export function isPublicPath(pathname: string): boolean {
   // Store-builder draft previews (/preview/<draftId>.<token>, lib/store-builder/preview-token.ts):
   // read-only, 404 unless the HMAC token matches an open, unexpired draft. Grants no approval.
   if (pathname.startsWith("/preview/")) return true;
+  // Store-builder MCP OAuth (lib/store-builder/oauth/). /oauth/authorize checks the session itself and
+  // sends a signed-out visitor to /sign-in with the whole request as a relative callbackUrl; middleware's
+  // own redirect would pass an absolute URL, which safeCallbackPath refuses, and the request would be lost.
+  // The page shows nothing and issues nothing without a signed-in SALES+ user's press of Allow.
+  if (pathname === "/oauth" || pathname.startsWith("/oauth/")) return true;
+  // OAuth discovery documents (also excluded in the middleware matcher, so the CDN caches them).
+  if (pathname.startsWith("/.well-known/")) return true;
   // Storefront write paths (place order, submit UTR). Same opt-in gate: every
   // handler under /api/s/ 404s unless the vendor has publishStorefront = true.
   if (pathname.startsWith("/api/s/")) return true;
