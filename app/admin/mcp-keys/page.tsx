@@ -31,7 +31,7 @@ export default async function McpKeysPage() {
   const keys = await listApiKeys(user, { all: manageAll });
   const mine = keys.filter((k) => k.owner.id === user.id);
   const others = keys.filter((k) => k.owner.id !== user.id);
-  const activeMine = mine.filter((k) => k.status === "active").length;
+  const activeMine = mine.filter((k) => k.kind === "API_KEY" && k.status === "active").length;
   const atCap = activeMine >= MAX_ACTIVE_KEYS_PER_USER;
 
   return (
@@ -41,7 +41,8 @@ export default async function McpKeysPage() {
         <p className="mt-2 text-sm text-muted-foreground">
           An AI agent uses one of these keys to build demo stores in your name through the {BRAND_NAME} store builder.
           Each key can make a limited number of drafts and stores a day, and every store still needs your approval
-          before it goes live. You can have {MAX_ACTIVE_KEYS_PER_USER} active keys.
+          before it goes live. You can have {MAX_ACTIVE_KEYS_PER_USER} active keys. Apps you connect from claude.ai
+          or ChatGPT sign in instead of using a key; they are listed here too, marked Connected app.
         </p>
       </header>
 
@@ -92,21 +93,26 @@ function KeyList({
               <div className="min-w-0 space-y-1">
                 <p className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium text-foreground">{k.name}</span>
+                  {k.kind === "OAUTH" ? <Badge variant="outline">Connected app</Badge> : null}
                   {k.status === "active" ? (
                     <Badge variant="secondary">Active</Badge>
                   ) : (
                     <Badge variant="outline">Revoked</Badge>
                   )}
                 </p>
-                <p className="font-mono text-xs text-muted-foreground">
-                  <span className="sr-only">Key starts with </span>
-                  {k.keyPrefix}…
-                </p>
+                {k.kind === "API_KEY" ? (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    <span className="sr-only">Key starts with </span>
+                    {k.keyPrefix}…
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Signed in with OAuth</p>
+                )}
                 {showOwner ? (
                   <p className="truncate text-sm text-muted-foreground">{k.owner.name || k.owner.email}</p>
                 ) : null}
                 <p className="text-sm text-muted-foreground">
-                  Made {formatIstDate(k.createdAt)} · last used{" "}
+                  {k.kind === "OAUTH" ? "Connected" : "Made"} {formatIstDate(k.createdAt)} · last used{" "}
                   {k.lastUsedAt ? `${formatIstDateTime(k.lastUsedAt)} IST` : "never"}
                   {k.revokedAt ? ` · revoked ${formatIstDate(k.revokedAt)}` : ""}
                 </p>

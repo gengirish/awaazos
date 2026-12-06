@@ -38,6 +38,7 @@ export const ROBOTS_DISALLOW: readonly string[] = [
   "/admin-invite/",
   "/go/",
   "/reset-password",
+  "/oauth/",
   "/s/*/o/",
   "/s/*/account",
 ];

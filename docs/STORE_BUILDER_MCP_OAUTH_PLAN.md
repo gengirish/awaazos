@@ -1,6 +1,8 @@
 # Store-builder MCP: OAuth for claude.ai and ChatGPT
 
-Status: plan, 2026-12-05. Nothing built. Decisions marked **(decide)** are open.
+Status: phase 1 built (DCR, consent, tokens, revoke), 2026-12-06. The four open questions were decided on
+2026-12-06 as proposed: SALES+ only, consent every time, redirect allowlist on, access 1 h / refresh 30 days
+sliding. Phase 2 (CIMD, ChatGPT) not started.
 
 ## The problem
 
@@ -66,9 +68,9 @@ Neither page states access- or refresh-token lifetimes; we choose them.
      (retention cron).
    - Open DCR is a phishing vector (anyone can register "Claude" with their own redirect); the allowlist and a consent
      screen that names the redirect host are the defence.
-6. **Consent every time** (decide). The consent screen is rare (once per connection) and it is the only human step
+6. **Consent every time** (decided). The consent screen is rare (once per connection) and it is the only human step
    before a token exists; never auto-approve, even for a known client.
-7. **SALES+ only, as today** (decide). Consent refuses `USER` with `access_denied`. Letting sellers connect their own
+7. **SALES+ only, as today** (decided). Consent refuses `USER` with `access_denied`. Letting sellers connect their own
    Claude to build their own store is a different product decision (scopes, quotas, who approves) and stays out.
 8. **Approval rules unchanged.** OAuth consent lets an agent *draft*; it never lets it *create a store*. Creating a
    store still needs the owner's click on `/approve/<id>` in their own signed-in session. The consent screen says so.
@@ -180,9 +182,18 @@ retention cron.
 
 Phase 1 about 1,200–1,500 lines with tests (most of it the token and code store and its tests); phase 2 about 300.
 
-## Open questions
+## Decided (2026-12-06)
 
-1. Only SALES+ connect (proposed), or sellers too?
-2. Consent every time (proposed), or remember a client per user?
-3. Client allowlist on (proposed) for the pilot, or open DCR with consent as the only guard?
-4. Access 1 h / refresh 30 days sliding: fine, or shorter for a pilot?
+1. Only SALES+ connect; sellers connecting their own assistant is a later decision.
+2. Consent every time; no remembered clients.
+3. Redirect allowlist on (`MCP_OAUTH_REDIRECT_HOSTS`, default `claude.ai,chatgpt.com`, plus loopback).
+4. Access 1 h, refresh 30 days sliding, rotated.
+
+## Built differently from the plan
+
+- `/oauth/authorize` is not in `SIGNED_IN_SECTIONS`: middleware's sign-in redirect sends an absolute
+  `callbackUrl`, which `safeCallbackPath` refuses, so the request would be lost. The page checks the session
+  itself and passes a relative `callbackUrl`; `safeCallbackPath` now allows 2048 characters and encoded
+  slashes in the query (still refused in the path).
+- Codes carry an `awzg_` prefix. The AS metadata does not yet set `client_id_metadata_document_supported`
+  (phase 2), so clients use DCR.

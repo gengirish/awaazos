@@ -1380,25 +1380,110 @@ model SupportAccessLog {
 // A per-user key for the store-builder MCP server. Only the SHA-256 is stored; the key is
 // shown once. The key's owner (userId) is the tenant: every draft made with it belongs to them.
 model McpApiKey {
-  id            String    @id @default(cuid())
+  id            String            @id @default(cuid())
   userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name          String    @db.VarChar(60)
-  keyHash       String    @unique // sha256 hex of the full key
-  keyPrefix     String    @db.VarChar(16) // first characters, for the key list ("awzk_3f9a…")
-  scopes        String[]  @default(["demo_store:create"])
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // API_KEY: a pasted `awzk_` key. OAUTH: one connection of an OAuth client (claude.ai, ChatGPT) for this
+  // user, made on the consent screen (lib/store-builder/oauth/); its tokens live in OAuthToken.
+  kind          McpCredentialKind @default(API_KEY)
+  name          String            @db.VarChar(60)
+  keyHash       String?           @unique // sha256 hex of the full key; null for OAUTH rows
+  keyPrefix     String            @db.VarChar(16) // first characters, for the key list ("awzk_3f9a…"); "oauth" for OAUTH rows
+  oauthClientId String?
+  oauthClient   OAuthClient?      @relation(fields: [oauthClientId], references: [id], onDelete: Cascade)
+  scopes        String[]          @default(["demo_store:create"])
   // Per-key daily caps; null = the defaults in lib/store-builder/constants.ts.
   dailyDraftCap Int?
   dailyStoreCap Int?
   lastUsedAt    DateTime?
   revokedAt     DateTime?
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime          @default(now())
 
-  drafts    StoreDraft[]
-  approvals StoreDraftApproval[]
+  drafts      StoreDraft[]
+  approvals   StoreDraftApproval[]
+  oauthTokens OAuthToken[]
 
+  @@unique([userId, oauthClientId])
   @@index([userId])
   @@map("mcp_api_keys")
+}
+
+enum McpCredentialKind {
+  API_KEY
+  OAUTH
+}
+
+enum OAuthClientRegistration {
+  DCR
+  CIMD
+}
+
+/// An OAuth client of the store-builder MCP server (lib/store-builder/oauth/). Public clients only (PKCE, no secret).
+model OAuthClient {
+  id           String                  @id @default(cuid())
+  clientId     String                  @unique // "awzc_…" for DCR; the metadata URL for CIMD
+  registration OAuthClientRegistration
+  name         String                  @db.VarChar(100)
+  redirectUris String[]
+  clientUri    String?
+  logoUri      String?
+  lastUsedAt   DateTime? // a client ever used is never deleted; one never used goes after 30 days
+  createdAt    DateTime                @default(now())
+
+  connections McpApiKey[]
+  codes       OAuthAuthorizationCode[]
+
+  @@index([createdAt])
+  @@map("oauth_clients")
+}
+
+/// Authorization code: 60 s, single use. Only its SHA-256 is stored.
+model OAuthAuthorizationCode {
+  id            String      @id @default(cuid())
+  codeHash      String      @unique
+  clientRowId   String
+  client        OAuthClient @relation(fields: [clientRowId], references: [id], onDelete: Cascade)
+  connectionId  String // McpApiKey (kind OAUTH) the consent made or reused
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  scopes        String[]
+  expiresAt     DateTime
+  usedAt        DateTime?
+  // The token family the code was exchanged for; a second use of the code revokes it.
+  familyId      String?
+  createdAt     DateTime    @default(now())
+
+  @@index([expiresAt])
+  @@map("oauth_authorization_codes")
+}
+
+enum OAuthTokenKind {
+  ACCESS
+  REFRESH
+}
+
+/// Access (`awzo_`, 1 h) and refresh (`awzr_`, 30 days from last use, rotated) tokens. Only SHA-256 stored.
+model OAuthToken {
+  id           String         @id @default(cuid())
+  tokenHash    String         @unique
+  kind         OAuthTokenKind
+  connectionId String
+  connection   McpApiKey      @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  // Every token descended from one code; reusing a spent refresh token revokes the family.
+  familyId     String
+  resource     String
+  scopes       String[]
+  expiresAt    DateTime
+  usedAt       DateTime? // refresh tokens: when it was exchanged
+  revokedAt    DateTime?
+  createdAt    DateTime       @default(now())
+
+  @@index([familyId])
+  @@index([connectionId])
+  @@index([expiresAt])
+  @@map("oauth_tokens")
 }
 
 enum StoreDraftStatus {

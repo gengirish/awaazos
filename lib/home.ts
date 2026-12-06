@@ -46,9 +46,13 @@ export function resolveHomePath(input: HomeInput): HomeDestination {
  * characters) is refused, so the link can't be used as an open redirect.
  */
 export function safeCallbackPath(raw: string | null | undefined): string {
-  if (!raw || raw.length > 512) return HOME_PATH;
+  // 2048: an OAuth authorize request (/oauth/authorize?client_id=…&redirect_uri=…&state=…) comes back through here.
+  if (!raw || raw.length > 2048) return HOME_PATH;
   if (!raw.startsWith("/") || raw.startsWith("//")) return HOME_PATH;
-  if (raw.includes("\\") || /%(2f|5c)/i.test(raw)) return HOME_PATH;
+  // Encoded slashes are refused in the path only: in the query they are plain data (a redirect_uri
+  // parameter), and the origin check below still holds.
+  const pathPart = raw.split(/[?#]/, 1)[0];
+  if (raw.includes("\\") || /%(2f|5c)/i.test(pathPart)) return HOME_PATH;
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\s]/.test(raw)) return HOME_PATH;
   const base = "https://awaazos.invalid";
