@@ -36,7 +36,7 @@ export const metadata: Metadata = {
  *
  * The request is checked before anything is shown: an unknown client or redirect URI gets an error
  * page here and is never redirected to. Signed out → sign-in, which comes back here with the same
- * query (this path is outside middleware's signed-in sections, whose redirect drops the query).
+ * query. This path is public in middleware so that the request is checked before the session.
  */
 
 type SearchParams = Record<string, string | string[] | undefined>;

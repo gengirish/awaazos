@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { authConfig, isPublicPath, isSignedInSection, SIGNED_IN_SECTIONS } from "@/lib/auth.config";
+import { authConfig, isPublicPath, isSignedInSection, SIGNED_IN_SECTIONS, signInRedirectUrl } from "@/lib/auth.config";
+import { safeCallbackPath } from "@/lib/home";
 
 /**
  * Middleware's `authorized()` (lib/auth.config.ts) sorts every path three ways: public, a section
@@ -86,12 +87,25 @@ describe("authorized() for a signed-out visitor", () => {
   );
 
   it.each(["/pos", "/menu", "/orders?drop=x", "/settings/billing", "/drops/abc/prep", "/onboarding", "/admin/metrics", "/home", "/receipts/AWZ-1", "/approve/ckabc123def456ghi789jkl0"])(
-    "%s is refused, so Auth.js redirects to /sign-in",
+    "%s goes to /sign-in and comes back to the same path and query",
     (p) => {
-      const url = new URL(`http://localhost${p}`);
-      expect(authorized({ auth: null, request: request(url.pathname + url.search) })).toBe(false);
+      const res = authorized({ auth: null, request: request(p) });
+      expect(res).toBeInstanceOf(Response);
+      expect((res as Response).status).toBe(307);
+      const to = new URL((res as Response).headers.get("location") ?? "");
+      expect(to.origin + to.pathname).toBe("http://localhost:3000/sign-in");
+      const callbackUrl = to.searchParams.get("callbackUrl");
+      expect(callbackUrl).toBe(p);
+      // The regression: sign-in must accept it, not fall back to home.
+      expect(safeCallbackPath(callbackUrl)).toBe(p);
     },
   );
+
+  it("keeps an encoded query intact through the round trip", () => {
+    const to = new URL(signInRedirectUrl(new URL("https://awaazdo.store/orders?drop=a%26b&tab=paid")));
+    expect(to.toString().startsWith("https://awaazdo.store/sign-in?callbackUrl=")).toBe(true);
+    expect(to.searchParams.get("callbackUrl")).toBe("/orders?drop=a%26b&tab=paid");
+  });
 
   it.each(["/", "/pricing", "/contact", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/preview/d0123456789abcdef01234567.tok", "/robots.txt", "/sitemap.xml", "/sign-in"])(
     "%s is public",

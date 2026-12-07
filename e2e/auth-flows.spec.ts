@@ -104,6 +104,34 @@ test.describe("sign-in", () => {
     const res = await page.request.get("/api/vendor");
     expect(res.status()).toBe(200);
   });
+
+  // Regression: middleware used to hand sign-in an absolute callbackUrl, which safeCallbackPath
+  // refuses, so a signed-out deep link (an owner's /approve link, /orders?drop=…) landed on home.
+  test("a signed-out deep link comes back to the same page and query after sign-in", async ({ page, request, browser }) => {
+    const creds = await registerVendor(request, "signin-deep");
+    // A store that has been set up: an unfinished one is sent to /onboarding from every vendor page.
+    const setup = await browser.newContext();
+    try {
+      await signIn(await setup.newPage(), creds);
+    } finally {
+      await setup.close();
+    }
+
+    await page.goto("/approve/ckabc123def456ghi789jkl0");
+    await expect(page).toHaveURL(/\/sign-in\?/);
+    expect(new URL(page.url()).searchParams.get("callbackUrl")).toBe("/approve/ckabc123def456ghi789jkl0");
+
+    const target = "/settings/billing?plan=pro&interval=monthly";
+    await page.goto(target);
+    await expect(page).toHaveURL(/\/sign-in\?/);
+    expect(new URL(page.url()).searchParams.get("callbackUrl")).toBe(target);
+
+    await page.getByLabel(/email/i).fill(creds.email);
+    await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await page.waitForURL((u) => u.pathname === "/settings/billing", { timeout: 45_000 });
+    expect(new URL(page.url()).search).toBe("?plan=pro&interval=monthly");
+  });
 });
 
 test.describe("password reset must not enumerate accounts", () => {

@@ -60,6 +60,18 @@ export function isSignedInSection(pathname: string): boolean {
   return SIGNED_IN_SECTIONS.has(pathname.split("/")[1] ?? "");
 }
 
+/**
+ * The /sign-in URL for a signed-out visit to a signed-in page, coming back to the same path and query.
+ * Auth.js's own redirect (what `authorized()` returning false does) passes `request.nextUrl.href`, an
+ * absolute URL, which `safeCallbackPath` (lib/home.ts) refuses as a possible open redirect, so every
+ * deep link (an /approve link, /orders?drop=…) landed on home after sign-in. This passes a relative one.
+ */
+export function signInRedirectUrl(nextUrl: URL): string {
+  const signIn = new URL("/sign-in", nextUrl);
+  signIn.searchParams.set("callbackUrl", `${nextUrl.pathname}${nextUrl.search}`);
+  return signIn.toString();
+}
+
 export function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
   if (PUBLIC_PWA_FILES.has(pathname)) return true;
@@ -101,10 +113,9 @@ export function isPublicPath(pathname: string): boolean {
   // Store-builder draft previews (/preview/<draftId>.<token>, lib/store-builder/preview-token.ts):
   // read-only, 404 unless the HMAC token matches an open, unexpired draft. Grants no approval.
   if (pathname.startsWith("/preview/")) return true;
-  // Store-builder MCP OAuth (lib/store-builder/oauth/). /oauth/authorize checks the session itself and
-  // sends a signed-out visitor to /sign-in with the whole request as a relative callbackUrl; middleware's
-  // own redirect would pass an absolute URL, which safeCallbackPath refuses, and the request would be lost.
-  // The page shows nothing and issues nothing without a signed-in SALES+ user's press of Allow.
+  // Store-builder MCP OAuth (lib/store-builder/oauth/). /oauth/authorize checks the request before the
+  // session (an invalid one gets an error page, signed in or not) and sends a signed-out visitor to
+  // /sign-in itself. The page shows nothing and issues nothing without a signed-in SALES+ user's press of Allow.
   if (pathname === "/oauth" || pathname.startsWith("/oauth/")) return true;
   // OAuth discovery documents (also excluded in the middleware matcher, so the CDN caches them).
   if (pathname.startsWith("/.well-known/")) return true;
@@ -144,8 +155,11 @@ export const authConfig = {
       if (pathname.startsWith("/api/") && !pathname.startsWith("/api/auth")) {
         return true;
       }
-      // /(vendor)/*, /onboarding, /admin, etc. — require session; browser navigations redirect to sign-in
-      if (isSignedInSection(pathname)) return !!auth?.user;
+      // /(vendor)/*, /onboarding, /admin, etc. — require session; signed out → /sign-in, then back here.
+      // Not `return false`: Auth.js would send an absolute callbackUrl, which sign-in refuses (signInRedirectUrl).
+      if (isSignedInSection(pathname)) {
+        return auth?.user ? true : Response.redirect(signInRedirectUrl(request.nextUrl), 307);
+      }
       // Anything else matches no page: let the router answer 404 instead of a sign-in redirect.
       return true;
     },
