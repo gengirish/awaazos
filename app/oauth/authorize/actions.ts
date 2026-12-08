@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { roleCanHoldApiKeys } from "@/lib/store-builder/api-keys";
 import { AUTHORIZE_FIELDS, authorizationResponseUrl, authorizeParamsFrom, checkAuthorizeRequest } from "@/lib/store-builder/oauth/authorize";
-import { findClient } from "@/lib/store-builder/oauth/clients-server";
+import { resolveClient } from "@/lib/store-builder/oauth/cimd-server";
 import { mcpResourceUrl, oauthIssuer } from "@/lib/store-builder/oauth/config";
 import { logOAuth, oauthConsentRateLimit } from "@/lib/store-builder/oauth/http";
 import { grantConsent, OAuthConsentError } from "@/lib/store-builder/oauth/tokens-server";
@@ -45,7 +45,10 @@ export async function consentAction(formData: FormData): Promise<void> {
   const decision = formData.get("decision");
   const issuer = oauthIssuer();
 
-  const client = await findClient(params.client_id);
+  const resolved = await resolveClient(params.client_id);
+  // A CIMD document that can't be loaded: back to the page, which says so.
+  if (resolved.kind === "unavailable") redirect(authorizePath(params));
+  const client = resolved.kind === "ok" ? resolved.client : null;
   const check = checkAuthorizeRequest(params, client, { issuer, resource: mcpResourceUrl() });
   if (check.kind === "invalid") redirect(authorizePath(params));
   if (check.kind === "redirect_error") redirect(check.url);

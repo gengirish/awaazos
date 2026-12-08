@@ -25,6 +25,7 @@ describe.skipIf(!ENABLED)("store-builder MCP OAuth — DB integration", () => {
   let tokens: typeof import("@/lib/store-builder/oauth/tokens-server");
   let clients: typeof import("@/lib/store-builder/oauth/clients-server");
   let auth: typeof import("@/lib/store-builder/auth-server");
+  let cimd: typeof import("@/lib/store-builder/oauth/cimd-server");
 
   beforeAll(async () => {
     const url = process.env.DATABASE_URL ?? "";
@@ -39,6 +40,7 @@ describe.skipIf(!ENABLED)("store-builder MCP OAuth — DB integration", () => {
     tokens = await import("@/lib/store-builder/oauth/tokens-server");
     clients = await import("@/lib/store-builder/oauth/clients-server");
     auth = await import("@/lib/store-builder/auth-server");
+    cimd = await import("@/lib/store-builder/oauth/cimd-server");
   });
 
   afterAll(async () => {
@@ -144,5 +146,74 @@ describe.skipIf(!ENABLED)("store-builder MCP OAuth — DB integration", () => {
     expect(await prisma.oAuthClient.findUnique({ where: { id: unused.id } })).toBeNull();
     // Used, with a connection: kept.
     expect(await prisma.oAuthClient.findUnique({ where: { id: client.id } })).not.toBeNull();
+  });
+
+  describe("CIMD clients (resolveClient)", () => {
+    const ID = `https://chatgpt.com/oauth/${TAG}/client.json`;
+    const doc = (name: string) =>
+      JSON.stringify({
+        client_id: ID,
+        client_name: name,
+        redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+        jwks_uri: "https://chatgpt.com/oauth/jwks.json",
+      });
+    function deps(state: { calls: number; status?: number; body: string; cacheControl?: string }) {
+      return {
+        resolve: async () => [{ address: "104.18.32.47", family: 4 }],
+        httpGet: async () => {
+          state.calls++;
+          return {
+            status: state.status ?? 200,
+            headers: state.cacheControl ? { "cache-control": state.cacheControl } : {},
+            body: (async function* () {
+              yield new TextEncoder().encode(state.body);
+            })(),
+            abort: () => {},
+          };
+        },
+      };
+    }
+
+    it("fetches once, serves the row until it expires, then fetches again", async () => {
+      const state = { calls: 0, body: doc(`db-${TAG}-cimd`), cacheControl: "max-age=600" };
+      const t0 = new Date();
+      const first = await cimd.resolveClient(ID, { now: t0, deps: deps(state) });
+      expect(first).toMatchObject({ kind: "ok", client: { clientId: ID, name: `db-${TAG}-cimd` } });
+      expect(state.calls).toBe(1);
+      const row = await prisma.oAuthClient.findUniqueOrThrow({ where: { clientId: ID }, select: { registration: true, metadataExpiresAt: true } });
+      expect(row.registration).toBe("CIMD");
+      expect(row.metadataExpiresAt!.getTime()).toBe(t0.getTime() + 600_000);
+
+      await cimd.resolveClient(ID, { now: new Date(t0.getTime() + 300_000), deps: deps(state) });
+      expect(state.calls).toBe(1);
+
+      state.body = doc(`db-${TAG}-cimd-renamed`);
+      const later = await cimd.resolveClient(ID, { now: new Date(t0.getTime() + 601_000), deps: deps(state) });
+      expect(state.calls).toBe(2);
+      expect(later.kind === "ok" && later.client.name).toBe(`db-${TAG}-cimd-renamed`);
+      expect(later.kind === "ok" && first.kind === "ok" && later.client.id).toBe(first.kind === "ok" ? first.client.id : "");
+    });
+
+    it("never caches a failure, and a bad document is unavailable", async () => {
+      const id = `https://chatgpt.com/oauth/${TAG}-down/client.json`;
+      const state = { calls: 0, status: 503, body: "" };
+      expect(await cimd.resolveClient(id, { deps: deps(state) })).toEqual({ kind: "unavailable" });
+      expect(await cimd.resolveClient(id, { deps: deps(state) })).toEqual({ kind: "unavailable" });
+      expect(state.calls).toBe(2);
+      expect(await prisma.oAuthClient.findUnique({ where: { clientId: id } })).toBeNull();
+
+      const wrongId = { calls: 0, body: doc(`db-${TAG}-x`) }; // its client_id is ID, not id
+      expect(await cimd.resolveClient(id, { deps: deps(wrongId) })).toEqual({ kind: "unavailable" });
+    });
+
+    it("an off-allowlist URL is unknown without a fetch; a DCR id still resolves", async () => {
+      const state = { calls: 0, body: "{}" };
+      expect(await cimd.resolveClient("https://evil.example/client.json", { deps: deps(state) })).toEqual({ kind: "unknown" });
+      expect(state.calls).toBe(0);
+      const dcr = await newClient("-dcr-resolve");
+      expect(await cimd.resolveClient(dcr.clientId)).toMatchObject({ kind: "ok", client: { id: dcr.id } });
+      expect(await cimd.resolveClient("awzc_nope")).toEqual({ kind: "unknown" });
+    });
   });
 });

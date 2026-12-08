@@ -69,6 +69,12 @@ press Allow; Claude gets a token, no key to paste. The connection appears under 
 keys as a "Connected app" and is revoked there like a key. Creating a store still needs your
 press of Approve on `/approve/<id>`.
 
+**ChatGPT** (developer mode, Plus/Pro/Business): Settings → Apps → Advanced settings → turn on
+Developer mode, then create an app with the URL `https://awaazdo.store/api/mcp` and OAuth
+authentication. ChatGPT identifies itself with its metadata document
+(`https://chatgpt.com/oauth/client.json`) and returns to
+`https://chatgpt.com/connector_platform_oauth_redirect`; sign in and Allow as for claude.ai.
+
 **Claude Code**: `claude mcp add --transport http awaazdo https://awaazdo.store/api/mcp`, then
 `/mcp` → Authenticate (it uses a loopback redirect, which the server accepts on any port).
 
@@ -76,8 +82,16 @@ How the OAuth side works (code in `lib/store-builder/oauth/`):
 
 - A `401` from `/api/mcp` carries `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/api/mcp", scope="demo_store:create"`.
   Discovery documents live under `app/.well-known/` (no database, outside middleware, CDN-cached).
-- Clients register with DCR (`POST /api/oauth/register`): public clients only, redirect URIs on
-  `MCP_OAUTH_REDIRECT_HOSTS` (default `claude.ai,chatgpt.com`) or loopback.
+- Clients identify themselves one of two ways, both public clients only (no secret, no client
+  assertion: a token request that sends one gets `invalid_client`):
+  - **CIMD** (ChatGPT, Claude Code; preferred by clients): the `client_id` is an https URL of a
+    metadata document on `MCP_OAUTH_CIMD_HOSTS` (default `claude.ai,chatgpt.com`). It is fetched
+    at `/oauth/authorize` only (5 s, 5 KB, public addresses only, no redirects), stored as an
+    `OAuthClient` row and reused until its `Cache-Control` max-age passes (5 min to 24 h, 1 h by
+    default). A document that can't be fetched or fails a check shows an error page; it must allow
+    `token_endpoint_auth_method` `none`.
+  - **DCR** (`POST /api/oauth/register`): redirect URIs on `MCP_OAUTH_REDIRECT_HOSTS` (default
+    `claude.ai,chatgpt.com`) or loopback. A CIMD document's redirect URIs must pass the same rule.
 - `/oauth/authorize` is the consent screen (PKCE S256 required, `resource` must be this server's
   `/api/mcp`, `iss` on every response). Allow makes one `McpApiKey` row of kind `OAUTH` per user
   and client; its id is `Caller.apiKeyId`, so approvals and daily caps work as for keys.
@@ -238,6 +252,7 @@ money: `STORE_BUILDER_LIVE=1 npx vitest run tests/store-builder/extract/live.tes
 | `STORE_DRAFT_TTL_HOURS`, `DEMO_STORE_TTL_DAYS`, `STORE_BUILDER_DAILY_DRAFT_CAP`, `STORE_BUILDER_DAILY_STORE_CAP` | Optional limits (defaults 168, 14, 20, 10) |
 | `MCP_ALLOWED_ORIGINS` | Optional browser origins for `/api/mcp` (unset = refuse any Origin) |
 | `MCP_OAUTH_REDIRECT_HOSTS` | Optional https hosts OAuth clients may register redirects on (default `claude.ai,chatgpt.com`; loopback always allowed) |
+| `MCP_OAUTH_CIMD_HOSTS` | Optional hosts whose client metadata documents (CIMD) we fetch (default `claude.ai,chatgpt.com`; exact host, https, port 443) |
 | `DEMO_CLAIM_OTP_TEMPLATE`, `GUPSHUP_*` | WhatsApp claim code (approved template) |
 | `DEMO_CLAIM_INSTAGRAM_HANDLE` | Instagram claim code (our receiving account) |
 | `AWAAZDO_API_KEY` | Local stdio server only |

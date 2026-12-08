@@ -2,7 +2,7 @@
 
 Status: phase 1 built (DCR, consent, tokens, revoke), 2026-12-06. The four open questions were decided on
 2026-12-06 as proposed: SALES+ only, consent every time, redirect allowlist on, access 1 h / refresh 30 days
-sliding. Phase 2 (CIMD, ChatGPT) not started.
+sliding. Phase 2 (CIMD, ChatGPT) built 2026-12-08; ChatGPT's live connector test is still to do.
 
 ## The problem
 
@@ -195,5 +195,15 @@ Phase 1 about 1,200–1,500 lines with tests (most of it the token and code stor
   `callbackUrl`, which `safeCallbackPath` refuses, so the request would be lost. The page checks the session
   itself and passes a relative `callbackUrl`; `safeCallbackPath` now allows 2048 characters and encoded
   slashes in the query (still refused in the path).
-- Codes carry an `awzg_` prefix. The AS metadata does not yet set `client_id_metadata_document_supported`
-  (phase 2), so clients use DCR.
+- Codes carry an `awzg_` prefix.
+- `/oauth/authorize` stays public even though middleware's sign-in redirect now keeps a relative
+  `callbackUrl` (#302): the page checks the request before the session, so an invalid one gets its error
+  page signed in or not.
+- CIMD (phase 2, checked against draft -03 on 2026-12-08): public clients only. ChatGPT's document prefers
+  `private_key_jwt` but lists `none`, and the draft has the AS pick from the overlap, so we verify no JWTs; a
+  token request carrying a client assertion is `invalid_client`. The document is fetched at authorize only (not
+  the token path), cached on the `OAuthClient` row until `metadataExpiresAt` (Cache-Control max-age clamped to
+  5 min–24 h, 1 h default), 5 KB cap (the draft's figure, not 10 KB). `logo_uri` is not stored: the draft
+  requires a shown logo to be re-hosted, and the consent screen shows none; it names the host that published
+  the document instead. Claude Code's document (`https://claude.ai/oauth/claude-code-client-metadata`) has
+  port-less loopback redirects, which match any port. Whether claude.ai connectors use CIMD is not published.

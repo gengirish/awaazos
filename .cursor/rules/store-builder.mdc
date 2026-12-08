@@ -38,6 +38,9 @@ Code `lib/store-builder/oauth/`, plan `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`.
   an agent draft; it never approves a store. A code is issued nowhere else.
 - **Never redirect to an unchecked URI**: unknown client or unregistered redirect URI → error page. Redirect
   URIs: exact match, loopback port free, https only on `MCP_OAUTH_REDIRECT_HOSTS`. `iss` on every response.
+- **Public clients only, two ways in**: DCR, or CIMD (client_id = a metadata URL on `MCP_OAUTH_CIMD_HOSTS`,
+  fetched only at `/oauth/authorize` by `cimd-server.ts`: SSRF-guarded, no redirects, failures never cached).
+  Never verify or accept a client assertion; the token path never fetches.
 - **PKCE S256 only; tokens bound to `resource`** (`<issuer>/api/mcp`, issuer from env, never the Host header).
 - **Opaque, hashed, checked on read**: codes 60 s once, access 1 h, refresh 30 days rotated with family revoke on
   reuse. No timers; `runOAuthRetention` in the daily cron cleans up. Never log a token, code or verifier.

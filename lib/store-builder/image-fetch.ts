@@ -171,7 +171,7 @@ export function checkImageUrl(raw: string | URL): URL {
 
 // ─── Fetch ──────────────────────────────────────────────────────────
 
-const defaultResolve: ResolveFn = (host) =>
+export const defaultResolve: ResolveFn = (host) =>
   new Promise((resolve, reject) => {
     dnsLookup(host, { all: true, verbatim: true }, (err, addresses) => (err ? reject(err) : resolve(addresses)));
   });

@@ -107,6 +107,29 @@ test.describe("store-builder MCP OAuth", () => {
     await expect(page.getByRole("heading", { name: /isn’t valid/ })).toBeVisible();
   });
 
+  test("CIMD: advertised; a metadata URL off the allowlist is an error page, never fetched", async ({ page, request }) => {
+    const as = (await (await request.get("/.well-known/oauth-authorization-server")).json()) as Record<string, unknown>;
+    expect(as.client_id_metadata_document_supported).toBe(true);
+    expect(as.token_endpoint_auth_methods_supported).toEqual(["none"]);
+
+    const res = await page.goto(authorizePath("https://evil.example/oauth/client.json", "a".repeat(43), "http://localhost/api/mcp", "s"));
+    expect(res?.status()).toBe(200);
+    expect(new URL(page.url()).pathname).toBe("/oauth/authorize");
+    await expect(page.getByRole("heading", { name: /isn’t valid/ })).toBeVisible();
+  });
+
+  test("the token endpoint refuses a client that authenticates (public clients only)", async ({ request }) => {
+    const res = await tokenForm(request, {
+      grant_type: "authorization_code",
+      code: "awzg_x",
+      client_id: "https://chatgpt.com/oauth/client.json",
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: "eyJ.x.y",
+    });
+    expect(res.status()).toBe(401);
+    expect(((await res.json()) as { error: string }).error).toBe("invalid_client");
+  });
+
   test("signed out, the authorize request survives the trip through sign-in", async ({ page, request }) => {
     const { resource } = await discover(request);
     const clientId = await register(request);
