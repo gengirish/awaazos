@@ -1428,6 +1428,8 @@ model OAuthClient {
   clientUri    String?
   logoUri      String?
   lastUsedAt   DateTime? // a client ever used is never deleted; one never used goes after 30 days
+  /// CIMD only: the cached metadata document is used until this, then fetched again (lib/store-builder/oauth/cimd-server.ts).
+  metadataExpiresAt DateTime?
   createdAt    DateTime                @default(now())
 
   connections McpApiKey[]

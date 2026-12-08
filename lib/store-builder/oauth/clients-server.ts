@@ -4,12 +4,12 @@
  * https on an allowlisted host (MCP_OAUTH_REDIRECT_HOSTS, default claude.ai and chatgpt.com) or
  * loopback; open registration with any redirect would let anyone register a look-alike "Claude".
  *
- * CIMD (client id = a metadata URL) is phase 2; until then the AS metadata doesn't offer it.
+ * CIMD clients (client id = a metadata URL) are fetched and stored by cimd-server.ts.
  */
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import { CLIENT_NAME_MAX, MAX_REDIRECT_URIS, REDIRECT_URI_MAX } from "@/lib/store-builder/oauth/config";
+import { CLIENT_ID_MAX, CLIENT_NAME_MAX, MAX_REDIRECT_URIS, REDIRECT_URI_MAX } from "@/lib/store-builder/oauth/config";
 import { CLIENT_ID_PREFIX, generateSecret } from "@/lib/store-builder/oauth/crypto";
 import { redirectUriAllowed } from "@/lib/store-builder/oauth/uris";
 
@@ -93,7 +93,7 @@ export async function registerClient(body: unknown, now: Date = new Date()) {
 }
 
 export async function findClient(clientId: string | null | undefined): Promise<OAuthClientRecord | null> {
-  if (!clientId || clientId.length > 512) return null;
+  if (!clientId || clientId.length > CLIENT_ID_MAX) return null;
   return prisma.oAuthClient.findUnique({
     where: { clientId },
     select: { id: true, clientId: true, name: true, redirectUris: true },

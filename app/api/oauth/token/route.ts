@@ -16,6 +16,12 @@ export async function POST(req: Request): Promise<Response> {
   const form = await readForm(req);
   if (!form) return oauthError("invalid_request", "Send an application/x-www-form-urlencoded body.");
   const grantType = form.grant_type;
+  // Public clients only (token_endpoint_auth_methods_supported: ["none"]). A client that authenticates
+  // anyway, e.g. a CIMD client sending a private_key_jwt assertion, is refused, never half-trusted.
+  if (form.client_assertion !== undefined || form.client_assertion_type !== undefined) {
+    logOAuth("oauth_token_refused", { grant: grantType, clientId: form.client_id, error: "invalid_client" });
+    return oauthError("invalid_client", "This server takes public clients only (token_endpoint_auth_method none).", 401);
+  }
 
   try {
     if (grantType === "authorization_code") {

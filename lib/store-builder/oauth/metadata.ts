@@ -4,8 +4,9 @@
  *
  * - Protected-resource metadata (RFC 9728) for `<issuer>/api/mcp`. claude.ai requires `resource` to
  *   equal the MCP URL as typed, and uses only the first authorization server.
- * - Authorization-server metadata (RFC 8414). `client_id_metadata_document_supported` is not set:
- *   CIMD is phase 2, so clients register with DCR for now.
+ * - Authorization-server metadata (RFC 8414). Both client registrations: CIMD
+ *   (`client_id_metadata_document_supported`, which ChatGPT and Claude prefer; cimd-server.ts) and DCR.
+ *   `none` must stay in `token_endpoint_auth_methods_supported`, or claude.ai won't use CIMD.
  */
 import { BRAND_NAME } from "@/lib/brand";
 import { mcpResourceUrl, OAUTH_PATHS, OAUTH_SCOPES, oauthIssuer } from "@/lib/store-builder/oauth/config";
@@ -36,6 +37,7 @@ export function authorizationServerMetadata(env: Env = process.env) {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
+    client_id_metadata_document_supported: true,
     revocation_endpoint_auth_methods_supported: ["none"],
     scopes_supported: [...OAUTH_SCOPES],
     authorization_response_iss_parameter_supported: true,

@@ -14,7 +14,8 @@ import {
   checkAuthorizeRequest,
   type ValidAuthorizeRequest,
 } from "@/lib/store-builder/oauth/authorize";
-import { findClient } from "@/lib/store-builder/oauth/clients-server";
+import { isUrlClientId } from "@/lib/store-builder/oauth/cimd";
+import { resolveClient } from "@/lib/store-builder/oauth/cimd-server";
 import { MAX_ACTIVE_OAUTH_CONNECTIONS_PER_USER, mcpResourceUrl, oauthIssuer } from "@/lib/store-builder/oauth/config";
 import { redirectHostLabel } from "@/lib/store-builder/oauth/uris";
 
@@ -35,7 +36,8 @@ export const metadata: Metadata = {
  * person here; signed in as a SALES+ user they allow it, and go back with a one-time code.
  *
  * The request is checked before anything is shown: an unknown client or redirect URI gets an error
- * page here and is never redirected to. Signed out → sign-in, which comes back here with the same
+ * page here and is never redirected to. A CIMD client (ChatGPT, Claude Code: client_id is a URL) is
+ * read from its metadata document first (cimd-server.ts); if that can't be fetched, an error page too. Signed out → sign-in, which comes back here with the same
  * query. This path is public in middleware so that the request is checked before the session.
  */
 
@@ -84,7 +86,18 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
   const notice = single(sp, "notice");
   const issuer = oauthIssuer();
 
-  const client = await findClient(params.client_id);
+  const resolved = await resolveClient(params.client_id);
+  if (resolved.kind === "unavailable") {
+    return (
+      <Shell>
+        <h1 className="mt-1 font-display text-2xl font-bold text-awaaz-charcoal">We couldn’t check this app</h1>
+        <Notice tone="danger" icon className="mt-6">
+          Its details couldn’t be loaded from {new URL(params.client_id!).hostname}. Wait a minute, then connect again from the app.
+        </Notice>
+      </Shell>
+    );
+  }
+  const client = resolved.kind === "ok" ? resolved.client : null;
   const check = checkAuthorizeRequest(params, client, { issuer, resource: mcpResourceUrl() });
   if (check.kind === "invalid") {
     return (
@@ -144,6 +157,11 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
           started.
         </span>
       </p>
+      {isUrlClientId(client!.clientId) ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          App details published by <span className="font-semibold text-awaaz-charcoal">{new URL(client!.clientId).hostname}</span>
+        </p>
+      ) : null}
       <p className="mt-1 text-sm text-muted-foreground">
         Signed in as <span className="font-semibold text-awaaz-charcoal">{user.email}</span>
       </p>

@@ -58,3 +58,28 @@ export function allowedRedirectHosts(env: Env = process.env): Set<string> {
       .filter((h) => h.length > 0),
   );
 }
+
+/**
+ * Hosts whose Client ID Metadata Documents we fetch (CIMD: the client_id is an https URL on one of
+ * them). `MCP_OAUTH_CIMD_HOSTS`, comma-separated; exact host match, no subdomains.
+ */
+export function allowedCimdHosts(env: Env = process.env): Set<string> {
+  const raw = env.MCP_OAUTH_CIMD_HOSTS ?? "claude.ai,chatgpt.com";
+  return new Set(
+    raw
+      .split(",")
+      .map((h) => h.trim().toLowerCase())
+      .filter((h) => h.length > 0),
+  );
+}
+
+/** The longest client_id we store or look up (a CIMD URL included). */
+export const CLIENT_ID_MAX = 512;
+/** A metadata document past this is refused (the CIMD draft recommends 5 KB). */
+export const CIMD_MAX_BYTES = 5 * 1024;
+export const CIMD_FETCH_TIMEOUT_MS = 5_000;
+/** How long a fetched document is used: its Cache-Control max-age, clamped to [min, max]; default when it sends none. */
+export const CIMD_CACHE_MIN_MS = 5 * 60_000;
+export const CIMD_CACHE_MAX_MS = 24 * 60 * 60_000;
+export const CIMD_CACHE_DEFAULT_MS = 60 * 60_000;
+
