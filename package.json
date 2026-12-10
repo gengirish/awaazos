@@ -111,6 +111,7 @@
     "lint-staged": "^17.6.3",
     "postcss": "^8.4.49",
     "prisma": "^6.3.1",
+    "sarvamai": "^1.1.23",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
