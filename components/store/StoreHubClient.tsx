@@ -23,16 +23,8 @@ import {
 import { toast } from "sonner";
 
 import { useInstagramStory } from "@/components/drops/InstagramStoryButton";
-import { SaveQrButton } from "@/components/storefront/SaveQrButton";
+import { StoreQrDialog } from "@/components/storefront/StoreQrDialog";
 import { Button } from "@/components/ui/button";
-import {
-  ResponsiveDialog,
-  ResponsiveDialogBody,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/ui/responsive-dialog";
 import { buildTaggedWhatsAppShareUrl } from "@/lib/drops-share";
 import { withInstagramTag } from "@/lib/order-channel";
 import type { LookRow, OrderingSummary } from "@/lib/store-hub";
@@ -49,6 +41,9 @@ import { cn } from "@/lib/utils";
  *    and the share sheet keep the plain link.
  *  - The story image is the store's (`/api/vendor/story-image`), two taps, as on
  *    the Orders screen's Share menu.
+ *  - Share and "Show QR code" open the store's QR card sheet (StoreQrDialog,
+ *    lib/store-qr-card.ts): the branded picture, shared as an image, saved, or
+ *    the link copied.
  */
 export type StoreHubClientProps = {
   storeName: string;
@@ -56,11 +51,8 @@ export type StoreHubClientProps = {
   storePath: string | null;
   /** The public link (from the server's origin); null while hidden. */
   storeUrl: string | null;
-  /** From `qrSvgDataUrl` / `qrPngDataUrl`; empty while hidden. */
-  qrSvg: string;
-  qrPng: string;
-  /** File name for the saved QR, without extension. */
-  qrFileName: string;
+  /** The store's slug, for its QR card; empty while hidden. */
+  slug: string;
   /** Publish and the look rows. */
   isOwner: boolean;
   /** "Open a drop" when nothing takes orders (MANAGER+). */
@@ -148,21 +140,6 @@ export function StoreHubClient(props: StoreHubClientProps) {
     }
   }
 
-  /** The phone's share sheet (WhatsApp, Instagram…), or a copied link where there is none. */
-  async function shareLink() {
-    if (!storeUrl) return;
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: storeName, text: `Order from ${storeName} online`, url: storeUrl });
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") return;
-        // Share API present but refused (permission policy): copy instead.
-      }
-    }
-    await copyLink();
-  }
-
   function shareOnWhatsApp() {
     if (!storeUrl) return;
     const text = `Order from ${storeName} online: ${storeUrl}`;
@@ -230,9 +207,9 @@ export function StoreHubClient(props: StoreHubClientProps) {
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </Button>
-              <Button type="button" variant="outline" onClick={() => void shareLink()}>
+              <Button type="button" variant="outline" onClick={() => setQrOpen(true)}>
                 <Share2 aria-hidden="true" />
-                Share link
+                Share
               </Button>
             </div>
           </>
@@ -438,27 +415,15 @@ export function StoreHubClient(props: StoreHubClientProps) {
       )}
 
       {published ? (
-        <ResponsiveDialog open={qrOpen} onOpenChange={setQrOpen}>
-          <ResponsiveDialogContent>
-            <ResponsiveDialogHeader>
-              <ResponsiveDialogTitle>Your store&rsquo;s QR code</ResponsiveDialogTitle>
-              <ResponsiveDialogDescription>
-                Buyers scan it with their phone camera to open your store. Print it or post it.
-              </ResponsiveDialogDescription>
-            </ResponsiveDialogHeader>
-            <ResponsiveDialogBody className="space-y-4 pb-6">
-              {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL, nothing to optimise */}
-              <img
-                src={props.qrSvg}
-                alt={`QR code for ${storeUrl}`}
-                width={240}
-                height={240}
-                className="mx-auto rounded-md bg-white p-2"
-              />
-              <SaveQrButton pngDataUrl={props.qrPng} fileName={props.qrFileName} />
-            </ResponsiveDialogBody>
-          </ResponsiveDialogContent>
-        </ResponsiveDialog>
+        <StoreQrDialog
+          open={qrOpen}
+          onOpenChange={setQrOpen}
+          slug={props.slug}
+          storeName={storeName}
+          storeUrl={storeUrl!}
+          title="Share your store"
+          description="Buyers scan the QR with their phone camera to open your store. Share it, or save it to post or print."
+        />
       ) : null}
     </div>
   );
