@@ -58,7 +58,7 @@ test.describe("public storefront", () => {
     }
   });
 
-  test("Share hands over the canonical store link", async ({ page, request, browser }) => {
+  test("Share opens the store's QR card and hands over the canonical store link", async ({ page, request, browser }) => {
     await createVendorSession(page, request, "storefront-share", "/menu");
     const slug = await vendorSlug(page);
     await createMenuItem(page, { name: "Share Chai", priceInRupees: 20, category: "Drinks" });
@@ -78,9 +78,18 @@ test.describe("public storefront", () => {
     try {
       await anonPage.goto(`/s/${slug}#menu`);
       await anonPage.getByRole("button", { name: "Share this store" }).click();
-      await expect(anonPage.getByRole("button", { name: "Link copied" })).toBeVisible();
+      const sheet = anonPage.getByRole("dialog", { name: "Share this store" });
+      await expect(sheet.getByRole("img", { name: /^QR code for / })).toBeVisible();
+      await sheet.getByRole("button", { name: "Copy link" }).click();
+      await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
       const copied = await anonPage.evaluate(() => (window as unknown as { __copied?: string }).__copied);
       expect(copied).toBe(new URL(`/s/${slug}`, anonPage.url()).toString());
+
+      // The card is a PNG behind the store's own gate: a store that isn't there is 404.
+      const card = await anon.request.get(`/s/${slug}/qr-card`);
+      expect(card.status()).toBe(200);
+      expect(card.headers()["content-type"]).toContain("image/png");
+      expect((await anon.request.get(`/s/zz-no-such-store-${Date.now()}/qr-card`)).status()).toBe(404);
     } finally {
       await anon.close();
     }

@@ -225,7 +225,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     id: "store-link-qr",
     group: "orders",
     title: "Open, share or print your store link",
-    steps: "Tap Store in the middle of the bar. Open live store shows it as buyers see it. Under Bring buyers to your store: Copy Instagram bio link, Instagram story image, Share on WhatsApp, Show QR code and Copy link. A hidden store has Publish store here for the owner.",
+    steps: "Tap Store in the middle of the bar. Open live store shows it as buyers see it; Share opens your store's QR picture to share, save or print. Under Bring buyers to your store: Copy Instagram bio link, Instagram story image, Share on WhatsApp, Show QR code and Copy link. A hidden store has Publish store here for the owner.",
     nav: "store",
     keywords: "qr code print poster url address live preview publish hidden",
   },

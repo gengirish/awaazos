@@ -201,10 +201,11 @@ test.describe("app shell navigation", () => {
     const live = page.getByRole("main").getByRole("link", { name: /Open live store/ });
     await expect(live).toHaveAttribute("href", /^\/s\//);
     await expect(live).toHaveAttribute("target", "_blank");
-    await expect(page.getByRole("button", { name: "Share link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Show QR code" }).click();
-    const qr = page.getByRole("dialog", { name: /QR code/ });
-    await expect(qr.getByRole("img", { name: /QR code for/ })).toBeVisible();
+    const qr = page.getByRole("dialog", { name: "Share your store" });
+    await expect(qr.getByRole("img", { name: /^QR code for / })).toBeVisible();
+    await expect(qr.getByRole("button", { name: "Share image" })).toBeEnabled();
     await page.keyboard.press("Escape");
 
     await tabs.getByRole("button", { name: "More" }).click();

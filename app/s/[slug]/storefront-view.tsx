@@ -1182,7 +1182,7 @@ export async function StorefrontView(props: {
           <StoreBackButton />
           <RecentOrderLink slug={vendor.slug} />
           {/* With a category bar, Share rides in it and stays on screen while scrolling. */}
-          {hasJumpBar ? null : <ShareStoreButton vendorName={vendor.name} slug={vendor.slug} />}
+          {hasJumpBar ? null : <ShareStoreButton vendorName={vendor.name} slug={vendor.slug} qrCard theme={theme} />}
           {isStaff ? (
             // The seller (or their staff) looking at their own store: they are
             // signed in to AwaazOS, not as a buyer, so offer the way back in.
@@ -1352,7 +1352,7 @@ export async function StorefrontView(props: {
             aria-label="Categories"
             className="sticky top-0 z-20 border-b border-border/50 bg-background/85 backdrop-blur-sm supports-backdrop-filter:bg-background/70"
           >
-            <StoreSearchBar trailing={<ShareStoreButton vendorName={vendor.name} slug={vendor.slug} compact />}>
+            <StoreSearchBar trailing={<ShareStoreButton vendorName={vendor.name} slug={vendor.slug} compact qrCard theme={theme} />}>
               <ul className="flex gap-2 overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden">
                 {/* "Home": back to the store's header from anywhere down the menu. */}
                 <li className="shrink-0">
