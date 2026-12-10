@@ -93,6 +93,7 @@ describe("offersForItem", () => {
     name: id,
     description: null,
     minQty: 1,
+    minOrderPaise: 0,
     percentBps: 1000,
     eligibleItemIds,
     eligibleLabel: null,

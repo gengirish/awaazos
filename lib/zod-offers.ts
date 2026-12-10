@@ -5,6 +5,7 @@ import {
   OFFER_DESCRIPTION_MAX,
   OFFER_MAX_BPS,
   OFFER_MAX_FREE_QTY,
+  OFFER_MAX_ORDER_PAISE,
   OFFER_MAX_QTY,
   OFFER_MIN_BPS,
   OFFER_NAME_MAX,
@@ -36,6 +37,8 @@ export const offerUpsertSchema = z
     eligibleItemIds: z.array(z.string().min(1)).max(200).default([]),
     eligibleTag: tag.nullish(),
     minQty: z.number().int().min(1).max(OFFER_MAX_QTY),
+    // Paise; 0 = no minimum order value (lib/offers.ts rule 7).
+    minOrderPaise: z.number().int().min(0).max(OFFER_MAX_ORDER_PAISE).default(0),
     requiredTag: tag.nullish(),
     requiredTagQty: z.number().int().min(0).max(OFFER_MAX_QTY).default(0),
     // Fixed amount and bundle price are in the enum for later; not accepted yet.
@@ -112,6 +115,7 @@ export function offerInputToData(v: OfferUpsertInput) {
     eligibleItemIds: v.eligibility === "ITEMS" ? Array.from(new Set(v.eligibleItemIds)) : [],
     eligibleTag: v.eligibility === "TAG" ? normaliseTag(v.eligibleTag) : null,
     minQty: v.minQty,
+    minOrderPaise: v.minOrderPaise,
     requiredTag: required || null,
     requiredTagQty: required ? v.requiredTagQty : 0,
     discountType: v.discountType,

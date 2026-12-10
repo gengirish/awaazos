@@ -19,6 +19,7 @@ const WEEKLY: ResolvedOffer = {
   name: "Weekly Plan",
   description: null,
   minQty: 4,
+  minOrderPaise: 0,
   percentBps: 1000,
   eligibleItemIds: ["quiche", "paneer-quiche"],
   eligibleLabel: "quiche",

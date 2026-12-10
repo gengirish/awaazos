@@ -42,6 +42,7 @@ function rule(over: Partial<OfferRule> & Pick<OfferRule, "id" | "name">): OfferR
     eligibleItemIds: [],
     eligibleTag: "quiche",
     minQty: 4,
+    minOrderPaise: 0,
     requiredTag: "paneer",
     requiredTagQty: 1,
     discountType: "PERCENT",
@@ -527,6 +528,133 @@ describe("free-item plans", () => {
   });
 });
 
+describe("minimum order value (rule 7)", () => {
+  // "₹300 or more → 10% off", on everything; prices are the quiche menu above.
+  const SPEND = rule({
+    id: "spend",
+    name: "Big order",
+    eligibility: "ALL",
+    eligibleTag: null,
+    minQty: 1,
+    requiredTag: null,
+    requiredTagQty: 0,
+    minOrderPaise: 30000,
+  });
+  const SALE = rule({
+    id: "sale",
+    name: "Diwali sale",
+    eligibility: "ALL",
+    eligibleTag: null,
+    minQty: 1,
+    requiredTag: null,
+    requiredTagQty: 0,
+    percentBps: 500,
+  });
+
+  it("is a plan, never a sale, even at a minimum quantity of 1", () => {
+    const [spend] = offers([SPEND]);
+    expect(isSaleOffer(spend!)).toBe(false);
+    expect(salePriceFor([spend!], "q_pcz", 10000)).toBeNull();
+  });
+
+  it("applies from exactly the minimum, and nudges by the amount short", () => {
+    const below = applyOffers(cart({ q_pcz: 2, q_psp: 1 }), offers([SPEND]));
+    expect(below.discountTotalPaise).toBe(0);
+    expect(below.nudge).toMatchObject({ offerId: "spend", missingQty: 0, missingPaise: 4000 });
+    expect(offerNudgeText(below.nudge!)).toBe("Add ₹40 more to unlock 10% off (Big order)");
+
+    const at = applyOffers(cart({ q_pcz: 3 }), offers([SPEND]));
+    expect(at.discounts).toEqual([{ offerId: "spend", name: "Big order", percentBps: 1000, discountPaise: 3000 }]);
+    expect(at.nudge).toBeNull();
+  });
+
+  it("counts the order at sale prices, not list prices", () => {
+    // ₹300 at list price is ₹285 at 5% off: short of ₹300, so the sale prices stay.
+    const short = applyOffers(cart({ q_pcz: 3 }), offers([SALE, SPEND]));
+    expect(short.discounts.map((d) => d.offerId)).toEqual(["sale"]);
+    expect(short.discountTotalPaise).toBe(1500);
+    expect(short.nudge).toMatchObject({ offerId: "spend", missingQty: 0, missingPaise: 1500 });
+    expect(offerNudgeText(short.nudge!)).toBe("Add ₹15 more to unlock 10% off (Big order)");
+
+    // ₹360 list, ₹342 at sale prices: reached. The plan then takes 10% of list and beats the sale.
+    const reached = applyOffers(cart({ q_pcz: 3, q_psp: 1 }), offers([SALE, SPEND]));
+    expect(reached.discounts.map((d) => d.offerId)).toEqual(["spend"]);
+    expect(reached.discountTotalPaise).toBe(3600);
+    expect(reached.setAsideSales).toMatchObject({ offerId: "sale", discountPaise: 1800 });
+  });
+
+  it("counts eligible lines only", () => {
+    const quiches = rule({
+      id: "qspend",
+      name: "Quiche feast",
+      minQty: 1,
+      requiredTag: null,
+      requiredTagQty: 0,
+      minOrderPaise: 20000,
+    });
+    // ₹100 of quiche + ₹120 of Bhel: the Bhel does not count.
+    const r = applyOffers(cart({ q_pcz: 1, bhel: 3 }), offers([quiches]));
+    expect(r.discountTotalPaise).toBe(0);
+    expect(r.nudge).toMatchObject({ missingQty: 0, missingPaise: 10000 });
+    expect(offerNudgeText(r.nudge!)).toBe("Add ₹100 more of quiche items to unlock 10% off (Quiche feast)");
+
+    const ok = applyOffers(cart({ q_pcz: 2, bhel: 3 }), offers([quiches]));
+    expect(ok.discountTotalPaise).toBe(2000);
+    expect(ok.lines.find((l) => l.key === "bhel")!.discountPaise).toBe(0);
+  });
+
+  it("needs both when a minimum quantity is set too", () => {
+    const both = rule({ ...SPEND, id: "both", minQty: 4 });
+    const fewItems = applyOffers(cart({ q_pcz: 3 }), offers([both]));
+    expect(fewItems.discountTotalPaise).toBe(0);
+    expect(offerNudgeText(fewItems.nudge!)).toBe("Add 1 more item to unlock 10% off (Big order)");
+
+    const lowValue = applyOffers(cart({ q_pcc: 4 }), offers([both]));
+    expect(lowValue.discountTotalPaise).toBe(0);
+    expect(offerNudgeText(lowValue.nudge!)).toBe("Add ₹80 more to unlock 10% off (Big order)");
+
+    const neither = applyOffers(cart({ q_pcc: 2 }), offers([both]));
+    expect(offerNudgeText(neither.nudge!)).toBe("Add 2 more items worth ₹190 or more to unlock 10% off (Big order)");
+
+    expect(applyOffers(cart({ q_pcz: 4 }), offers([both])).discountTotalPaise).toBe(4000);
+  });
+
+  it("gives a free item once the order value is reached", () => {
+    const gift = rule({ ...SPEND, id: "gift", discountType: "FREE_ITEM", percentBps: 0, freeItemId: "bhel" });
+    expect(applyOffers(cart({ q_pcz: 2 }), offers([gift])).gift).toBeNull();
+    const r = applyOffers(cart({ q_pcz: 3 }), offers([gift]));
+    expect(r.gift).toMatchObject({ menuItemId: "bhel", qty: 1 });
+    expect(r.totalPaise).toBe(30000);
+  });
+
+  it("on a tie, prefers the higher minimum order value over the older offer", () => {
+    const low = rule({ ...SPEND, id: "low", name: "Low", minOrderPaise: 20000 });
+    const high = rule({ ...SPEND, id: "high", name: "High", createdAt: new Date("2026-10-05T00:00:00Z") });
+    const r = applyOffers(cart({ q_pcz: 3 }), offers([low, high]));
+    expect(r.applied?.offerId).toBe("high");
+  });
+
+  it("reads plainly in the chip and in Settings", () => {
+    const [spend] = offers([SPEND]);
+    expect(offerSummary(spend!)).toBe("Big order: orders of ₹300+ → 10% off");
+    const [both] = offers([rule({ ...SPEND, id: "both", minQty: 4 })]);
+    expect(offerSummary(both!)).toBe("Big order: 4+ items worth ₹300+ → 10% off");
+    const [tagged] = offers([rule({ ...SPEND, id: "t", eligibility: "TAG", eligibleTag: "quiche" })]);
+    expect(offerSummary(tagged!)).toBe("Big order: ₹300+ of quiche items → 10% off");
+
+    const stored = { ...SPEND, minOrderPaise: 99900 };
+    expect(offerRuleSummary(stored)).toBe("10% off orders of ₹999 or more");
+    expect(offerRuleSummary({ ...stored, minQty: 4 })).toBe("10% off 4 or more items worth ₹999 or more");
+    expect(offerRuleSummary({ ...stored, eligibility: "TAG", eligibleTag: "saree" })).toBe(
+      '10% off items tagged "saree" worth ₹999 or more',
+    );
+    expect(offerRuleSummary({ ...stored, minOrderPaise: 99950 })).toBe("10% off orders of ₹999.50 or more");
+    expect(offerRuleSummary({ ...stored, discountType: "FREE_ITEM", percentBps: 0 }, "Bhel")).toBe(
+      "Free Bhel with orders of ₹999 or more",
+    );
+  });
+});
+
 describe("overlappingOffers", () => {
   const base = {
     isActive: true,
@@ -535,6 +663,7 @@ describe("overlappingOffers", () => {
     eligibleItemIds: [],
     eligibleTag: null,
     minQty: 5,
+    minOrderPaise: 0,
     requiredTagQty: 0,
     onMenuOrders: true,
     onDrops: false,
@@ -549,6 +678,14 @@ describe("overlappingOffers", () => {
 
   it("warns when a gift and a percentage plan can meet in one order", () => {
     expect(names(overlappingOffers([twenty, gift]))).toEqual(["Festive offer + Festive gift"]);
+  });
+
+  it("treats a minimum order value as a plan, so it warns beside a sale", () => {
+    const sale = { ...base, id: "sale", name: "Sale", minQty: 1 };
+    expect(overlappingOffers([sale, { ...sale, id: "s2", name: "Another sale" }])).toEqual([]);
+    expect(names(overlappingOffers([sale, { ...sale, id: "big", name: "Big order", minOrderPaise: 99900 }]))).toEqual([
+      "Sale + Big order",
+    ]);
   });
 
   it("stays quiet when they cannot", () => {

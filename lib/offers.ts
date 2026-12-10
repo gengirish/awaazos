@@ -8,13 +8,15 @@
  *
  * Two kinds of offer, told apart by their rule (`isSaleOffer`):
  *
- *   - A **sale** needs no quantity: `minQty` 1 and no "at least N of tag X".
+ *   - A **sale** needs no quantity: `minQty` 1, no "at least N of tag X" and
+ *     no minimum order value.
  *     It prices each item on its own, so the storefront can show the item's
  *     sale price before it is in the cart (`salePriceFor`) and that is exactly
  *     what the buyer pays: `qty × (price − floor(price × bps / 10 000))`. An item
  *     covered by several sales takes the deepest; different items may come from
  *     different sales in one order.
- *   - A **plan** needs a quantity ("4+ quiches incl. 1 paneer").
+ *   - A **plan** needs a quantity ("4+ quiches incl. 1 paneer"), a minimum
+ *     order value ("₹999 or more → 10% off"), or both (rule 7).
  *   - A **free-item plan** (`discountType` FREE_ITEM) gives one catalogue item
  *     the seller picked ("4+ items → free Evil Eye Bracelet") instead of a
  *     percentage. It is always a plan, even at a minimum of 1.
@@ -24,7 +26,8 @@
  *   1. **Plans never stack, with each other or with sales.** The cart gets
  *      either its sale prices or the one plan with the largest discount,
  *      whichever saves more; a tie keeps the sale prices the buyer was shown.
- *      Between plans, ties go to the higher `minQty`, then to the older offer.
+ *      Between plans, ties go to the higher `minQty`, then the higher
+ *      `minOrderPaise`, then the older offer.
  *      When a plan replaces sale prices the cards showed, `setAsideSales` says
  *      which, so the cart can explain why its line prices went back up.
  *   2. **Only eligible lines are discounted.** A cart that mixes quiches with a
@@ -47,6 +50,13 @@
  *      never counts toward the minimum. Free items are online only: they are
  *      never resolved on the POS channel. On a drop the caller removes an offer
  *      whose gift the drop can't hand out (`withGiftsThatFit`).
+ *   7. **A minimum order value is counted at sale prices, over eligible lines.**
+ *      `minOrderPaise` is a second trigger next to `minQty`; when both are set
+ *      the cart needs both. The value is what the eligible lines cost after
+ *      each item's best sale (what the buyer saw on the cards), so a cart of
+ *      ₹1,050 that sales bring to ₹945 does not reach "₹999 or more". The plan's
+ *      own discount is still taken off list prices, and it still has to beat
+ *      the sale prices (rule 1). Gifts and delivery fees never count toward it.
  *
  * Tax (counter sales only) is charged on `subtotal − discount`, see
  * lib/pos-totals.ts. A bill reconciles as
@@ -57,7 +67,7 @@
  * sales, recurring subscriptions.
  */
 
-import { formatINR } from "@/lib/currency";
+import { formatINR, formatINRCompact } from "@/lib/currency";
 
 export type OfferChannel = "MENU" | "DROP" | "POS";
 
@@ -72,6 +82,8 @@ export type OfferRule = {
   eligibleItemIds: string[];
   eligibleTag: string | null;
   minQty: number;
+  /** Minimum order value of the eligible lines, at sale prices (rule 7). 0 = none. */
+  minOrderPaise: number;
   requiredTag: string | null;
   requiredTagQty: number;
   discountType: "PERCENT" | "FIXED_AMOUNT" | "BUNDLE_PRICE" | "FREE_ITEM";
@@ -97,6 +109,8 @@ export type ResolvedOffer = {
   name: string;
   description: string | null;
   minQty: number;
+  /** Rule 7: eligible lines at sale prices must reach this. 0 = no minimum. */
+  minOrderPaise: number;
   percentBps: number;
   /** null = every item. */
   eligibleItemIds: string[] | null;
@@ -147,6 +161,8 @@ export type OfferNudge = {
   missingQty: number;
   /** Of those, how many must be the required kind. */
   missingRequiredQty: number;
+  /** Paise of eligible items still to add (at sale prices) to reach `minOrderPaise`; 0 = none. */
+  missingPaise: number;
   eligibleLabel: string | null;
   requiredLabel: string | null;
   /** Set for a free-item plan: what the buyer would get. */
@@ -197,6 +213,8 @@ export const OFFER_TAG_MAX = 40;
 export const OFFER_MIN_BPS = 100;
 export const OFFER_MAX_BPS = 9_000;
 export const OFFER_MAX_QTY = 500;
+/** ₹10,00,000: well above any home seller's order, low enough to catch a typo. */
+export const OFFER_MAX_ORDER_PAISE = 100_000_000;
 
 /** Tags compare trimmed and case-insensitively ("Paneer" = "paneer "). */
 export function normaliseTag(tag: string | null | undefined): string {
@@ -297,6 +315,7 @@ export function resolveOffers(
       name: r.name,
       description: r.description,
       minQty: r.minQty,
+      minOrderPaise: Math.max(r.minOrderPaise, 0),
       percentBps: freeItem ? 0 : r.percentBps,
       eligibleItemIds,
       eligibleLabel,
@@ -352,11 +371,14 @@ export function offersForItems(offers: readonly ResolvedOffer[], visibleIds: Ite
   return out;
 }
 
-/** A sale needs no quantity, so one unit already gets it (see the header). A free item is never a sale. */
+/**
+ * A sale needs no quantity and no order value, so one unit already gets it
+ * (see the header). A free item is never a sale.
+ */
 export function isSaleOffer(
-  o: Pick<ResolvedOffer, "minQty" | "requiredQty"> & { freeItem?: OfferFreeItem | null },
+  o: Pick<ResolvedOffer, "minQty" | "requiredQty" | "minOrderPaise"> & { freeItem?: OfferFreeItem | null },
 ): boolean {
-  return o.minQty <= 1 && o.requiredQty === 0 && !o.freeItem;
+  return o.minQty <= 1 && o.requiredQty === 0 && o.minOrderPaise <= 0 && !o.freeItem;
 }
 
 function saleCovers(o: ResolvedOffer, menuItemId: string | null): boolean {
@@ -449,31 +471,55 @@ type Evaluation = {
   eligibleQty: number;
   requiredQty: number;
   eligibleSubtotalPaise: number;
+  /** Eligible lines at sale prices: what rule 7 compares with `minOrderPaise`. */
+  eligibleValuePaise: number;
   discountPaise: number;
   qualifies: boolean;
 };
 
-function evaluate(lines: readonly OfferLine[], offer: ResolvedOffer, order: number): Evaluation {
+/** `saleShares`: each line's sale discount (`evaluateSales`), so the order value is at sale prices. */
+function evaluate(
+  lines: readonly OfferLine[],
+  offer: ResolvedOffer,
+  order: number,
+  saleShares: readonly number[],
+): Evaluation {
   const eligibleIds = offer.eligibleItemIds ? new Set(offer.eligibleItemIds) : null;
   const requiredIds = offer.requiredItemIds ? new Set(offer.requiredItemIds) : null;
   const eligible: boolean[] = [];
   let eligibleQty = 0;
   let requiredQty = 0;
   let eligibleSubtotalPaise = 0;
-  for (const l of lines) {
+  let eligibleValuePaise = 0;
+  lines.forEach((l, i) => {
     const ok = eligibleIds === null || (l.menuItemId !== null && eligibleIds.has(l.menuItemId));
     eligible.push(ok);
-    if (!ok) continue;
+    if (!ok) return;
     eligibleQty += l.qty;
     eligibleSubtotalPaise += l.priceInPaise * l.qty;
+    eligibleValuePaise += l.priceInPaise * l.qty - (saleShares[i] ?? 0);
     if (requiredIds && l.menuItemId !== null && requiredIds.has(l.menuItemId)) requiredQty += l.qty;
-  }
+  });
   // What the buyer saves: the percentage, or the gift's catalogue value.
   const discountPaise = offer.freeItem
     ? offer.freeItem.unitPaise * offer.freeItem.qty
     : Math.floor((eligibleSubtotalPaise * offer.percentBps) / 10_000);
-  const qualifies = eligibleQty >= offer.minQty && requiredQty >= offer.requiredQty && discountPaise > 0;
-  return { offer, order, eligible, eligibleQty, requiredQty, eligibleSubtotalPaise, discountPaise, qualifies };
+  const qualifies =
+    eligibleQty >= offer.minQty &&
+    requiredQty >= offer.requiredQty &&
+    eligibleValuePaise >= offer.minOrderPaise &&
+    discountPaise > 0;
+  return {
+    offer,
+    order,
+    eligible,
+    eligibleQty,
+    requiredQty,
+    eligibleSubtotalPaise,
+    eligibleValuePaise,
+    discountPaise,
+    qualifies,
+  };
 }
 
 /** Split `discountPaise` over the eligible lines; shares sum to it exactly. */
@@ -500,7 +546,7 @@ function allocate(lines: readonly OfferLine[], ev: Evaluation): number[] {
  * `savedPaise`: what the cart saves now, a gift counted at its value.
  */
 function nudgeFor(evals: Evaluation[], appliedBps: number | null, savedPaise: number): OfferNudge | null {
-  let best: { ev: Evaluation; missing: number } | null = null;
+  let best: { ev: Evaluation; missing: number; missingPaise: number } | null = null;
   for (const ev of evals) {
     if (ev.qualifies || ev.eligibleQty === 0) continue;
     // Not worth mentioning unless it beats what the cart already gets.
@@ -510,23 +556,27 @@ function nudgeFor(evals: Evaluation[], appliedBps: number | null, savedPaise: nu
       continue;
     }
     const missing = Math.max(ev.offer.minQty - ev.eligibleQty, ev.offer.requiredQty - ev.requiredQty, 0);
-    if (missing === 0) continue;
+    const missingPaise = Math.max(ev.offer.minOrderPaise - ev.eligibleValuePaise, 0);
+    if (missing === 0 && missingPaise === 0) continue;
+    // Fewest items to add first, then the smallest amount, then the deeper percentage.
     if (
       !best ||
       missing < best.missing ||
-      (missing === best.missing && ev.offer.percentBps > best.ev.offer.percentBps)
+      (missing === best.missing && missingPaise < best.missingPaise) ||
+      (missing === best.missing && missingPaise === best.missingPaise && ev.offer.percentBps > best.ev.offer.percentBps)
     ) {
-      best = { ev, missing };
+      best = { ev, missing, missingPaise };
     }
   }
   if (!best) return null;
-  const { ev, missing } = best;
+  const { ev, missing, missingPaise } = best;
   return {
     offerId: ev.offer.id,
     name: ev.offer.name,
     percentBps: ev.offer.percentBps,
     missingQty: missing,
     missingRequiredQty: Math.max(ev.offer.requiredQty - ev.requiredQty, 0),
+    missingPaise,
     eligibleLabel: ev.offer.eligibleLabel,
     requiredLabel: ev.offer.requiredLabel,
     freeItem: ev.offer.freeItem ? { name: ev.offer.freeItem.name, qty: ev.offer.freeItem.qty } : null,
@@ -548,14 +598,17 @@ export function applyOffers(lines: readonly OfferLine[], offers: readonly Resolv
 
   const sales = evaluateSales(lines, offers);
   // Plans only: a sale's percentage is already in `sales`, item by item.
-  const evals = offers.map((o, i) => evaluate(lines, o, i)).filter((ev) => !isSaleOffer(ev.offer));
+  const evals = offers.map((o, i) => evaluate(lines, o, i, sales.shares)).filter((ev) => !isSaleOffer(ev.offer));
   let applied: Evaluation | null = null;
   for (const ev of evals) {
     if (!ev.qualifies) continue;
     if (
       !applied ||
       ev.discountPaise > applied.discountPaise ||
-      (ev.discountPaise === applied.discountPaise && ev.offer.minQty > applied.offer.minQty)
+      (ev.discountPaise === applied.discountPaise && ev.offer.minQty > applied.offer.minQty) ||
+      (ev.discountPaise === applied.discountPaise &&
+        ev.offer.minQty === applied.offer.minQty &&
+        ev.offer.minOrderPaise > applied.offer.minOrderPaise)
     ) {
       applied = ev;
     }
@@ -636,13 +689,23 @@ function itemsPhrase(qty: number, ...labels: (string | null)[]): string {
   return `${qty} ${words ? `${words} ` : ""}${qty === 1 ? "item" : "items"}`;
 }
 
-/** "Weekly Plan: 4+ quiche items incl. 1 paneer → 10% off"; a sale reads "Diwali sale: 10% off quiche items". */
+/**
+ * "Weekly Plan: 4+ quiche items incl. 1 paneer → 10% off"; a sale reads "Diwali sale: 10% off quiche items";
+ * a minimum order value reads "Big order: orders of ₹999+ → 10% off" or "4+ items worth ₹999+ → …".
+ */
 export function offerSummary(o: ResolvedOffer): string {
   if (isSaleOffer(o)) {
     const what = o.eligibleLabel ? ` ${o.eligibleLabel} items` : o.eligibleItemIds === null ? " everything" : "";
     return `${o.name}: ${formatPercentBps(o.percentBps)} off${what}`;
   }
-  const need = `${o.minQty}+ ${o.eligibleLabel ? `${o.eligibleLabel} ` : ""}items`;
+  const label = o.eligibleLabel ? `${o.eligibleLabel} ` : "";
+  const value = o.minOrderPaise > 0 ? `${formatINRCompact(o.minOrderPaise)}+` : null;
+  let need: string;
+  if (value && o.minQty <= 1) {
+    need = label ? `${value} of ${label}items` : o.eligibleItemIds === null ? `orders of ${value}` : `${value} of selected items`;
+  } else {
+    need = `${o.minQty}+ ${label}items${value ? ` worth ${value}` : ""}`;
+  }
   const incl = o.requiredQty > 0 && o.requiredLabel ? ` incl. ${o.requiredQty} ${o.requiredLabel}` : "";
   const reward = o.freeItem ? freeItemPhrase(o.freeItem) : `${formatPercentBps(o.percentBps)} off`;
   return `${o.name}: ${need}${incl} → ${reward}`;
@@ -653,49 +716,79 @@ export function freeItemPhrase(f: { name: string; qty: number }): string {
   return f.qty > 1 ? `${f.qty} free ${f.name}` : `free ${f.name}`;
 }
 
-/** "Add 1 more quiche item to unlock 10% off (Weekly Plan)"; a gift reads "… to get a free Evil Eye Bracelet (Festive gift)". */
+/**
+ * "Add 1 more quiche item to unlock 10% off (Weekly Plan)"; a gift reads "… to get a free Evil Eye Bracelet (Festive gift)";
+ * a minimum order value reads "Add ₹54 more to unlock 10% off (Big order)", or "Add 2 more items worth ₹54 or more …"
+ * when items are short too.
+ */
 export function offerNudgeText(n: OfferNudge): string {
   const unlock = n.freeItem
     ? `to get ${n.freeItem.qty > 1 ? "" : "a "}${freeItemPhrase(n.freeItem)} (${n.name})`
     : `to unlock ${formatPercentBps(n.percentBps)} off (${n.name})`;
+  const amount = n.missingPaise > 0 ? formatINRCompact(n.missingPaise) : null;
+  if (n.missingQty === 0 && amount) {
+    return `Add ${amount} more${n.eligibleLabel ? ` of ${n.eligibleLabel} items` : ""} ${unlock}`;
+  }
+  const worth = amount ? ` worth ${amount} or more` : "";
   if (n.missingRequiredQty > 0 && n.missingRequiredQty >= n.missingQty) {
-    return `Add ${itemsPhrase(n.missingRequiredQty, n.requiredLabel, n.eligibleLabel)} ${unlock}`;
+    return `Add ${itemsPhrase(n.missingRequiredQty, n.requiredLabel, n.eligibleLabel)}${worth} ${unlock}`;
   }
   if (n.missingRequiredQty > 0) {
-    return `Add ${n.missingQty} more ${n.eligibleLabel ? `${n.eligibleLabel} ` : ""}items, including ${n.missingRequiredQty} ${n.requiredLabel ?? "required"}, ${unlock}`;
+    return `Add ${n.missingQty} more ${n.eligibleLabel ? `${n.eligibleLabel} ` : ""}items, including ${n.missingRequiredQty} ${n.requiredLabel ?? "required"},${worth ? `${worth},` : ""} ${unlock}`;
   }
-  return `Add ${n.missingQty} more ${n.eligibleLabel ? `${n.eligibleLabel} ` : ""}${n.missingQty === 1 ? "item" : "items"} ${unlock}`;
+  return `Add ${n.missingQty} more ${n.eligibleLabel ? `${n.eligibleLabel} ` : ""}${n.missingQty === 1 ? "item" : "items"}${worth} ${unlock}`;
 }
 
 /** An offer as Settings lists it: the stored rule, not yet resolved. */
 export type OfferRuleSummaryInput = Pick<
   OfferRule,
-  "eligibility" | "eligibleItemIds" | "eligibleTag" | "minQty" | "requiredTag" | "requiredTagQty" | "discountType" | "percentBps" | "freeItemQty"
+    | "eligibility"
+  | "eligibleItemIds"
+  | "eligibleTag"
+  | "minQty"
+  | "minOrderPaise"
+  | "requiredTag"
+  | "requiredTagQty"
+  | "discountType"
+  | "percentBps"
+  | "freeItemQty"
 >;
 
 /**
  * The seller's one-line summary of an offer in Settings → Offers:
  * "10% off 4 or more items", "10% off 4 or more items tagged "quiche", including 1 tagged "paneer"",
  * "10% off 4 or more of 3 chosen items", "Free Evil Eye Bracelet with 4 or more items",
- * "Sale · 35% off all items". `giftName` is the free item's current name, or null when it is gone.
+ * "Sale · 35% off all items", "10% off orders of ₹999 or more", "10% off 4 or more items worth ₹999 or more".
+ * `giftName` is the free item's current name, or null when it is gone.
  */
 export function offerRuleSummary(o: OfferRuleSummaryInput, giftName: string | null = null): string {
   const chosen = o.eligibleItemIds.length;
   const chosenLabel = `${chosen} chosen ${chosen === 1 ? "item" : "items"}`;
-  // "4 or more …": the units that count toward the minimum.
-  const counted =
-    o.eligibility === "TAG"
-      ? `${o.minQty} or more items tagged "${o.eligibleTag}"`
-      : o.eligibility === "ITEMS"
-        ? `${o.minQty} or more of ${chosenLabel}`
-        : `${o.minQty} or more items`;
+  const value = o.minOrderPaise > 0 ? `${formatINRCompact(o.minOrderPaise)} or more` : null;
+  // "4 or more …": the units that count toward the minimum; with an order value, what they must be worth.
+  let counted: string;
+  if (value && o.minQty <= 1) {
+    counted =
+      o.eligibility === "TAG"
+        ? `items tagged "${o.eligibleTag}" worth ${value}`
+        : o.eligibility === "ITEMS"
+          ? `${chosenLabel} worth ${value}`
+          : `orders of ${value}`;
+  } else {
+    counted =
+      (o.eligibility === "TAG"
+        ? `${o.minQty} or more items tagged "${o.eligibleTag}"`
+        : o.eligibility === "ITEMS"
+          ? `${o.minQty} or more of ${chosenLabel}`
+          : `${o.minQty} or more items`) + (value ? ` worth ${value}` : "");
+  }
   const incl = o.requiredTag && o.requiredTagQty > 0 ? `, including ${o.requiredTagQty} tagged "${o.requiredTag}"` : "";
   if (o.discountType === "FREE_ITEM") {
     const gift = giftName ? freeItemPhrase({ name: giftName, qty: o.freeItemQty }) : "a free item no longer listed";
     return `${gift[0]!.toUpperCase()}${gift.slice(1)} with ${counted}${incl}`;
   }
-  // minQty 1 with no "including" condition is a sale (isSaleOffer).
-  if (o.minQty <= 1 && !incl) {
+  // minQty 1 with no "including" condition and no order value is a sale (isSaleOffer).
+  if (o.minQty <= 1 && !incl && !value) {
     const onSale =
       o.eligibility === "TAG" ? `items tagged "${o.eligibleTag}"` : o.eligibility === "ITEMS" ? chosenLabel : "all items";
     return `Sale · ${formatPercentBps(o.percentBps)} off ${onSale}`;
@@ -738,6 +831,7 @@ export type OfferOverlapInput = {
   eligibleItemIds: string[];
   eligibleTag: string | null;
   minQty: number;
+  minOrderPaise: number;
   requiredTagQty: number;
   onMenuOrders: boolean;
   onDrops: boolean;
@@ -748,7 +842,7 @@ export type OfferOverlapInput = {
 };
 
 function isPlanRule(o: OfferOverlapInput): boolean {
-  return o.discountType === "FREE_ITEM" || o.minQty > 1 || o.requiredTagQty > 0;
+  return o.discountType === "FREE_ITEM" || o.minQty > 1 || o.requiredTagQty > 0 || o.minOrderPaise > 0;
 }
 
 function sameOrderPossible(a: OfferOverlapInput, b: OfferOverlapInput): boolean {

@@ -344,6 +344,7 @@ model Offer {
   eligibleItemIds String[]          @default([]) // MenuItem ids, when eligibility = ITEMS
   eligibleTag     String? // MenuItem tag, when eligibility = TAG
   minQty          Int // Units of eligible items in one order
+  minOrderPaise   Int               @default(0) // Eligible lines at sale prices must reach this; 0 = none (lib/offers.ts rule 7)
   requiredTag     String? // Optional: at least requiredTagQty of the eligible units carry this tag
   requiredTagQty  Int               @default(0)
   discountType    OfferDiscountType @default(PERCENT)
