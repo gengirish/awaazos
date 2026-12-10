@@ -74,7 +74,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "idb-keyval": "^6.3.0",
-    "ioredis": "^5.4.2",
+    "ioredis": "^6.1.1",
     "libphonenumber-js": "^1.13.18",
     "lucide-react": "^0.469.0",
     "next": "^15.5.27",
