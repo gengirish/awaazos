@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import type { RatingSummary } from "@/lib/order-feedback";
 import { prisma } from "@/lib/prisma";
 
@@ -21,7 +22,7 @@ export async function recordOrderFeedback(args: {
     where: {
       orderToken: args.orderToken,
       source: "STOREFRONT",
-      vendor: { slug: args.slug, isActive: true, settings: { is: { publishStorefront: true } } },
+      vendor: { slug: args.slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     },
     select: { id: true, vendorId: true, billNumber: true, fulfilmentStatus: true, isSample: true },
   });

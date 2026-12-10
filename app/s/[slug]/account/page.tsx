@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { formatINR } from "@/lib/currency";
 import { getCurrentCustomer } from "@/lib/customer-auth";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderDisplayState } from "@/lib/drops";
 import { formatIstDate, formatIstTime } from "@/lib/drops-time";
 import { orderIsOver, orderItemsSummary, planOrderAgain } from "@/lib/order-again";
@@ -39,7 +40,7 @@ export const runtime = "nodejs";
 
 const loadVendor = cache(async (slug: string) =>
   prisma.vendor.findFirst({
-    where: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+    where: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     select: { id: true, slug: true, name: true, settings: { select: { theme: true } } },
   }),
 );

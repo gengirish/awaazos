@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { ImageUploadError, readImageUpload } from "@/lib/blob-image";
+import { demoStoreResponse, notExpiredDemoWhere } from "@/lib/demo-guard";
 import { deletePaymentProofInBackground, paymentProofToken, putPaymentProof } from "@/lib/payment-proof";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
@@ -52,6 +53,7 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
           slug: params.slug,
           isActive: true,
           settings: { is: { publishStorefront: true } },
+          ...notExpiredDemoWhere(),
         },
       },
       select: {
@@ -62,9 +64,12 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
         fulfilmentStatus: true,
         paymentClaimedAt: true,
         paymentProofUrl: true,
+        vendor: { select: { isDemo: true } },
       },
     });
     if (!order) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // A demo store never records a payment (lib/demo-guard.ts); checked before any write.
+    if (order.vendor.isDemo) return demoStoreResponse();
 
     // Cheap pre-check so a stale page doesn't pay for an upload we'd discard.
     const awaiting =

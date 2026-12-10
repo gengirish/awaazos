@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { orderHoldsStock, PENDING_HOLD_MINUTES } from "@/lib/drops";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
@@ -68,6 +69,8 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
 
     const order = await findStorefrontOrderForPayment(params.slug, params.token);
     if (!order) return err("Not found", 404);
+    // A demo store never takes a payment (lib/demo-guard.ts): no Razorpay call, no write.
+    if (order.vendor.isDemo) return demoStoreResponse();
 
     const now = new Date();
     if (

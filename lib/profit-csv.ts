@@ -3,31 +3,16 @@
  * phase 2). Pure: lib/profit-server.ts loads the data, the export route sends
  * the text. No buyer data in it: only totals, her own expenses and her items.
  *
- * Amounts are rupees with two decimals built from integer paise (no floats).
- * Text cells are escaped and guarded against spreadsheet formula injection:
- * one that starts with = + - @ (or a tab / CR) gets a leading apostrophe.
+ * Cells go through lib/csv.ts: rupees from integer paise, formula-guarded text.
  */
 
+import { csvRupees, csvText } from "@/lib/csv";
 import { type ExpenseOccurrence, expenseCategoryLabel } from "@/lib/expense";
 import type { ProfitPeriod, ProfitSummary } from "@/lib/profit";
 import type { StockTableRow } from "@/lib/profit-server";
 import type { StoreKind } from "@/lib/store-vocabulary";
 
-/** "-1234.50" from integer paise, no grouping, no floats. */
-export function csvRupees(paise: number): string {
-  if (!Number.isInteger(paise)) throw new Error("paise must be an integer");
-  const abs = Math.abs(paise);
-  const whole = Math.floor(abs / 100);
-  const frac = abs % 100;
-  return `${paise < 0 ? "-" : ""}${whole}.${frac < 10 ? "0" : ""}${frac}`;
-}
-
-/** A text cell: formula-guarded, quoted when it holds a comma, quote or line break. */
-export function csvText(value: string): string {
-  let s = value;
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+export { csvRupees, csvText };
 
 const row = (cells: string[]): string => cells.join(",");
 

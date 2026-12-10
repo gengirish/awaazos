@@ -19,6 +19,7 @@ import crypto from "node:crypto";
 
 import { configuredAppOrigin } from "@/lib/canonical-host";
 import { PLAN_LIMITS } from "@/lib/constants";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import type { RefundFailure } from "@/lib/payment-issue";
 import { effectivePlan, type PlanFields } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
@@ -612,7 +613,7 @@ export async function findStorefrontOrderForPayment(slug: string, token: string)
     where: {
       orderToken: token,
       source: "STOREFRONT",
-      vendor: { slug, isActive: true, settings: { is: { publishStorefront: true } } },
+      vendor: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
     },
     select: {
       id: true,
@@ -629,6 +630,7 @@ export async function findStorefrontOrderForPayment(slug: string, token: string)
       vendor: {
         select: {
           name: true,
+          isDemo: true,
           plan: true,
           planExpiresAt: true,
           trialEndsAt: true,

@@ -137,6 +137,8 @@ export type DropOrderProps = {
   facts?: readonly DetailFact[];
   /** The drop item whose sheet is open on load (a product link); null = none. */
   initialDetailId?: string | null;
+  /** A demo store: the cart works, checkout is off (CartBar `demo`). */
+  demo?: boolean;
 };
 
 const NO_OFFERS: readonly ResolvedOffer[] = [];
@@ -555,6 +557,7 @@ export function DropOrder(props: DropOrderProps) {
           canPay={canPay}
           onCheckout={() => setOpen(true)}
           buttonRef={checkoutRef}
+          demo={props.demo}
         />
       ) : null}
 

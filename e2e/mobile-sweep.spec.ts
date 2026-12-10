@@ -289,6 +289,8 @@ const VENDOR_ROUTES: Route[] = [
   { key: "/drops", path: () => "/drops" },
   { key: "/drops/new", path: () => "/drops/new" },
   { key: "/orders?drop=[id]", path: (s) => `/orders?drop=${s.dropId}` },
+  // Today's sheet: the seeded menu order has no slot, so it falls on the day it was placed.
+  { key: "/orders/prep", path: () => "/orders/prep" },
   { key: "/menu", path: () => "/menu" },
   { key: "/transactions", path: () => "/transactions" },
   { key: "/analytics", path: () => "/analytics" },

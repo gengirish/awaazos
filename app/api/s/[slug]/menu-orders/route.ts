@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { backfillCustomerProfile } from "@/lib/customer-backfill";
 import { getCurrentCustomer } from "@/lib/customer-auth";
+import { demoStoreResponse, notExpiredDemoWhere } from "@/lib/demo-guard";
 import { beginIdempotency, getIdempotencyKey } from "@/lib/idempotency";
 import { placeMenuOrder } from "@/lib/menu-orders";
 import { orderChannelFor } from "@/lib/order-channel";
@@ -67,9 +68,11 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
         slug: params.slug,
         isActive: true,
         settings: { is: { publishStorefront: true } },
+        ...notExpiredDemoWhere(),
       },
       select: {
         id: true,
+        isDemo: true,
         plan: true,
         planExpiresAt: true,
         trialEndsAt: true,
@@ -88,6 +91,8 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
       },
     });
     if (!vendor?.settings) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // A demo store never takes an order (lib/demo-guard.ts); checked before any write.
+    if (vendor.isDemo) return demoStoreResponse();
 
     // Signed-in buyer, if any. A lookup failure degrades to guest checkout.
     const customer = await getCurrentCustomer();

@@ -117,11 +117,19 @@ async function demoOwnerId(tx: Prisma.TransactionClient): Promise<string> {
 
 // ─── Create ─────────────────────────────────────────────────────────
 
+export type CreateDemoStoreOptions = {
+  /** When an unclaimed store-builder demo store lapses → `Vendor.demoExpiresAt`. Unset = never. */
+  demoExpiresAt?: Date;
+  /** Clock for tests (rate-limit window, sample-order back-dating). */
+  now?: Date;
+};
+
 export async function createDemoStore(
   input: DemoStoreCreateInput,
   actor: string,
-  now: Date = new Date(),
+  opts: CreateDemoStoreOptions = {},
 ): Promise<DemoStoreSummary> {
+  const now = opts.now ?? new Date();
   const existing = await prisma.vendor.findUnique({
     where: { demoExternalRef: input.external_ref },
     select: { id: true, slug: true, isDemo: true, isActive: true },
@@ -137,7 +145,10 @@ export async function createDemoStore(
 
   for (let attempt = 0; attempt < 8; attempt++) {
     try {
-      const vendor = await prisma.$transaction((tx) => writeDemoStore(tx, input, actor, now), { timeout: 20_000 });
+      const vendor = await prisma.$transaction(
+        (tx) => writeDemoStore(tx, input, actor, now, opts.demoExpiresAt ?? null),
+        { timeout: 20_000 },
+      );
       return summary(vendor, true);
     } catch (err) {
       if (isUniqueViolation(err, "demoExternalRef")) {
@@ -159,6 +170,7 @@ async function writeDemoStore(
   input: DemoStoreCreateInput,
   actor: string,
   now: Date,
+  demoExpiresAt: Date | null,
 ): Promise<{ id: string; slug: string }> {
   const { profile } = input;
   const ownerId = await demoOwnerId(tx);
@@ -185,6 +197,7 @@ async function writeDemoStore(
       trialEndsAt: null,
       isDemo: true,
       demoExternalRef: input.external_ref,
+      demoExpiresAt,
       settings: {
         create: {
           publishStorefront: true,
@@ -197,6 +210,8 @@ async function writeDemoStore(
           acceptWhatsappOrders: false,
           showWhatsappOnStore: false,
           voiceLang: demoVoiceLang(profile.languages),
+          tagline: profile.tagline ?? null,
+          ...(profile.theme ? { theme: profile.theme } : {}),
         },
       },
       staff: { create: { userId: ownerId, name: "IntelliForge demo", role: "OWNER" } },
@@ -215,6 +230,7 @@ async function writeDemoStore(
       tags: [],
       emoji: suggestEmoji(item.name, kind) ?? fallbackEmoji,
       category: item.category ?? "General",
+      description: item.description ?? null,
       hsnCode: null,
       isPopular: false,
       isAvailable: true,
@@ -544,6 +560,8 @@ async function transferDemoStore(
     where: { id: t.vendorId },
     data: {
       isDemo: false,
+      // A claimed store never expires (store-builder demo stores carry an expiry).
+      demoExpiresAt: null,
       ownerName: t.name,
       email: t.email,
       // The placeholder must not take a real buyer's money: the owner adds
@@ -637,4 +655,30 @@ export async function handOverWithLogin(
     if (isUniqueViolation(err, "email")) throw new DemoStoreError(409, "email_in_use");
     throw err;
   }
+}
+
+/**
+ * A store-builder demo store handed to a claimant who proved they run the
+ * business (lib/demo-claim-verify-server.ts). Same transfer as a claim link
+ * (archives the samples), then clears `demoExpiresAt` so the claimed store never
+ * lapses. Runs inside the caller's transaction, after it has burned the
+ * verification; returns the slug.
+ */
+export async function claimVerifiedDemoStore(
+  tx: Prisma.TransactionClient,
+  t: { vendorId: string; userId: string; name: string; email: string; actor: string; now: Date },
+): Promise<string> {
+  const v = await tx.vendor.findUniqueOrThrow({ where: { id: t.vendorId }, select: { demoExternalRef: true } });
+  const slug = await transferDemoStore(tx, {
+    vendorId: t.vendorId,
+    externalRef: v.demoExternalRef ?? "",
+    userId: t.userId,
+    name: t.name,
+    email: t.email,
+    sampleOrders: "archive",
+    actor: t.actor,
+    now: t.now,
+  });
+  await tx.vendor.update({ where: { id: t.vendorId }, data: { demoExpiresAt: null } });
+  return slug;
 }

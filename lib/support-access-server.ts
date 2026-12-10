@@ -1,4 +1,7 @@
+import { sendSupportAccessRequestEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
+import { storeVocabulary } from "@/lib/store-vocabulary";
+import { appBaseUrl } from "@/lib/storefront-razorpay";
 import {
   grantEndsAt,
   SUPPORT_LOG_SHOWN,
@@ -119,4 +122,51 @@ export async function storesWithLiveGrant(vendorIds: string[], now: Date = new D
     distinct: ["vendorId"],
   });
   return new Set(rows.map((r) => r.vendorId));
+}
+
+export type AskForSupportAccessResult =
+  | { ok: true; owners: number; sent: number }
+  | { ok: false; error: "not_found" | "demo_store" | "already_on" | "no_owner_email" };
+
+/**
+ * "Ask the owner" on the support side (lib/support-view.ts rule 7): emails each
+ * active OWNER of the store a link to Settings → Help from support. It asks;
+ * it never creates a grant. Not for a demo store (its owner is our own
+ * account) or a store whose access is already on. Never logs an address.
+ */
+export async function askOwnersForSupportAccess(
+  vendorId: string,
+  now: Date = new Date(),
+): Promise<AskForSupportAccessResult> {
+  const vendor = await prisma.vendor.findUnique({
+    where: { id: vendorId },
+    select: {
+      name: true,
+      stallType: true,
+      isDemo: true,
+      staff: {
+        where: { role: "OWNER", isActive: true },
+        select: { name: true, user: { select: { email: true, name: true } } },
+      },
+    },
+  });
+  if (!vendor) return { ok: false, error: "not_found" };
+  if (vendor.isDemo) return { ok: false, error: "demo_store" };
+  if (await liveSupportGrant(vendorId, now)) return { ok: false, error: "already_on" };
+
+  const byEmail = new Map<string, string | null>();
+  for (const s of vendor.staff) {
+    const email = s.user.email.trim().toLowerCase();
+    if (email && !byEmail.has(email)) byEmail.set(email, s.user.name ?? s.name ?? null);
+  }
+  if (byEmail.size === 0) return { ok: false, error: "no_owner_email" };
+
+  const settingsUrl = `${appBaseUrl()}/settings/support`;
+  const catalogue = storeVocabulary(vendor.stallType).catalogue;
+  const results = await Promise.all(
+    [...byEmail].map(([to, name]) =>
+      sendSupportAccessRequestEmail({ to, name, storeName: vendor.name, catalogue, settingsUrl }),
+    ),
+  );
+  return { ok: true, owners: byEmail.size, sent: results.filter((r) => r.delivered).length };
 }

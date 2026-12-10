@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
 import { ActivationFunnelTable } from "@/components/admin/ActivationFunnelTable";
-import { AdminNav } from "@/components/admin/AdminNav";
 import { BetBoard } from "@/components/admin/BetBoard";
 import { GtmTimeline } from "@/components/admin/GtmTimeline";
 import { istYmd, metricSnapshot, toBetOutput } from "@/lib/admin-bets";
@@ -26,10 +25,8 @@ const IST_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-IN", {
  * on render, nothing on a timer.
  */
 export default async function AdminBetsPage() {
-  let superAdmin = false;
   try {
-    const { user } = await requirePlatformRole("ADMIN");
-    superAdmin = user.role === "SUPER_ADMIN";
+    await requirePlatformRole("ADMIN");
   } catch (err) {
     // 404, not 403 — never disclose that this admin surface exists.
     if (err instanceof AuthError) notFound();
@@ -47,15 +44,10 @@ export default async function AdminBetsPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to bets
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-5xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Bets and timeline</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Bets and timeline</h1>
         <p className="mt-2 text-sm text-muted-foreground">Generated {IST_DATE_TIME_FORMAT.format(now)}</p>
-        <AdminNav current="/admin/bets" superAdmin={superAdmin} />
       </header>
 
       <main id="main" className="mx-auto max-w-5xl space-y-10">
@@ -63,6 +55,6 @@ export default async function AdminBetsPage() {
         <GtmTimeline timeline={timeline} todayYmd={istYmd(now)} />
         <ActivationFunnelTable funnel={activation} />
       </main>
-    </div>
+    </>
   );
 }

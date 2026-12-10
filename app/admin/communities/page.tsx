@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
 import { CommunityCreateForm } from "@/components/admin/CommunityCreateForm";
 import { CommunityMembers } from "@/components/admin/CommunityMembers";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -19,10 +18,8 @@ export const metadata = { title: `Admin community pages — ${BRAND_NAME}` };
  * makes them and invites stores; owners accept in their own Settings.
  */
 export default async function AdminCommunitiesPage() {
-  let superAdmin: boolean;
   try {
-    const { user } = await requirePlatformRole("ADMIN");
-    superAdmin = user.role === "SUPER_ADMIN";
+    await requirePlatformRole("ADMIN");
   } catch (err) {
     if (err instanceof AuthError) notFound();
     throw err;
@@ -31,18 +28,13 @@ export default async function AdminCommunitiesPage() {
   const communities = await listAdminCommunities();
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to community pages
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-3xl">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Internal · Platform admin</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-foreground">Community pages</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Community pages</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           One page per housing society that links to its home kitchens&apos; stores. A store shows on the page once
           its owner accepts the invite in Settings → Online store and its store page is published.
         </p>
-        <AdminNav current="/admin/communities" superAdmin={superAdmin} />
       </header>
 
       <main id="main" className="mx-auto max-w-3xl space-y-8">
@@ -100,6 +92,6 @@ export default async function AdminCommunitiesPage() {
           )}
         </section>
       </main>
-    </div>
+    </>
   );
 }

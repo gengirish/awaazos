@@ -97,6 +97,8 @@ describe.skipIf(!ENABLED)("retention — DB integration", () => {
 
     const again = (await (await runCron(`Bearer ${SECRET}`)).json()) as { data: { voiceLogsDeleted: number } };
     expect(again.data.voiceLogsDeleted).toBe(0);
+    // The store-builder counters ride along (full cases in store-builder-approval.db.test.ts).
+    expect(again.data).toMatchObject({ storeDraftsDeleted: 0, demoStoresDeleted: 0, storeApprovalsDeleted: 0 });
   });
 
   it("deletes support access grants (and their logs) a year after they ended, and keeps the rest", async () => {

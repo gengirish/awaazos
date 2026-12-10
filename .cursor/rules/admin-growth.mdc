@@ -1,6 +1,6 @@
 ---
 description: Feedback, owner survey, admin pages, referrals, demo stores and outreach, moved from CLAUDE.md
-globs: ["app/admin/**","app/api/admin/**","app/api/internal/**","app/api/demo-claim/**","app/api/survey/**","app/api/vendor/survey/**","app/(auth)/claim/**","components/admin/**","components/referrals/**","components/survey/**","lib/demo-*.ts","lib/referral*.ts","lib/affiliate*.ts","app/go/**","lib/owner-survey*.ts","lib/order-feedback*.ts","lib/admin-*.ts","lib/sales-*.ts","lib/gtm-timeline.ts","lib/activation-funnel.ts","lib/seller-heartbeat.ts","lib/order-funnel.ts","lib/outreach-message.ts","content/admin-nudges/**","scripts/**"]
+globs: ["app/admin/**","app/api/admin/**","app/api/internal/**","app/api/demo-claim/**","app/api/survey/**","app/api/vendor/survey/**","app/(auth)/claim/**","app/claim-store/**","app/api/claim-store/**","components/admin/**","components/referrals/**","components/survey/**","lib/demo-*.ts","lib/referral*.ts","lib/affiliate*.ts","app/go/**","lib/owner-survey*.ts","lib/order-feedback*.ts","lib/admin-*.ts","lib/sales-*.ts","lib/gtm-timeline.ts","lib/activation-funnel.ts","lib/seller-heartbeat.ts","lib/order-funnel.ts","lib/outreach-message.ts","content/admin-nudges/**","scripts/**"]
 alwaysApply: false
 ---
 
@@ -38,12 +38,28 @@ Once sent, the form answers with a film for the top pain (`lib/survey-film.ts`):
 in Settings the Help film the kitchen Reel is cut from, when the store is offered it. A pain no film shows keeps the
 plain thank-you. Only published files go into the page; nothing about the answers comes back from the server.
 
+## Admin shell and Today (`/admin`)
+
+- **Sidebar** (`app/admin/layout.tsx`, `components/admin/AdminSidebar.tsx`): every `/admin/*` page shares it. Which links a
+  role sees is the one table in `lib/admin-nav.ts`, which must mirror each page's own `requirePlatformRole` guard (the layout
+  only checks SALES+; pages keep their guards; `e2e/admin-access.spec.ts` asserts sidebar = server). A new admin page joins
+  that table and the spec. Badges (at risk, pipeline queue, Instagram claims) are `unstable_cache` 60 s, only for links the role
+  sees (`lib/admin-nav-badges-server.ts`). No `loading.tsx` under `app/admin`: it would turn the role 404 into a 200.
+- **Today** (`app/admin/page.tsx`, rules in the header of `lib/admin-today.ts`): every number is derived from the loaders
+  `/admin/metrics` uses (`getAdminMetrics`, `loadOrderFunnel`, `loadSellerHeartbeat`, with `days` 7 or 30 via `?period=`), so
+  the two pages agree for 7 days. Each section streams in its own `<Suspense>` after the role check and shows its own error
+  (`settle`). SUPER_ADMIN: four cards (free access ending = `trialEndsAt` within 30 days while `billingAccess` is "trial"),
+  Nudge / Nudge all (a dialog of one wa.me link per store; nothing opens or sends by itself) and Ctrl/Cmd+K search
+  (`GET /api/admin/search`, SUPER_ADMIN, stores via `listAdminVendors`, orders by AWZ bill prefix, no contact fields, Zod in
+  and out, `ApiResponse<T>` from `lib/api-response.ts`). ADMIN: no free-access card, nudges or search. SALES: their own
+  demo-store tiles and queue and their earnings only (`loadSalesToday`).
+
 ## Admin decision pages (`/admin/metrics`, `/admin/bets`)
 
 Platform ADMIN, read on page render only (no timers, no polling). Design notes: `docs/admin-redesign/`.
 
 - `/admin/metrics` has the weekly cards, the order leak map (`lib/order-funnel.ts`) and the seller heartbeat (`lib/seller-heartbeat.ts`).
-  All windows are the last 7 complete IST days.
+  All windows are the last 7 complete IST days (`ADMIN_METRICS_CONFIG.windowDays`).
 - `/admin/bets` has three parts:
   - the Bet Board: `AdminBet`, a hypothesis tied to one metric key in `BET_METRICS` (`lib/admin-bets.ts`), the same 7-day numbers as `/admin/metrics`;
   - the GTM timeline: 60 days of paid bills and GMV, with `AdminTimelineMarker` rows plus derived demo-created and first-paid markers (`lib/gtm-timeline.ts`);
@@ -60,8 +76,12 @@ header of `lib/support-access.ts`, view rules in `lib/support-view.ts`, plan `do
 load runs `liveSupportGrant` then `logSupportView` before any store read; no grant shows "access is off" and logs nothing.
 Reads go only through `lib/support-view-server.ts` with the allowlists in `lib/support-view-selects.ts` (a Vitest denylist
 walks them): no buyer name, phone, address, UTR, notes, screenshot or cost; the phone's last 4 are cut in SQL. Never
-`requireVendorRole`, never the `awz_vendor` cookie, no write routes. Built: Orders tab and one bill (`?bill=`); Menu,
-Pre-orders and Settings tabs are step 3. `/admin/vendors` links to it only while a grant is live (`storesWithLiveGrant`).
+`requireVendorRole`, never the `awz_vendor` cookie, no write routes. Tabs (`?tab=`): Orders with one bill (`?bill=`), Menu
+("Products" by store kind; stock left and sold counts through the seller's own functions), Pre-orders, Settings (switches
+only: UPI ID, Razorpay, WhatsApp number, Instagram, group link and riders reach it as yes / no or a count, worked out in SQL).
+`/admin/vendors` links to it only while a grant is live (`storesWithLiveGrant`); otherwise "Ask the owner for access" (and the
+off page) emails the store's owners a link to `/settings/support` (`POST /api/admin/vendors/[id]/support-access-request`,
+SUPER_ADMIN, 2 a day per store): it asks, it never grants.
 
 ## Referrals ("Refer a seller")
 
@@ -155,6 +175,10 @@ only; unset → 401), not `requireVendorRole`. Rules live in `lib/demo-store.ts`
   delete, and everything at ADMIN or above stays 404. `/admin/earnings` reports their share
   (`lib/sales-earnings.ts`: `SALES_SHARE_BPS` of what the store pays excluding GST, `SALES_SHARE_MONTHS` from
   its first charge, read from `SubscriptionEvent`); it moves no money, records no payouts and doesn't see refunds.
+- **Store-builder demo store claim** (`docs/INTERNAL_DEMO_STORES.md`, "Store-builder demo stores: claim"): only stores with
+  `demoExpiresAt` set, live; the signed-in claimant must verify first (`lib/demo-claim-verify*.ts`): a WhatsApp OTP via an approved
+  Gupshup template, or an Instagram DM code an ADMIN confirms on `/admin/demo-claims`. Codes hashed, bound to claimant + store,
+  5 tries; completing burns the verification in the transfer's transaction (`claimVerifiedDemoStore`). Audit payloads `{ method }` only.
 
 **Fixture demo stores** (`lib/demo-fixture.ts`, `lib/demo-fixture-server.ts`): `npm run seed:demo-store --
 --category=bakery|meals|wellness|crafts|jewellery|clothing --city=<city> [--name=…] [--create] [--allow-remote]` builds a clean

@@ -12,6 +12,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 | [`ICP.md`](ICP.md) | Who we build for (Instagram cloud kitchens), what fits them today, gaps in order |
 | [`NAMING.md`](NAMING.md) | Product name and domain: why rename from AwaazOS, the Ordaro recommendation, every candidate checked and why not |
 | [`INTERNAL_DEMO_STORES.md`](INTERNAL_DEMO_STORES.md) | Internal API that builds a demo store for a prospect and hands it over (founder outreach) |
+| [`STORE_BUILDER_MCP.md`](STORE_BUILDER_MCP.md) | Store builder: a demo store from a chat or an image, over MCP (stdio / HTTP) and the admin chat page; client configs, tools, approval rules |
 | [`RAZORPAY_SUBSCRIPTIONS_PLAN.md`](RAZORPAY_SUBSCRIPTIONS_PLAN.md) | The 30-day trial, the lock and Starter subscriptions: design and what shipped per phase |
 | [`REFERRALS.md`](REFERRALS.md) | "Refer a seller": store-to-store referrals paid in free months, attribution and redemption |
 
@@ -41,6 +42,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 |---|---|
 | [`CLEANUP_PLAN.md`](CLEANUP_PLAN.md) | Stale code, references and docs cleanup, with progress notes |
 | [`CLERK_MIGRATION_PLAN.md`](CLERK_MIGRATION_PLAN.md) | Proposal to move vendor/staff auth from Auth.js to Clerk |
+| [`STORE_BUILDER_MCP_OAUTH_PLAN.md`](STORE_BUILDER_MCP_OAUTH_PLAN.md) | Proposal: OAuth on the store-builder MCP server so claude.ai and ChatGPT connectors can connect (not built) |
 | [`PWA_OFFLINE_PLAN.md`](PWA_OFFLINE_PLAN.md) | Offline counter sales (built; the plan records the decisions) |
 | [`NON_FOOD_SELLERS_PLAN.md`](NON_FOOD_SELLERS_PLAN.md) | Non-food sellers after #106: licence type, courier shipping, food-word leftovers (description, stock and sizes shipped) |
 

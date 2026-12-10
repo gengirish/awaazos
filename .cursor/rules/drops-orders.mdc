@@ -108,6 +108,10 @@ file on the second (iOS drops the gesture across a fetch). Shared Satori parts: 
   Connect flow (Razorpay's co-branded onboarding), so there is no separate referral link. Connect starts
   from Settings → Payments or from setup's payment step and comes back to the one it started from: a fixed
   name (`?return=onboarding`, then a cookie scoped to the callback), never a URL (`lib/razorpay-connect.ts`).
+- **A demo store (`Vendor.isDemo`) never takes an order or a payment**, enforced in the routes (`lib/demo-guard.ts`,
+  403 `demo_store`, before any write or Razorpay / Gupshup call): storefront and menu orders, Razorpay start / verify,
+  "I've paid" and screenshots, counter sales, `receipts/send`, Razorpay keys and Connect, a new UPI id, the UPI QR.
+  Sample orders are written by Prisma and finishing them stays open; claiming lifts it and turns no payment on.
 - **"I've paid" never marks an order paid.** The buyer sees "Payment done?" with a screenshot picker
   (`PaidClaimForm`), or one "Payment done" button with no private Blob store. A direct UPI payment is
   invisible to us, so this signal stays: it is what keeps a drop's stock held. `POST /api/s/[slug]/orders/[token]/utr` records
@@ -141,6 +145,17 @@ with a single source there is no picker. `/orders?drop=<id>` opens it on a drop 
 the board; `/drops/[id]` only redirects there. **Don't add a second orders page.** Actions still
 go to the order's own route family (`orderActionBase` in `lib/drops-board.ts`), so each keeps its
 compound scope; the frozen rule is per order (`isDropFrozen` on its drop).
+
+**Prep sheets** are print pages, not boards (their only action is "Copy for rider"), built from
+`components/drops/prep/PrepSheetParts.tsx`: one pre-order's at `/drops/[id]/prep`, and one IST day's at
+`/orders/prep?date=YYYY-MM-DD` (board "⋯" → "Prep sheet for a day"), which takes pre-orders and menu orders
+together. Both have totals, "Who gets what" (each item, then the orders it goes to with phone and address),
+packing slips and the handover list. Which orders fall on a day and how items add up live in the header of
+`lib/dispatch-day.ts` (query in `lib/dispatch-day-server.ts`); plan `docs/ORDER_EXPORT_AND_DISPATCH_PLAN.md`.
+The day sheet's "Download for Excel" (MANAGER and up, every plan, no billing gate) is
+`GET /api/storefront-orders/export?from=&to=` (≤ 31 dispatch days): the same orders from `loadDispatchRange`, one
+row per item line, phone last 4 only and no address. Columns, format and rules in the header of `lib/order-export.ts`;
+CSV cells (rupees from paise, formula guard, BOM + CRLF) in `lib/csv.ts`.
 
 **Board layout** (`components/drops/orders/`): at most one banner above the board (`OrdersBannerSlot`, rules in
 `lib/orders-banner.ts`): FSSAI reminder, then the one-time store polish nudge (published stores: test-named items, else no tagline;

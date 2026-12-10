@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getIstTodayStart, formatBillDateYYYYMMDD } from "@/lib/billing-period";
 import { changeGivenPaise } from "@/lib/cash-tender";
 import { PLAN_LIMITS } from "@/lib/constants";
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { countBillableTxnThisMonth } from "@/lib/drops";
 import { beginIdempotency, getIdempotencyKey } from "@/lib/idempotency";
 import { checkPosDiscount, type PosDiscountResult } from "@/lib/pos-offers";
@@ -129,6 +130,8 @@ export async function POST(req: NextRequest) {
   try {
     const ctx = await requireVendorRole("CASHIER", undefined, req);
     const vendor = ctx.vendor;
+    // A demo store never records a sale (lib/demo-guard.ts); checked before any write.
+    if (vendor.isDemo) return demoStoreResponse();
 
     const rl = await writeRateLimit.check(vendor.id);
     if (!rl.ok) return tooManyRequests(rl, "transactions-write");

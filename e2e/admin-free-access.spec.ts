@@ -35,7 +35,10 @@ test.describe("admin free access", () => {
 
       const metrics = await page.goto("/admin/metrics");
       expect(metrics?.status()).toBe(200);
-      await expect(page.getByRole("link", { name: /stores, free access and prices/i })).toHaveCount(0);
+      // CSS, not getByRole: on a phone the sidebar sits behind its Menu button, and role queries skip hidden nodes.
+      const sidebar = page.locator('nav[aria-label="Admin sections"]');
+      await expect(sidebar.locator('a[href="/admin/metrics"]')).toHaveCount(1);
+      await expect(sidebar.locator('a[href="/admin/vendors"]')).toHaveCount(0);
 
       const stores = await page.goto("/admin/vendors");
       expect(stores?.status()).toBe(404);

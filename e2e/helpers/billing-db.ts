@@ -239,3 +239,14 @@ export async function addPushDevice(email: string, label: string): Promise<{ id:
   });
   return { id: row.id, endpoint };
 }
+
+/**
+ * Make the store registered with `email` look `days` days old, so it is past the "New"
+ * window of the seller heartbeat and, with no paid bill, shows as at risk ("never paid").
+ */
+export async function backdateVendor(email: string, days: number): Promise<void> {
+  const res = await db().vendor.updateMany({ where: { email }, data: { createdAt: new Date(Date.now() - days * DAY_MS) } });
+  if (res.count !== 1) {
+    throw new Error(`backdateVendor: expected 1 vendor for the e2e email, got ${res.count}`);
+  }
+}

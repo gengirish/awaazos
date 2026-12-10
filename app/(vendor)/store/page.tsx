@@ -6,7 +6,6 @@ import { publicRatingText } from "@/lib/order-feedback";
 import { loadRatingSummary } from "@/lib/order-feedback-server";
 import { dropWillTakeOrdersWhere } from "@/lib/payment-guard";
 import { prisma } from "@/lib/prisma";
-import { qrPngDataUrl, qrSvgDataUrl } from "@/lib/qr";
 import { storeLookRows, storeOrderingSummary } from "@/lib/store-hub";
 import { storeThemeAttribute } from "@/lib/store-theme";
 import { vocabularyForKind } from "@/lib/store-vocabulary";
@@ -25,8 +24,8 @@ export const metadata: Metadata = { title: "Your store" };
  * Every staff member may look (the shell context requires CASHIER+ and finished
  * setup); only an OWNER sees Publish and the look rows, and the API enforces the
  * OWNER rule again. Read on page render only: open drops come from their times
- * (`storeOrderingSummary`), never a timer. The QR is drawn here, never by a
- * third-party image host.
+ * (`storeOrderingSummary`), never a timer. The QR card is drawn by our own
+ * /s/<slug>/qr-card, never by a third-party image host.
  */
 export default async function StorePage() {
   const { vendor, role, storePath, storeKind } = await getShellContext();
@@ -57,9 +56,6 @@ export default async function StorePage() {
   const ratings = row && !row.isDemo ? await loadRatingSummary(vendor.id) : null;
 
   const storeUrl = storePath ? `${appBaseUrl()}${storePath}` : null;
-  const [qrSvg, qrPng] = storeUrl
-    ? await Promise.all([qrSvgDataUrl(storeUrl, 240), qrPngDataUrl(storeUrl, 512)])
-    : ["", ""];
   const slug = storePath ? decodeURIComponent(storePath.slice("/s/".length)) : "";
 
   return (
@@ -72,9 +68,7 @@ export default async function StorePage() {
           storeName={vendor.name}
           storePath={storePath}
           storeUrl={storeUrl}
-          qrSvg={qrSvg}
-          qrPng={qrPng}
-          qrFileName={`store-qr-${slug}`}
+          slug={slug}
           isOwner={role === "OWNER"}
           canOpenDrop={role !== "CASHIER"}
           preview={{

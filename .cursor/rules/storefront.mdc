@@ -36,6 +36,8 @@ Rules every one of them follows:
   (demo stores, e2e helper). Changing the link retires the old one at once — nothing redirects — and
   the `awz_vendor` cookie (it holds the slug) is re-set by the PATCH response.
 - Gated on `VendorSettings.publishStorefront` (default `false`); not opted in → **404, not 403**.
+  A store-builder demo store past `Vendor.demoExpiresAt` is gone the same way: every public lookup spreads
+  `notExpiredDemoWhere()` (`lib/demo-guard.ts`) beside the publish gate, computed per read (null = never expires).
 - Prisma `select` is a hand-written allowlist. `Vendor.phone` / `Vendor.email` never appear.
 - Store banner and logo (`Vendor.bannerUrl` / `logoUrl`): OWNER-only `POST`/`DELETE /api/vendor/banner`
   and `/api/vendor/logo` (`lib/store-image.ts`), edited in Settings → Online store. Upload rules (4 MB,
@@ -44,6 +46,11 @@ Rules every one of them follows:
   (`alt=""`); without one the header keeps its theme gradient. A background tile
   (`Vendor.backgroundUrl`, `/api/vendor/background`, same rules, seller's own routes only, not demo stores)
   repeats across `/s/[slug]` under a wash of the page colour (`storeBackgroundStyle`, `lib/store-background.ts`).
+- The seller's own UPI QR picture (`Vendor.upiQrUrl`, `/api/vendor/upi-qr`, same rules and routes as the
+  logo, uploaded in setup's payment step and Settings → Payments) is a fallback, never the lead: the QR we draw
+  from `upiId` stays first (on the order page it carries the amount and bill ref), and `StoreOwnUpiQr` folds
+  the picture under it ("QR didn't work?") on the store's "Scan to pay" and the order page. Shown only beside a
+  UPI ID, never on demo stores; it is not a way to pay on its own (`hasPaymentMethod` ignores it).
 - Store colour (`VendorSettings.theme`, `lib/store-theme.ts`) and tagline (`VendorSettings.tagline`,
   `lib/store-tagline.ts`) are OWNER settings in Settings → Online store via `PATCH /api/vendor`. The
   tagline is one line under the store name, the link-preview description and a line on the share
@@ -51,6 +58,13 @@ Rules every one of them follows:
   reaches the voice prompt (`stableMenuJson()` selects its fields). A goods store (`storeKind() ===
   "goods"`) lists items as a photo gallery (two columns); a kitchen keeps the rows.
 - **Link-preview cards** (`/s/<slug>/share-card`, `/s/<slug>/p/<itemId>/share-card`, rules in `lib/share-card.ts`): never an `opengraph-image.tsx` file (Next serves it at a fixed URL, cached immutable for a year, so WhatsApp kept the first card). The page's `og:image` carries `?v=<hash of what the card draws>` from data it already loaded; the route ignores `v` and draws the current card with a 5-minute cache. A new card input must join the version. Photos and logos reach a card only through `storeLogoDataUrl` (`lib/og-parts.tsx`), which tells PNG from JPEG by the bytes, never the Content-Type (a PNG served as image/jpeg made Satori 500 mid-stream). A pre-order card draws its first four items as photo tiles when any photo loads, else text rows.
+- **Store QR card** (`/s/<slug>/qr-card`, rules in `lib/store-qr-card.ts`): a 1080×1350 PNG of the store's colour, logo,
+  name and a QR of the plain store link (`appBaseUrl()`, never a channel tag) with the AwaazDo mic tile over its centre
+  (error correction H), plus the wordmark drawn from outlines (`lib/brand-wordmark-paths.ts`: passing Satori a font drops
+  its Latin default). Same gate as the page (`loadStoreApp`), 404 on a miss, 5-minute cache. The store page's own Share
+  (`ShareStoreButton qrCard`, loaded on first tap for the bundle budget) and `/store`'s Share and "Show QR code" open
+  `StoreQrDialog`: the card, "Share image" (file + link, fetched when the sheet opens so iOS keeps the gesture), "Save
+  image", "Copy link". An item's Share stays a plain link share.
 - **Item detail sheet** (`components/storefront/ItemDetailSheet.tsx`, plan in `docs/PRODUCT_PAGE_PLAN.md`):
   tapping an item's name or photo, on any list (menu, pre-order, read-only), opens a sheet with the big
   photo (tap → full size), discount-first price, sizes, stock, the whole description, the offers it

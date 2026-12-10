@@ -6,9 +6,9 @@ import { requireEnv } from "@/lib/env";
 export const ANTHROPIC_PRIMARY_MODEL =
   process.env.ANTHROPIC_PRIMARY_MODEL ?? "claude-haiku-4-5";
 export const ANTHROPIC_FALLBACK_MODEL =
-  process.env.ANTHROPIC_FALLBACK_MODEL ?? "claude-sonnet-4-5";
+  process.env.ANTHROPIC_FALLBACK_MODEL ?? "claude-sonnet-4-6";
 
-const ORDER_PARSE_SYSTEM = `You parse Indian-vendor voice orders into structured data for a billing POS.
+export const ORDER_PARSE_SYSTEM = `You parse Indian-vendor voice orders into structured data for a billing POS.
 Use the add_items tool exactly once. Match items by name, aliases, OR slug (case-insensitive).
 Default qty = 1 when not specified.
 
@@ -75,7 +75,7 @@ export const ADD_ITEMS_TOOL: Anthropic.Tool = {
   },
 };
 
-const addItemsResultSchema = z.object({
+export const addItemsResultSchema = z.object({
   items: z.array(
     z.object({
       menuItemId: z.string(),

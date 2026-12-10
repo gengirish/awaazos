@@ -36,6 +36,8 @@ export type HeartbeatSellerInput = {
   ownerName: string | null;
   /** Number to nudge on, or null (no number saved, or the viewer may not see contacts). */
   phone: string | null;
+  /** End of the free trial or admin-granted free access while the store is on it (`billingAccess` "trial"), else null. */
+  trialEndsAt?: Date | null;
 };
 
 export type HeartbeatBill = { vendorId: string; paidAt: Date; totalPaise: number; source: string };
@@ -57,6 +59,8 @@ export type HeartbeatRow = {
   voiceShare7d: number | null;
   ownerName: string | null;
   phone: string | null;
+  /** End of the trial or free access while the store is on it, else null (/admin Today's "Free access ending"). */
+  trialEndsAt: Date | null;
 };
 
 /** Days since the IST epoch: equal for two instants on the same IST calendar day. */
@@ -133,9 +137,18 @@ export function buildHeartbeat(
       voiceShare7d: bills7d === 0 ? null : acc.voice7d / bills7d,
       ownerName: s.ownerName,
       phone: s.phone,
+      trialEndsAt: s.trialEndsAt ?? null,
     };
   });
   return rows.sort(compareByRisk);
+}
+
+/** "Last paid 3 days ago", "Paid today", "Never paid". */
+export function lastPaidLabel(daysIdle: number | null): string {
+  if (daysIdle === null) return "Never paid";
+  if (daysIdle === 0) return "Paid today";
+  if (daysIdle === 1) return "Last paid yesterday";
+  return `Last paid ${daysIdle} days ago`;
 }
 
 export function parseBadgeFilter(raw: string | string[] | undefined): HeartbeatBadge | null {

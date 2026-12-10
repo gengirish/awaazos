@@ -194,6 +194,16 @@ export const aiImageRateLimit = makeLimiter({
 });
 
 /**
+ * 2 "Ask the owner for support access" emails per store per day, so a repeated
+ * tap on /admin/vendors never floods an owner's inbox (lib/support-view.ts rule 7).
+ */
+export const supportAccessAskRateLimit = makeLimiter({
+  name: "support-access-ask",
+  windowMs: 24 * 60 * 60_000,
+  max: 2,
+});
+
+/**
  * Best-effort client IP extraction from a Next.js request.
  * Vercel populates x-forwarded-for; falls back to x-real-ip; "unknown"
  * means the limiter buckets all anonymous traffic together (safe default).

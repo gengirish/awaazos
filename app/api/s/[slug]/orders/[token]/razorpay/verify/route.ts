@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { prisma } from "@/lib/prisma";
 import { alertSellerOnlinePaid } from "@/lib/storefront-online-paid";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
@@ -71,6 +72,8 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
 
     const order = await findStorefrontOrderForPayment(params.slug, params.token);
     if (!order) return err("Not found", 404);
+    // A demo store never takes a payment (lib/demo-guard.ts): no Razorpay call, no write.
+    if (order.vendor.isDemo) return demoStoreResponse();
 
     const creds = await getVendorRazorpayCreds(order.vendorId);
     if (!creds) return err("online_payment_unavailable", 409);

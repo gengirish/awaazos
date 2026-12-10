@@ -30,9 +30,11 @@ import { PaidClaimForm } from "@/components/storefront/PaidClaimForm";
 import { PoweredByFooter } from "@/components/storefront/PoweredByFooter";
 import { SoldByNotice } from "@/components/storefront/SoldByNotice";
 import { SaveQrButton } from "@/components/storefront/SaveQrButton";
+import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
 import { formatINR, paiseToRupees } from "@/lib/currency";
+import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderDisplayState, PENDING_HOLD_MINUTES } from "@/lib/drops";
 import { formatFulfilmentWindow, formatIstDate, formatIstTime, formatWindowWithDay } from "@/lib/drops-time";
 import { orderSlotLabel } from "@/lib/menu-slots";
@@ -122,7 +124,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
       vendor: {
         slug,
         isActive: true,
-        settings: { is: { publishStorefront: true } },
+        settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere(),
       },
     },
     select: {
@@ -172,6 +174,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
           isDemo: true,
           upiId: true,
           upiName: true,
+          upiQrUrl: true,
           plan: true,
           planExpiresAt: true,
           trialEndsAt: true,
@@ -481,6 +484,9 @@ export default async function StorefrontOrderPage(props: {
           <p className="mt-3 text-xs text-muted-foreground">Scan it with the phone you pay from.</p>
         </div>
       </details>
+      {vendor.upiQrUrl && !order.vendor.isDemo ? (
+        <StoreOwnUpiQr url={vendor.upiQrUrl} payeeName={payeeName} amountText={formatINR(order.totalPaise)} />
+      ) : null}
     </>
   ) : waLink ? (
     <p className="text-sm text-muted-foreground">

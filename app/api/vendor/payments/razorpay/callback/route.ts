@@ -49,6 +49,8 @@ export async function GET(req: NextRequest) {
   try {
     const ctx = await requireVendorRole("OWNER", vendorId, req);
     if (ctx.vendor.id !== vendorId) return backToPayments("owner_only");
+    // A demo store never connects a way to be paid (lib/demo-guard.ts): no code exchange, no write.
+    if (ctx.vendor.isDemo) return backToPayments("demo_store");
     requirePlan(ctx.vendor, "STARTER");
     const cfg = razorpayOauthConfig();
     if (!cfg || !isSecretBoxConfigured()) return backToPayments("unavailable");

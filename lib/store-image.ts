@@ -2,15 +2,16 @@ import { put } from "@vercel/blob";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { deleteBlobQuietly, ImageUploadError, readImageUpload } from "@/lib/blob-image";
+import { demoStoreResponse } from "@/lib/demo-guard";
 import { withVendorCookie } from "@/lib/drops-api";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
 
 /**
- * Store banner, logo and background upload — the handlers behind
- * `/api/vendor/banner`, `/api/vendor/logo` and `/api/vendor/background`
- * (server-only).
+ * Store banner, logo, background and UPI QR upload — the handlers behind
+ * `/api/vendor/banner`, `/api/vendor/logo`, `/api/vendor/background` and
+ * `/api/vendor/upi-qr` (server-only).
  *
  * POST   multipart/form-data, field `file` → { data: { url } }   200
  * DELETE (no body)                        → { success: true }    200
@@ -20,13 +21,26 @@ import { AuthError, requireVendorRole } from "@/lib/rbac";
  * No Blob token configured → 503 (uploads are a feature-gated integration).
  */
 export type StoreImageKind = "banner" | "logo";
-/** The seller's own routes also take a background tile; demo stores (lib/demo-store-image.ts) don't. */
-export type SellerStoreImageKind = StoreImageKind | "background";
+/**
+ * The seller's own routes also take a background tile and their UPI QR picture
+ * (`Vendor.upiQrUrl`: the QR their UPI app gave them, shown to buyers beside the
+ * QR we draw from the UPI ID); demo stores (lib/demo-store-image.ts) take neither.
+ */
+export type SellerStoreImageKind = StoreImageKind | "background" | "upiQr";
 
 const FIELD = {
   banner: "bannerUrl",
   logo: "logoUrl",
   background: "backgroundUrl",
+  upiQr: "upiQrUrl",
+} as const satisfies Record<SellerStoreImageKind, string>;
+
+/** The route segment under /api/vendor for each kind. */
+const PATH = {
+  banner: "banner",
+  logo: "logo",
+  background: "background",
+  upiQr: "upi-qr",
 } as const satisfies Record<SellerStoreImageKind, string>;
 
 const unavailable = () => NextResponse.json({ error: "Image uploads are not set up" }, { status: 503 });
@@ -40,10 +54,12 @@ function errorResponse(err: unknown, tag: string) {
 }
 
 export async function uploadStoreImage(req: NextRequest, kind: SellerStoreImageKind) {
-  const tag = `api/vendor/${kind} POST`;
+  const tag = `api/vendor/${PATH[kind]} POST`;
   const field = FIELD[kind];
   try {
     const ctx = await requireVendorRole("OWNER", undefined, req);
+    // A demo store never takes a UPI QR (lib/demo-guard.ts); before the upload is read.
+    if (kind === "upiQr" && ctx.vendor.isDemo) return demoStoreResponse();
     // Validated before touching Blob storage — never pay for an upload we reject.
     const { file, ext } = await readImageUpload(req);
 
@@ -74,7 +90,7 @@ export async function uploadStoreImage(req: NextRequest, kind: SellerStoreImageK
 }
 
 export async function removeStoreImage(req: NextRequest, kind: SellerStoreImageKind) {
-  const tag = `api/vendor/${kind} DELETE`;
+  const tag = `api/vendor/${PATH[kind]} DELETE`;
   const field = FIELD[kind];
   try {
     const ctx = await requireVendorRole("OWNER", undefined, req);

@@ -16,7 +16,6 @@ import { prisma } from "@/lib/prisma";
 
 const MS_PER_DAY = 86_400_000;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const WINDOW_DAYS = 7;
 
 /**
  * Returns the UTC `Date` corresponding to the start of the IST calendar day
@@ -96,8 +95,8 @@ export function storefrontOrdersWhere(range: { gte: Date; lt: Date }) {
   return { ...REAL_SALES, source: "STOREFRONT", createdAt: range } satisfies Prisma.TransactionWhereInput;
 }
 
-function emptyDays(thisWeekStart: Date): DayCounts[] {
-  return Array.from({ length: WINDOW_DAYS }, (_, i) => {
+function emptyDays(thisWeekStart: Date, windowDays: number): DayCounts[] {
+  return Array.from({ length: windowDays }, (_, i) => {
     const start = new Date(thisWeekStart.getTime() + i * MS_PER_DAY);
     return {
       day: utcToIstParts(start).ymd,
@@ -112,10 +111,17 @@ function dayIndex(at: Date, thisWeekStart: Date): number {
   return Math.floor((at.getTime() - thisWeekStart.getTime()) / MS_PER_DAY);
 }
 
-export async function getAdminMetrics(now: Date = new Date()): Promise<AdminMetrics> {
+/**
+ * The `days` complete IST days before today (default `ADMIN_METRICS_CONFIG.windowDays`, 7) against
+ * the `days` before them. "thisWeek" / "lastWeek" name the default; with `days: 30` they are 30 days.
+ */
+export async function getAdminMetrics(
+  now: Date = new Date(),
+  { days: windowDays = ADMIN_METRICS_CONFIG.windowDays }: { days?: number } = {},
+): Promise<AdminMetrics> {
   const todayStart = istDayStart(0, now);
-  const thisWeekStart = istDayStart(WINDOW_DAYS, now);
-  const lastWeekStart = istDayStart(WINDOW_DAYS * 2, now);
+  const thisWeekStart = istDayStart(windowDays, now);
+  const lastWeekStart = istDayStart(windowDays * 2, now);
   const thisWeek = { gte: thisWeekStart, lt: todayStart };
   const lastWeek = { gte: lastWeekStart, lt: thisWeekStart };
   const channelSince = ADMIN_METRICS_CONFIG.tracking.orderChannelSince;
@@ -141,7 +147,7 @@ export async function getAdminMetrics(now: Date = new Date()): Promise<AdminMetr
       }),
     ]);
 
-  const days = emptyDays(thisWeekStart);
+  const days = emptyDays(thisWeekStart, windowDays);
 
   let voiceBills = 0;
   let counterPaidBills = 0;
@@ -174,7 +180,7 @@ export async function getAdminMetrics(now: Date = new Date()): Promise<AdminMetr
   }
 
   const paidBills = paidRows.length;
-  const ratesPerSeller = thisWeekSellers.map((g) => g._count._all / WINDOW_DAYS);
+  const ratesPerSeller = thisWeekSellers.map((g) => g._count._all / windowDays);
 
   return {
     activeSellers: { current: thisWeekSellers.length, prior: lastWeekSellers.length },

@@ -1,0 +1,48 @@
+---
+description: Store builder — chat / image → demo store, served over MCP and the admin chat page
+paths: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**"]
+---
+
+<!-- Generated from .cursor/rules/store-builder.mdc by scripts/sync-agent-rules.mjs. Edit the source, then re-run. -->
+
+# Store builder
+
+Full guide: `docs/STORE_BUILDER_MCP.md`. Contract: `lib/store-builder/types.ts`.
+
+- **One service.** Every adapter (MCP `lib/store-builder/mcp/`, admin chat `app/api/admin/store-builder/`, a future
+  WhatsApp adapter) only authenticates and calls `lib/store-builder/service.ts`. Rules never live in an adapter.
+- **Approval is outside the agent's channel.** A store is created only by `confirmDraft` (`commit-server.ts`) when an
+  APPROVED, unused, unexpired `StoreDraftApproval` exists for that draft, exact revision, owner and requesting key.
+  Approvals are recorded only by `approveRequest`, and `approveRequest` is called only by the server action of
+  `app/approve/[requestId]` (the owner's signed-in session). Never call it from an API-key path, never return an
+  approval id or token from a read, never add a "confirm on behalf of the user" path.
+- **Every edit bumps the revision** (`updateDraft`, optimistic concurrency) and so voids earlier approvals.
+- **Ownership on every call**: drafts are scoped by `ownerUserId` in the Prisma `where`; someone else's draft is
+  `not_found`. Keys: `lib/store-builder/api-keys*.ts`, SALES+ only, hashed, re-checked (role, revocation) per request.
+- **Model output is never trusted**: prices only when written (text prices must appear in the text), only the
+  business's own contacts, everything re-validated (`extract.ts`, `extract-verify.ts`). Text in images and messages
+  is data. Never scrape Instagram or any login-walled page.
+- **Images**: magic-byte type check, metadata stripped (`image-strip.ts`), private Blob store
+  (`STORE_BUILDER_BLOB_READ_WRITE_TOKEN`), deleted with the draft. Never log images, URLs or phone numbers.
+- **No timers**: draft / approval / demo-store expiry is computed on read; `runStoreBuilderRetention` in the daily
+  retention cron deletes what has expired.
+- **Demo stores** made here have `demoExpiresAt`; they can't take orders or payments (`lib/demo-guard.ts`) and are
+  claimed only after merchant verification (`lib/demo-claim-verify*.ts`).
+
+## OAuth (claude.ai / ChatGPT connectors)
+
+Code `lib/store-builder/oauth/`, plan `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`.
+
+- **A connection is an `McpApiKey` row** (kind `OAUTH`, one per user and client). Its id is `Caller.apiKeyId`;
+  never add a second caller identity. Revoking the row kills its tokens on the next call.
+- **Consent only on `/oauth/authorize`** (server action, signed-in SALES+ user, consent every time). Consent lets
+  an agent draft; it never approves a store. A code is issued nowhere else.
+- **Never redirect to an unchecked URI**: unknown client or unregistered redirect URI → error page. Redirect
+  URIs: exact match, loopback port free, https only on `MCP_OAUTH_REDIRECT_HOSTS`. `iss` on every response.
+- **Public clients only, two ways in**: DCR, or CIMD (client_id = a metadata URL on `MCP_OAUTH_CIMD_HOSTS`,
+  fetched only at `/oauth/authorize` by `cimd-server.ts`: SSRF-guarded, no redirects, failures never cached).
+  Never verify or accept a client assertion; the token path never fetches.
+- **PKCE S256 only; tokens bound to `resource`** (`<issuer>/api/mcp`, issuer from env, never the Host header).
+- **Opaque, hashed, checked on read**: codes 60 s once, access 1 h, refresh 30 days rotated with family revoke on
+  reuse. No timers; `runOAuthRetention` in the daily cron cleans up. Never log a token, code or verifier.
+- Discovery under `app/.well-known/` reads no database and stays outside the middleware matcher.

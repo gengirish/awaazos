@@ -313,6 +313,7 @@ export function CartBar({
   canPay,
   onCheckout,
   buttonRef,
+  demo = false,
 }: {
   itemCount: number;
   subtotalPaise: number;
@@ -320,6 +321,8 @@ export function CartBar({
   onCheckout: () => void;
   /** The Checkout button — the sheet returns focus here when it closes. */
   buttonRef?: React.Ref<HTMLButtonElement>;
+  /** A demo store (`Vendor.isDemo`): checkout stays off. The server refuses its orders too (lib/demo-guard.ts). */
+  demo?: boolean;
 }) {
   const summary = `${itemCount} ${itemCount === 1 ? "item" : "items"}`;
   return (
@@ -340,10 +343,10 @@ export function CartBar({
             ref={buttonRef}
             type="button"
             onClick={onCheckout}
-            disabled={!canPay}
+            disabled={demo || !canPay}
             className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-awaaz-charcoal disabled:opacity-50"
           >
-            Checkout
+            {demo ? "Demo store — ordering is off" : "Checkout"}
           </button>
         </div>
       ) : null}

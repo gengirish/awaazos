@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OrderSource, PaymentMethod, PaymentStatus } from "@prisma/client";
 
-import { AdminNav } from "@/components/admin/AdminNav";
+import { AskSupportAccessButton } from "@/components/admin/AskSupportAccessButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,14 +14,19 @@ import { paymentMethodLabel } from "@/lib/cash-tender";
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
+import { storeVocabulary } from "@/lib/store-vocabulary";
 import { liveSupportGrant, logSupportView } from "@/lib/support-access-server";
 import {
   PAYMENT_STATUS_LABEL,
   paymentClaimWaiting,
   SUPPORT_ORDERS_PAGE_SIZE,
+  SUPPORT_TABS,
   supportOrderEvents,
   supportOrderKind,
+  supportTab,
+  supportTabLabel,
   supportViewHref,
+  type SupportTab,
 } from "@/lib/support-view";
 import {
   listSupportOrders,
@@ -31,6 +36,10 @@ import {
   type SupportOrderRow,
 } from "@/lib/support-view-server";
 import { parseTransactionListQuery, searchParamsToURLSearchParams } from "@/lib/transaction-list-params";
+
+import { DropsTab } from "./drops-tab";
+import { MenuTab } from "./menu-tab";
+import { SettingsTab } from "./settings-tab";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Support view — ${BRAND_NAME}`, robots: { index: false } };
@@ -54,10 +63,10 @@ function first(v: string | string[] | undefined): string {
 
 /**
  * /admin/vendors/[id]/support — the read-only support view (docs/SUPPORT_VIEW_PLAN.md
- * step 2; rules in lib/support-view.ts). SUPER_ADMIN only, and only while the
- * store's owner has support access on. Each load logs the screen before it
- * reads any store data. Orders tab and one bill (`?bill=`); Menu, Pre-orders
- * and Settings are step 3.
+ * steps 2 and 3; rules in lib/support-view.ts). SUPER_ADMIN only, and only while
+ * the store's owner has support access on. Each load logs the screen before it
+ * reads any store data. Tabs (`?tab=`): Orders with one bill (`?bill=`), Menu,
+ * Pre-orders, Settings. With access off: "Ask the owner", which only emails.
  */
 export default async function SupportViewPage(props: {
   params: Promise<{ id: string }>;
@@ -77,16 +86,15 @@ export default async function SupportViewPage(props: {
 
   const raw = await props.searchParams;
   const bill = first(raw.bill).slice(0, 40);
+  const tab = supportTab(first(raw.tab), bill);
+  const vocab = storeVocabulary(store.stallType);
   const grant = await liveSupportGrant(store.id);
 
   return (
-    <div className="min-h-screen bg-background p-4 pb-10 md:p-6">
-      <a href="#main" className="sr-only focus:not-sr-only">
-        Skip to support view
-      </a>
+    <>
       <header className="mx-auto mb-6 max-w-5xl">
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Internal · Support view · read only
+          Support view · read only
         </p>
         <h1 className="mt-1 font-display text-3xl font-bold text-foreground">{store.name}</h1>
         <p className="mt-1 font-mono text-xs text-muted-foreground">/s/{store.slug}</p>
@@ -95,7 +103,6 @@ export default async function SupportViewPage(props: {
             Back to this store on Stores
           </Link>
         </p>
-        <AdminNav current="/admin/vendors" superAdmin />
       </header>
 
       <main id="main" className="mx-auto max-w-5xl">
@@ -105,7 +112,14 @@ export default async function SupportViewPage(props: {
               The owner has support access on until {formatIstDateTime(grant.endsAt)} IST. You can look, not change
               anything. Buyers&apos; names, phone numbers and addresses stay hidden. The owner sees each visit.
             </p>
-            {bill ? (
+            <TabNav vendorId={store.id} current={tab} vocab={vocab} />
+            {tab === "menu" ? (
+              <MenuTab vendorId={store.id} grantId={grant.id} adminUserId={admin.id} vocab={vocab} />
+            ) : tab === "drops" ? (
+              <DropsTab vendorId={store.id} grantId={grant.id} adminUserId={admin.id} />
+            ) : tab === "settings" ? (
+              <SettingsTab store={store} grantId={grant.id} adminUserId={admin.id} vocab={vocab} />
+            ) : bill ? (
               <OneBill vendorId={store.id} bill={bill} grantId={grant.id} adminUserId={admin.id} />
             ) : (
               <OrdersTab vendorId={store.id} raw={raw} grantId={grant.id} adminUserId={admin.id} />
@@ -117,10 +131,47 @@ export default async function SupportViewPage(props: {
             <p className="mt-1">
               Ask the owner to turn it on in Settings → Help from support. Nothing of this store is shown until they do.
             </p>
+            {store.isDemo || !store.isActive ? null : (
+              <div className="mt-3">
+                <AskSupportAccessButton vendorId={store.id} vendorName={store.name} />
+              </div>
+            )}
           </Notice>
         )}
       </main>
-    </div>
+    </>
+  );
+}
+
+function TabNav({
+  vendorId,
+  current,
+  vocab,
+}: {
+  vendorId: string;
+  current: SupportTab;
+  vocab: { catalogueTitle: string };
+}) {
+  return (
+    <nav aria-label="Support view sections" className="mb-5 flex flex-wrap gap-1 border-b">
+      {SUPPORT_TABS.map((t) => {
+        const active = t === current;
+        return (
+          <Link
+            key={t}
+            href={supportViewHref(vendorId, t === "orders" ? {} : { tab: t })}
+            aria-current={active ? "page" : undefined}
+            className={`inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium ${
+              active
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {supportTabLabel(t, vocab)}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
