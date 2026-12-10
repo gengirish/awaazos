@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
+import { refundLeftToSeller } from "@/lib/payment-issue";
 import type { TransactionListRow } from "@/lib/transactions-list";
 
 function toDetailModel(row: TransactionListRow): TransactionDetailModel {
@@ -50,6 +51,7 @@ function toDetailModel(row: TransactionListRow): TransactionDetailModel {
     totalPaise: row.totalPaise,
     paymentMethod: row.paymentMethod,
     paymentStatus: row.paymentStatus,
+    refundFromRazorpay: refundLeftToSeller(row),
     customerPhone: row.customerPhone,
     customerName: row.customerName,
     voiceTranscript: row.voiceTranscript,
@@ -309,7 +311,7 @@ export function TransactionsTable({
                     <PaymentMethodBadge method={row.paymentMethod} />
                   </TableCell>
                   <TableCell>
-                    <PaymentStatusBadge status={row.paymentStatus} />
+                    <PaymentStatusBadge status={row.paymentStatus} refundFromRazorpay={refundLeftToSeller(row)} />
                   </TableCell>
                 </TableRow>
               ))
