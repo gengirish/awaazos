@@ -4,6 +4,8 @@
  * Today: claude-haiku and claude-sonnet are wired (they share the existing
  * `parseOrderWithClaude` + the Anthropic SDK singletons in `lib/anthropic.ts`).
  *
+ * sarvam-105b is wired through `./sarvam.ts` (same prompt, menu block and tool).
+ *
  * Tomorrow: groq-llama and gemini-flash are stubbed. Each stub throws a
  * specific "not implemented" error so the runner can SKIP that provider with
  * a useful message. Wiring a new provider = filling in one function below.
@@ -23,9 +25,12 @@ import {
   type ParseOrderResult,
 } from "@/lib/anthropic";
 
+import { parseOrderWithSarvam, SARVAM_GOLDEN_MODEL } from "./sarvam";
+
 export type ParseProvider =
   | "claude-haiku"
   | "claude-sonnet"
+  | "sarvam-105b"
   | "groq-llama"
   | "gemini-flash";
 
@@ -71,6 +76,11 @@ const claudeSonnetDispatcher: Dispatcher = async (menu, transcript, lang) => {
   return { result, modelName: ANTHROPIC_FALLBACK_MODEL };
 };
 
+const sarvamDispatcher: Dispatcher = async (menu, transcript, lang) => {
+  const result = await parseOrderWithSarvam(menu, transcript, lang);
+  return { result, modelName: SARVAM_GOLDEN_MODEL };
+};
+
 // Stubs — calling these throws ProviderNotImplementedError. The runner
 // catches that and reports the provider as SKIPPED rather than FAILED, so a
 // run that includes "groq-llama" doesn't false-fail before the integration
@@ -87,6 +97,7 @@ const geminiFlashDispatcher: Dispatcher = async () => {
 const dispatchers: Record<ParseProvider, Dispatcher> = {
   "claude-haiku": claudeHaikuDispatcher,
   "claude-sonnet": claudeSonnetDispatcher,
+  "sarvam-105b": sarvamDispatcher,
   "groq-llama": groqLlamaDispatcher,
   "gemini-flash": geminiFlashDispatcher,
 };
@@ -96,6 +107,7 @@ export const ALL_PROVIDERS = Object.keys(dispatchers) as ParseProvider[];
 export const IMPLEMENTED_PROVIDERS: ParseProvider[] = [
   "claude-haiku",
   "claude-sonnet",
+  "sarvam-105b",
 ];
 
 export function isImplemented(p: ParseProvider): boolean {

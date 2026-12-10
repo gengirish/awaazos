@@ -25,7 +25,8 @@ tests/golden/parse-order/
   fixtures/              # 24 fixtures: en 6, hi 8, te 4, kn 3, ta 3
   fixtures.ts            # Loader + Zod validation
   cart-equality.ts       # Strict diff helper
-  driver.ts              # Provider abstraction (claude-haiku/sonnet wired; groq-llama, gemini-flash stubbed)
+  driver.ts              # Provider abstraction (claude-haiku/sonnet, sarvam-105b wired; groq-llama, gemini-flash stubbed)
+  sarvam.ts              # Sarvam chat V2 dispatcher (same prompt + tool as Claude)
   validate.test.ts       # Offline shape + menu-ref check (runs in CI)
   live.test.ts           # Real LLM run, gated by env flag
   .last-run/             # Per-run diff artifacts (gitignored)
@@ -86,7 +87,10 @@ GOLDEN_PARSE_ORDER_PROVIDERS=claude-haiku,groq-llama \
 npm run test:golden
 ```
 
-`groq-llama` and `gemini-flash` are stubs today: they are reported as SKIPPED,
+`sarvam-105b` is wired (`sarvam.ts`): it gets the same system prompt, menu block
+and `add_items` tool as Claude, as OpenAI-style function calling, with thinking
+off. It needs `SARVAM_API_KEY`; `GOLDEN_SARVAM_MODEL` swaps in another Sarvam V2
+model id. `groq-llama` and `gemini-flash` are stubs today: they are reported as SKIPPED,
 not failed. Once one is wired in `driver.ts`, this runs both providers against
 every fixture and emits two summary blocks. **Don't roll out a new provider
 as a fallback until its pass rate matches Claude Haiku within ~5%.**
