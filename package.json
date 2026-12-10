@@ -75,7 +75,7 @@
     "clsx": "^2.1.1",
     "idb-keyval": "^6.3.0",
     "ioredis": "^5.4.2",
-    "libphonenumber-js": "^1.11.18",
+    "libphonenumber-js": "^1.13.18",
     "lucide-react": "^0.469.0",
     "next": "^15.5.27",
     "next-auth": "5.0.0-beta.32",
