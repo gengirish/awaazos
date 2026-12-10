@@ -66,6 +66,8 @@ type Props = {
   canDelete: boolean;
   sender: MessageContext;
   handlers: PipelineHandlers;
+  /** The status filter's tile label, when one is on. */
+  filterLabel: string | null;
 };
 
 /** One store at a time, highest priority first. Everything works from the keyboard. */
@@ -73,6 +75,7 @@ export function TodayQueue({
   queue,
   stores,
   ordersOnly,
+  filterLabel,
   now,
   done,
   canDelete,
@@ -123,6 +126,11 @@ export function TodayQueue({
               queue.length ? (index - 1 + queue.length) % queue.length : 0,
             )
           }
+        />
+      ) : filterLabel ? (
+        <EmptyState
+          title="No stores in this status."
+          description="Nothing in this status needs you today. Clear the filter, or open All to see every store."
         />
       ) : (
         <EmptyState

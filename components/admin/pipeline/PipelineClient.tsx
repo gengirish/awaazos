@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { deleteStore, postPipelineAction, PipelineApiError } from "@/components/admin/pipeline/pipeline-api";
@@ -9,6 +10,7 @@ import { BulkSendDialog } from "@/components/admin/pipeline/BulkSendDialog";
 import { OrdersWaitingBanner } from "@/components/admin/pipeline/OrdersWaitingBanner";
 import { StoreList } from "@/components/admin/pipeline/StoreList";
 import { TodayQueue } from "@/components/admin/pipeline/TodayQueue";
+import { RadioOption } from "@/components/ui/radio-option";
 import type { PipelineItem } from "@/lib/demo-pipeline-server";
 import type { PainReelLink } from "@/lib/pain-reels";
 import {
@@ -23,10 +25,30 @@ import {
   sortQueue,
   type PipelineArchiveReason,
   type PipelineFacts,
+  type PipelineTile,
+  type PipelineTileCounts,
 } from "@/lib/demo-pipeline";
 import { outreachTemplate, outreachWhatsappUrl } from "@/lib/outreach-message";
 
 const UNDO_MS = 6000;
+
+type PipelineView = "today" | "all";
+type PipelineShow = "active" | "archived";
+
+/**
+ * This page's URL with some params changed (null removes one). The filters live
+ * in the URL (`?status=`, `?view=all`, `?show=archived`) so a link opens the same
+ * list and a reload keeps it; defaults leave their param out.
+ */
+function hrefWith(pathname: string, current: URLSearchParams, changes: Record<string, string | null>): string {
+  const params = new URLSearchParams(current);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) params.delete(key);
+    else params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
 
 /** A change the page shows before the server has answered, and keeps until the next read agrees. */
 type Override = {
@@ -71,7 +93,12 @@ export function templateFor(
 }
 
 type Props = {
+  /** The stores the status filter lets through (all of them when it is off), filtered on the server. */
   items: PipelineItem[];
+  /** Every store's tile, whatever the filter: the tiles always show totals. */
+  counts: PipelineTileCounts;
+  /** `?status=`, already checked on the server; null = off. */
+  status: PipelineTile | null;
   now: Date;
   canDelete: boolean;
   sender: MessageContext;
@@ -85,10 +112,42 @@ type Props = {
  * view recomputes status and queue order from them with lib/demo-pipeline.ts, so
  * the tiles and the queue always agree.
  */
-export function PipelineClient({ items: serverItems, now, canDelete, sender, healthLines, isSales }: Props) {
+export function PipelineClient({
+  items: serverItems,
+  counts: serverCounts,
+  status: serverStatus,
+  now,
+  canDelete,
+  sender,
+  healthLines,
+  isSales,
+}: Props) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [overrides, setOverrides] = useState<Map<string, Override>>(() => new Map());
-  const [view, setView] = useState<"today" | "all">("today");
+  // View and archive filter only change what this page shows of the stores it
+  // has, so they skip the server: the URL changes in place and useSearchParams follows.
+  const view: PipelineView = searchParams.get("view") === "all" ? "all" : "today";
+  const show: PipelineShow = searchParams.get("show") === "archived" ? "archived" : "active";
+  const setView = useCallback(
+    (next: PipelineView) =>
+      window.history.replaceState(null, "", hrefWith(pathname, searchParams, { view: next === "all" ? "all" : null })),
+    [pathname, searchParams],
+  );
+  const setShow = (next: PipelineShow) =>
+    window.history.replaceState(null, "", hrefWith(pathname, searchParams, { show: next === "archived" ? "archived" : null }));
+  // Status changes the server's read: a real navigation, so Back undoes it. The
+  // tile shows as pressed straight away, before the stores arrive.
+  const [status, setOptimisticStatus] = useOptimistic(serverStatus);
+  const [filtering, startFiltering] = useTransition();
+  const toggleStatus = (tile: PipelineTile) => {
+    const next = status === tile ? null : tile;
+    startFiltering(() => {
+      setOptimisticStatus(next);
+      router.push(hrefWith(pathname, searchParams, { status: next }), { scroll: false });
+    });
+  };
   const [ordersOnly, setOrdersOnly] = useState(false);
   const [done, setDone] = useState(0);
   const [bulkItems, setBulkItems] = useState<PipelineItem[] | null>(null);
@@ -117,14 +176,30 @@ export function PipelineClient({ items: serverItems, now, canDelete, sender, hea
   const queue = useMemo(() => sortQueue(items, now), [items, now]);
   const waiting = useMemo(() => queue.filter((i) => isOrdersWaiting(i.facts)), [queue]);
 
+  // The server's totals, moved by this visit's changes to the stores on the page
+  // (the only ones it can change), so a send still moves its tile at once.
   const counts = useMemo(() => {
-    const c = { built: 0, sent: 0, expired: 0, claimed: 0 };
-    for (const item of items) {
-      const tile = pipelineTile(pipelineState(item.facts, now).status);
-      if (tile) c[tile] += 1;
+    const c = { ...serverCounts };
+    for (const item of serverItems) {
+      const o = overrides.get(item.id);
+      if (!o) continue;
+      const before = pipelineTile(pipelineState(item.facts, now).status);
+      const after = o.deleted ? null : pipelineTile(pipelineState({ ...item.facts, ...o.facts }, now).status);
+      if (before) c[before] -= 1;
+      if (after) c[after] += 1;
     }
     return c;
-  }, [items, now]);
+  }, [serverCounts, serverItems, overrides, now]);
+
+  const isArchived = useCallback((item: PipelineItem) => pipelineState(item.facts, now).status === "archived", [now]);
+  const listed = useMemo(
+    () => items.filter((item) => (show === "archived" ? isArchived(item) : !isArchived(item))),
+    [items, show, isArchived],
+  );
+  const todayQueue = ordersOnly ? waiting : queue;
+  const shownCount = view === "today" ? todayQueue.length : listed.length;
+  // The list's filter is the one the server applied; the pressed tile may be ahead of it.
+  const filterLabel = serverStatus ? PIPELINE_TILE_LABEL[serverStatus] : null;
 
   const setOverride = useCallback((id: string, next: Override | undefined) => {
     setOverrides((current) => {
@@ -340,14 +415,32 @@ export function PipelineClient({ items: serverItems, now, canDelete, sender, hea
         <h2 id="summary-heading" className="sr-only">
           Summary
         </h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {PIPELINE_TILE_ORDER.map((tile) => (
-            <div key={tile} className="rounded-lg border bg-card p-3 shadow-xs">
-              <dt className="text-xs text-muted-foreground">{PIPELINE_TILE_LABEL[tile]}</dt>
-              <dd className="mt-1 text-2xl font-bold tabular-nums text-foreground">{counts[tile]}</dd>
-            </div>
-          ))}
-        </dl>
+        {/* Each tile is its own on/off filter (tap again to clear), so aria-pressed, as the brief asks. */}
+        <ul role="group" aria-label="Filter by status" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {PIPELINE_TILE_ORDER.map((tile) => {
+            const pressed = status === tile;
+            return (
+              <li key={tile}>
+                <button
+                  type="button"
+                  aria-pressed={pressed}
+                  data-tile={tile}
+                  onClick={() => toggleStatus(tile)}
+                  className={`flex min-h-11 w-full flex-col items-start rounded-lg border p-3 text-left shadow-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                    pressed ? "border-primary bg-primary/10 ring-1 ring-primary" : "bg-card hover:bg-muted"
+                  }`}
+                >
+                  <span className={`text-xs ${pressed ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+                    {PIPELINE_TILE_LABEL[tile]}
+                  </span>
+                  <span data-count className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+                    {counts[tile]}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       <div role="tablist" aria-label="Pipeline view" className="mb-4 inline-flex rounded-lg border bg-muted p-1">
@@ -374,12 +467,56 @@ export function PipelineClient({ items: serverItems, now, canDelete, sender, hea
         ))}
       </div>
 
-      <section id="demo-stores" role="tabpanel" aria-labelledby={`pipeline-tab-${view}`}>
+      <section
+        id="demo-stores"
+        role="tabpanel"
+        aria-labelledby={`pipeline-tab-${view}`}
+        aria-busy={filtering}
+        className={filtering ? "opacity-60" : undefined}
+      >
+        {view === "all" ? (
+          <fieldset className="mb-4">
+            <legend className="sr-only">Show stores</legend>
+            <div className="flex flex-wrap gap-2">
+              <RadioOption
+                size="compact"
+                name="pipeline-filter"
+                className="min-w-24"
+                label="Active"
+                checked={show === "active"}
+                onChange={() => setShow("active")}
+              />
+              <RadioOption
+                size="compact"
+                name="pipeline-filter"
+                className="min-w-24"
+                label="Archived"
+                checked={show === "archived"}
+                onChange={() => setShow("archived")}
+              />
+            </div>
+          </fieldset>
+        ) : null}
+
+        {filterLabel ? (
+          <p data-filter-summary className="mb-4 text-sm text-foreground" aria-live="polite">
+            Showing {shownCount} · <span className="font-medium">{filterLabel}</span> ·{" "}
+            <Link
+              href={hrefWith(pathname, searchParams, { status: null })}
+              scroll={false}
+              className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2"
+            >
+              Clear filter
+            </Link>
+          </p>
+        ) : null}
+
         {view === "today" ? (
           <TodayQueue
-            queue={ordersOnly ? waiting : queue}
+            queue={todayQueue}
             stores={items}
             ordersOnly={ordersOnly}
+            filterLabel={filterLabel}
             now={now}
             done={done}
             canDelete={canDelete}
@@ -388,7 +525,10 @@ export function PipelineClient({ items: serverItems, now, canDelete, sender, hea
           />
         ) : (
           <StoreList
-            items={items}
+            items={listed}
+            stores={items}
+            archived={show === "archived"}
+            filterLabel={filterLabel}
             now={now}
             canDelete={canDelete}
             sender={sender}
