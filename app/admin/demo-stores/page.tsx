@@ -7,6 +7,8 @@ import { StoreHealthLine } from "@/components/admin/StoreHealthLine";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { DEMO_PIPELINE_LIMIT } from "@/lib/admin-demo-stores";
+import { countTiles, filterTile } from "@/lib/demo-pipeline";
+import { parsePipelineStatus, type PipelineSearchParams } from "@/lib/demo-pipeline-filter";
 import { loadPipelineItems } from "@/lib/demo-pipeline-server";
 import { env } from "@/lib/env";
 import { painReelLinks } from "@/lib/pain-reels";
@@ -18,7 +20,7 @@ import { BRAND_NAME } from "@/lib/brand";
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Admin demo stores — ${BRAND_NAME}` };
 
-export default async function AdminDemoStoresPage() {
+export default async function AdminDemoStoresPage({ searchParams }: { searchParams: Promise<PipelineSearchParams> }) {
   // Role read from the database, 404 rather than 403. Any platform ADMIN runs
   // outreach here; SUPER_ADMIN additionally sees the store and admin pages. A
   // SALES user sees only the stores they built and can't delete them.
@@ -38,7 +40,16 @@ export default async function AdminDemoStoresPage() {
   }
 
   const now = new Date();
-  const items = await loadPipelineItems(isSales ? await demoVendorIdsBuiltBy(`admin:${userId}`) : undefined, now);
+  const status = parsePipelineStatus(await searchParams);
+  const all = await loadPipelineItems(isSales ? await demoVendorIdsBuiltBy(`admin:${userId}`) : undefined, now);
+  // Status is derived from dates on read (no stored column), and the tiles need
+  // every store's total, so the filter runs here on the one read: only the
+  // matching stores reach the browser.
+  const counts = countTiles(
+    all.map((i) => i.facts),
+    now,
+  );
+  const items = status ? all.filter((i) => filterTile(i.facts, now) === status) : all;
 
   return (
     <>
@@ -56,13 +67,15 @@ export default async function AdminDemoStoresPage() {
       <main id="main" className="mx-auto max-w-3xl">
         <PipelineClient
           items={items}
+          counts={counts}
+          status={status}
           now={now}
           canDelete={!isSales}
           isSales={isSales}
           sender={{ senderName, senderIsFounder: superAdmin, reels: painReelLinks(env.PAIN_REEL_BASE_URL, appBaseUrl()) }}
           healthLines={Object.fromEntries(items.map((i) => [i.id, <StoreHealthLine key={i.id} health={i.health} now={now} />]))}
         />
-        {items.length === DEMO_PIPELINE_LIMIT ? (
+        {all.length === DEMO_PIPELINE_LIMIT ? (
           <p className="mt-4 text-sm text-muted-foreground">Showing the newest {DEMO_PIPELINE_LIMIT} demo stores.</p>
         ) : null}
       </main>

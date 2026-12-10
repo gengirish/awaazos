@@ -235,3 +235,22 @@ export async function backdateVendor(email: string, days: number): Promise<void>
     throw new Error(`backdateVendor: expected 1 vendor for the e2e email, got ${res.count}`);
   }
 }
+
+/**
+ * Put a demo store's outreach dates where a spec needs them (a follow-up sequence
+ * takes 10 days to expire). Upserts its DemoPipeline row by the store's ref.
+ */
+export async function setDemoPipelineByRef(
+  externalRef: string,
+  data: { inviteSentAt?: Date | null; lastNudgeAt?: Date | null; nudgeCount?: number },
+): Promise<void> {
+  const vendor = await db().vendor.findUnique({ where: { demoExternalRef: externalRef }, select: { id: true } });
+  if (!vendor) throw new Error(`setDemoPipelineByRef: no demo store with that ref`);
+  await db().demoPipeline.upsert({ where: { vendorId: vendor.id }, create: { vendorId: vendor.id, ...data }, update: data });
+}
+
+/** Make a demo store read as claimed (isDemo off) without walking the claim flow. */
+export async function markDemoClaimedByRef(externalRef: string): Promise<void> {
+  const res = await db().vendor.updateMany({ where: { demoExternalRef: externalRef }, data: { isDemo: false } });
+  if (res.count !== 1) throw new Error(`markDemoClaimedByRef: expected 1 store, got ${res.count}`);
+}
