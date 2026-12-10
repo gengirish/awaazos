@@ -104,6 +104,7 @@ export const SUPPORT_OFFER_SELECT = {
   eligibleItemIds: true,
   eligibleTag: true,
   minQty: true,
+  minOrderPaise: true,
   requiredTag: true,
   requiredTagQty: true,
   discountType: true,

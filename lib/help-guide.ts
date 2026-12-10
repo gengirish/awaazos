@@ -517,7 +517,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     group: "setup",
     title: "Give a discount on bigger orders",
     steps:
-      "Create an offer with a minimum quantity and a percentage off. A minimum of 1 makes it a sale: your store shows each item's old price struck out next to the sale price. Tag items on the {catalogueTitle} page to choose which ones count. The discount is applied for you in your online store, in pre-orders and at the counter. To give something away instead, pick A free item: once an order has enough items, the item you chose is added to it at no charge (online orders only).",
+      "Create an offer with a minimum quantity and a percentage off. A minimum of 1 makes it a sale: your store shows each item's old price struck out next to the sale price. For \"₹999 or more, get 10% off\", fill in Minimum order value; it is counted at sale prices, and with a minimum quantity too the order needs both. Tag items on the {catalogueTitle} page to choose which ones count. The discount is applied for you in your online store, in pre-orders and at the counter. To give something away instead, pick A free item: once an order has enough items, the item you chose is added to it at no charge (online orders only).",
     nav: "settings",
     href: "/settings/offers",
     trail: ["Offers"],

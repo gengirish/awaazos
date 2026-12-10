@@ -267,7 +267,7 @@ Models not drawn above:
 | --- | --- |
 | `Drop`, `DropItem` | A home-kitchen pre-order batch and its per-item price / capacity. See §11. |
 | `Customer`, `CustomerSession`, `CustomerLoginToken` | Storefront buyers, kept apart from `User` / Auth.js. Passwordless email magic link; tokens and session ids stored as SHA-256 hashes. See §11. |
-| `Offer` | A vendor's quantity plan discount ("4+ quiches incl. 1 paneer → 10% off"): eligibility (all items, item ids or a `MenuItem.tags` tag), `minQty`, optional required tag count, `percentBps`, which channels it applies to (menu orders, drops, POS), optional date window. Rules in `lib/offers.ts`. See §11 "Offers". |
+| `Offer` | A vendor's quantity plan discount ("4+ quiches incl. 1 paneer → 10% off"): eligibility (all items, item ids or a `MenuItem.tags` tag), `minQty`, optional `minOrderPaise` (0 = none), optional required tag count, `percentBps`, which channels it applies to (menu orders, drops, POS), optional date window. Rules in `lib/offers.ts`. See §11 "Offers". |
 | `DemoHandover`, `DemoAuditLog` | Internal demo stores for founder outreach (`lib/demo-store.ts`, `docs/INTERNAL_DEMO_STORES.md`): a demo store is an ordinary `Vendor` with `isDemo = true` owned by one internal account until the prospect claims it with a one-time token (SHA-256 stored). Every create, delete, handover and claim writes an audit row, and the "create" rows double as the 20-per-day limit. Sample orders carry `Transaction.isSample` and never credit `DailySummary`. |
 | `SubscriptionEvent` | Idempotency ledger for the platform subscription webhook (unique Razorpay event id). See §5 "Billing access". |
 | `PushSubscription` | One row per staff device opted in to Web Push new-order alerts (`lib/push.ts`). A 404/410 from the push service deletes the row; there is no cleanup job. |
@@ -803,7 +803,8 @@ Both kinds of storefront order fire a Web Push alert to opted-in staff devices w
 An `Offer` is a vendor's quantity plan ("4+ quiches incl. 1 paneer → 10% off"), edited in Settings → Offers (`/api/offers`, MANAGER). All rules are in `lib/offers.ts` (pure, client-safe):
 
 - **Eligibility:** all items, chosen item ids, or a `MenuItem.tags` tag (trimmed, case-insensitive). The optional "at least N of tag X" counts eligible lines only.
-- **One offer per order.** The largest discount wins; ties go to the higher `minQty`, then the older offer. Delivery fees are never discounted.
+- **Minimum order value** (`minOrderPaise`, 0 = none): a second trigger next to `minQty` (both must hold), counted over eligible lines at sale prices; any value makes the offer a plan, never a sale.
+- **One offer per order.** The largest discount wins; ties go to the higher `minQty`, then the higher `minOrderPaise`, then the older offer. Delivery fees are never discounted.
 - **Rounding:** `floor(eligibleSubtotal × bps / 10 000)`, split across eligible lines by largest remainder into `OrderItem.discountPaise`.
 - **No timers:** `startsAt` / `endsAt` are compared on every read.
 - **The server prices.** `placeStorefrontOrder` and `placeMenuOrder` call `applyOffers` inside their transaction (buyers send ids and quantities only), so the Razorpay amount, UPI QR and `DailySummary` all use the server's total. The POS prices its own cart because it works offline; `POST /api/transactions` re-prices it (`lib/pos-offers.ts`).

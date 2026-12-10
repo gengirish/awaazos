@@ -40,20 +40,25 @@ on every item on the menu (`lib/menu-category.ts`, zod-free; schema `menuCategor
 ## Offers (sales and quantity plans)
 
 An `Offer` is a vendor's sale ("Diwali sale: 10% off everything") or plan ("4+ quiches incl. 1 paneer →
-10% off"); `isSaleOffer` tells them apart (`minQty` 1, no "at least N of tag X"). The rules live in
+10% off", "₹999 or more → 10% off"); `isSaleOffer` tells them apart (`minQty` 1, no "at least N of tag X", no
+minimum order value). The rules live in
 `lib/offers.ts` (pure, client-safe; read its header before touching it) and nowhere else. Sellers edit
 them in Settings → Offers (`/api/offers`, MANAGER, no plan gate, no `requireActiveBilling`).
 
 - **Eligibility:** all items, chosen item ids, or a `MenuItem.tags` tag (seller free text, edited in
   the menu item form; compared trimmed and case-insensitively). The optional "at least N of tag X" is
   counted among the eligible lines only.
+- **Minimum order value** (`Offer.minOrderPaise`, 0 = none; rule 7 in `lib/offers.ts`): a second trigger next to
+  `minQty`, both must hold. Counted over the eligible lines **at sale prices** (what the cards showed), so ₹1,050
+  that sales bring to ₹945 does not reach ₹999; the plan's own discount is still off list prices and must still beat
+  the sales. Gifts and delivery fees never count. The nudge names the amount short (`OfferNudge.missingPaise`).
 - **Sales price each item.** Every item takes its deepest live sale, so one order can use several
   sales, and the storefront card shows the struck-out price and `salePriceFor()` before the item is in
   the cart (`components/storefront/ItemPrice.tsx`). A sale rounds down per unit, so card price × qty is
   exactly the bill.
 - **Plans never stack**, with each other or with sales: the cart gets its sale prices or the one plan
   with the largest discount, whichever saves more (a tie keeps the sale prices). Between plans, ties go
-  to the higher `minQty`, then the older offer. Only eligible lines are discounted; delivery fees never are.
+  to the higher `minQty`, then the higher `minOrderPaise`, then the older offer. Only eligible lines are discounted; delivery fees never are.
   When a plan beats sale prices the cards showed, the cart bar and checkout name the sale it replaced
   (`OffersResult.setAsideSales`, `offerSetAsideText`), so prices going back up are never unexplained.
 - **Free items** (`discountType` FREE_ITEM, `Offer.freeItemId` / `freeItemQty`): a plan whose reward is one
