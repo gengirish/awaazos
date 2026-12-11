@@ -19,6 +19,7 @@ import type {
 
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
 import { formatFulfilmentWindow } from "@/lib/drops-time";
+import type { OrderLineProduct } from "@/lib/order-line-product";
 import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 
 export const ORDER_DISPLAY_STATES: readonly OrderDisplayState[] = [
@@ -44,6 +45,8 @@ export type BoardOrderItem = {
   totalPaise: number;
   /** A free-item offer's ₹0 gift line (lib/offers.ts). */
   isGift?: boolean;
+  /** Which product it is: photos, category, description (lib/order-line-product.ts); null once the item is gone. */
+  product?: OrderLineProduct | null;
 };
 
 /** One storefront order as the vendor board sees it (JSON-safe: dates are ISO strings). */

@@ -8,6 +8,7 @@ import {
   ChefHat,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   ImageIcon,
@@ -24,6 +25,7 @@ import {
   Undo2,
   XCircle,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
 import { BuyerWhatsAppLinks } from "@/components/drops/orders/BuyerWhatsAppLinks";
@@ -43,6 +45,7 @@ import type { DeliveryRider } from "@/lib/delivery-riders";
 import { formatINR } from "@/lib/currency";
 import { discountLabel } from "@/lib/offers";
 import { RATING_WORDS } from "@/lib/order-feedback";
+import { photoThumbUrl } from "@/lib/order-line-product";
 import {
   balanceDuePaise,
   availableOrderActions,
@@ -54,6 +57,7 @@ import {
   paymentBadge,
   primaryOrderAction,
   type BoardOrder,
+  type BoardOrderItem,
   type FixStatusAction,
   type OrderAction,
   type OrderProgressStep,
@@ -231,6 +235,37 @@ function BadgeIcon({ kind }: { kind: PaymentBadgeKind }) {
   }
 }
 
+// The item sheet (with next/image) loads on the first tap of an item line, not with the board.
+const OrderItemSheet = dynamic(
+  () => import("@/components/drops/orders/OrderItemSheet").then((m) => m.OrderItemSheet),
+  { ssr: false },
+);
+
+/** A line's product photo, small; its emoji, or an empty tile, without one. Decorative: the name is beside it. */
+function ItemThumb({ item }: { item: BoardOrderItem }) {
+  const url = item.product?.photoUrl ?? null;
+  if (url) {
+    return (
+      // A plain <img> of the optimizer's small copy: next/image would add to the board's first load.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={photoThumbUrl(url)}
+        alt=""
+        width={40}
+        height={40}
+        loading="lazy"
+        decoding="async"
+        className="h-10 w-10 shrink-0 rounded-md border bg-muted object-cover"
+      />
+    );
+  }
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border bg-muted text-lg leading-none" aria-hidden>
+      {item.product?.emoji ?? <Package className="h-4 w-4 text-muted-foreground" />}
+    </span>
+  );
+}
+
 export function OrderCard({
   order,
   vendorName,
@@ -255,6 +290,9 @@ export function OrderCard({
   // The card's "⋯": a bottom sheet on phones (the dialog this card already loads
   // for Cancel), so the board's first load carries no menu library.
   const [moreOpen, setMoreOpen] = useState(false);
+  // The item line opened to see its product photo (OrderItemSheet).
+  const [viewingItem, setViewingItem] = useState<BoardOrderItem | null>(null);
+  const [itemOpen, setItemOpen] = useState(false);
   // Orders past New are a two-line summary (with their next step) until she
   // opens them, so a long Preparing / Done list stays scannable.
   // Per card and on this device only.
@@ -630,11 +668,24 @@ export function OrderCard({
 
       <ul className="mt-3 divide-y text-sm" aria-label="Items">
         {order.items.map((it) => (
-          <li key={it.id} className="flex justify-between gap-2 py-1.5">
-            <span>
-              <span className="font-mono font-bold tabular-nums">{it.qty} ×</span> {it.name}
-            </span>
-            <span className="font-mono tabular-nums text-muted-foreground">{formatINR(it.totalPaise)}</span>
+          <li key={it.id} className="py-0.5">
+            {/* Tap a line to see which product it is: many share a name (lib/order-line-product.ts). */}
+            <button
+              type="button"
+              onClick={() => {
+                setViewingItem(it);
+                setItemOpen(true);
+              }}
+              className="flex min-h-11 w-full items-center gap-2 rounded-md py-1 pr-1 text-left hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ItemThumb item={it} />
+              <span className="min-w-0 flex-1 break-words">
+                <span className="font-mono font-bold tabular-nums">{it.qty} ×</span> {it.name}
+                <span className="sr-only">, see photo</span>
+              </span>
+              <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{formatINR(it.totalPaise)}</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
           </li>
         ))}
         {(order.discountPaise ?? 0) > 0 && (
@@ -764,6 +815,11 @@ export function OrderCard({
           </>
         )}
       </div>
+
+      {/* Loaded on the first tap of an item, not with the board. */}
+      {viewingItem && (
+        <OrderItemSheet item={viewingItem} open={itemOpen} onOpenChange={setItemOpen} storeKind={storeKind} />
+      )}
 
       <ResponsiveDialog open={moreOpen} onOpenChange={setMoreOpen}>
         <ResponsiveDialogContent>

@@ -151,6 +151,9 @@ menu (`BoardMenus.tsx`). In menu scope the status pill sets `acceptMenuOrders` f
 /api/vendor`; it does not touch drops. Refresh, Sound and phone alerts are in the live sync bar at the bottom.
 In drop scope the header is one wrapping row (status, "Closes:", handover via `formatWindowWithDay`); below `md` the
 "To cook" list folds to one row (`ToPrepareList`: "To cook · 5 dishes, 15 in all") so it never pushes the orders off a phone.
+Each item line on a card shows the product's photo and opens it big (`OrderItemSheet`): many goods share a name, so the
+photo says which piece to pack. `BoardOrderItem.product` (`lib/order-line-product.ts`) carries the colour's own photo,
+else the cover, plus every photo, category and description, as the catalogue has them now; null once the item is gone.
 
 **Stages** (`boardBucket` in `lib/drops-board.ts`): the board's tabs are named after the seller's next job
 (`boardFilterLabel`): To accept → To make / To pack (`toMakeTab` in the store vocabulary) → To hand over → Done; the ids
