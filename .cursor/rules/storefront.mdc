@@ -92,10 +92,16 @@ Rules every one of them follows:
 - **List polish** (step 5 of `docs/PRODUCT_PAGE_PLAN.md`): rows and tiles show a sale discount first (`ItemPrice`,
   "↓20% ~~₹399~~ ₹319"); a clothing store's gallery tiles are 3:4 (`ItemPhoto portrait`). Past 12 menu items the menu
   gets a sort (`lib/catalogue-sort.ts`, `CatalogueSort.tsx`): our order, price both ways (what the card shows), newest;
-  any but "Our order" is one list without headings (the jump bar's category links hide via `<html data-catalogue-sorted>`);
+  any but "Our order" is one list without headings (the jump bar's category links and the category rail hide);
   remembered per store in localStorage. "Ordered 25+ times" (`lib/item-ordered-count.ts`, one `groupBy` per render in
   `loadOrderedCounts`, last 30 days, stock-taking orders, no samples or gifts) shows in steps 10+ / 25+ / 50+ / 100+,
   never the number, never on demo stores, never sets `isPopular`.
+- **Category rail** (`components/storefront/StoreCategoryRail.tsx`): with 2+ menu categories they leave the sticky
+  bar (which keeps search, Top, Pre-order, Share) for a rail fixed on the left of the everyday items, phones included
+  (76 px, each category's first photo or emoji over its name; `md:max-w-4xl` page from there). A tap is a plain
+  `#anchor` link to the `CategoryHeading`; the entry being read is `aria-current="location"` plus a bar, from a scroll
+  listener (no timer). It shows only headings that are on the page, so search hides emptied categories and a sort hides
+  the rail. One category keeps the pills in the bar. Pre-orders stay full width above the rail.
 - The vendor's WhatsApp number reaches a public page only through `buyerWhatsappNumber()`
   (`lib/storefront-order.ts`): `VendorSettings.whatsappNumber`, and only once the vendor opts in
   with `acceptWhatsappOrders` (default `false`; Settings → Online orders). A saved number is not
