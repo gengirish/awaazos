@@ -2,16 +2,35 @@ import { describe, expect, it } from "vitest";
 
 import {
   AFFILIATE_COOKIE_DAYS,
+  AFFILIATE_PAYOUT_MIN_PAISE,
+  AFFILIATE_ERROR_FIELD,
+  AFFILIATE_ERROR_TEXT,
+  AFFILIATE_FIELD_TEXT,
+  ARCHIVE_BLOCKED_TEXT,
+  archiveBlock,
   affiliateBalance,
   affiliateCreateSchema,
+  affiliateFieldErrors,
   affiliatePayoutSchema,
   affiliateTermsText,
+  affiliateUpdateSchema,
   bpsToPercentText,
   decodeViaCookie,
   encodeViaCookie,
   parseAffiliateCode,
   parsePercentToBps,
+  parseShareMonths,
+  parseSharePercent,
   pickSignUpSource,
+  normalisePartnerPhone,
+  partnerHasMoneyDue,
+  partnerOnMainList,
+  payoutBelowMinimumText,
+  payoutBlock,
+  payoutOverPayableText,
+  PAYOUT_ERROR_FIELD,
+  PAYOUT_FIELD_TEXT,
+  sharePercentError,
   safeAffiliateRedirect,
   suggestAffiliateCode,
 } from "@/lib/affiliate";
@@ -185,5 +204,207 @@ describe("admin input", () => {
     expect(affiliatePayoutSchema.safeParse({ ...base, tdsRupees: "1297.60" }).success).toBe(false);
     expect(affiliatePayoutSchema.safeParse({ ...base, grossRupees: "0" }).success).toBe(false);
     expect(affiliatePayoutSchema.safeParse({ ...base, grossRupees: "12.345" }).success).toBe(false);
+  });
+});
+
+describe("parseSharePercent (D3, D5)", () => {
+  it("takes the boundaries and a decimal comma", () => {
+    expect(parseSharePercent("0.01")).toEqual({ ok: true, bps: 1 });
+    expect(parseSharePercent("50")).toEqual({ ok: true, bps: 5000 });
+    expect(parseSharePercent("50.00")).toEqual({ ok: true, bps: 5000 });
+    expect(parseSharePercent("12,5")).toEqual({ ok: true, bps: 1250 });
+    expect(parseSharePercent(" 7,25 % ")).toEqual({ ok: true, bps: 725 });
+    expect(parseSharePercent(".5")).toEqual({ ok: true, bps: 50 });
+    expect(parseSharePercent("020")).toEqual({ ok: true, bps: 2000 });
+  });
+
+  it("says out of range before too many decimals", () => {
+    for (const bad of ["50.01", "75.555", "-5", "0", "0.00", "0.001", "50.001", "51", "1000", "abc", "12.", "1e2", "1,2,3", "1,234.5", "-"]) {
+      expect(parseSharePercent(bad), bad).toEqual({ ok: false, reason: "range" });
+    }
+    for (const bad of ["33.333", "12.500", "12,555"]) {
+      expect(parseSharePercent(bad), bad).toEqual({ ok: false, reason: "decimals" });
+    }
+    expect(parseSharePercent("  ")).toEqual({ ok: false, reason: "empty" });
+  });
+
+  it("gives each reason its own message", () => {
+    expect(sharePercentError("50.01")).toBe("Share must be between 0.01 and 50.");
+    expect(sharePercentError("abc")).toBe("Share must be between 0.01 and 50.");
+    expect(sharePercentError("33.333")).toBe("Use at most two decimals.");
+    expect(sharePercentError("")).toBe("Enter a share.");
+    expect(sharePercentError("12,5")).toBeNull();
+  });
+});
+
+describe("parseShareMonths", () => {
+  it("takes whole numbers 1 to 60, as a number or text", () => {
+    expect(parseShareMonths(1)).toEqual({ ok: true, months: 1 });
+    expect(parseShareMonths(60)).toEqual({ ok: true, months: 60 });
+    expect(parseShareMonths(" 12 ")).toEqual({ ok: true, months: 12 });
+  });
+
+  it("refuses 0, 61, fractions and junk, and tells empty apart", () => {
+    for (const bad of [0, 61, -1, 1.5, Number.NaN, "0", "61", "1.5", "abc", "-3"]) {
+      expect(parseShareMonths(bad), String(bad)).toEqual({ ok: false, reason: "range" });
+    }
+    expect(parseShareMonths("")).toEqual({ ok: false, reason: "empty" });
+  });
+});
+
+describe("partner form fields (D3, D4)", () => {
+  const base = { code: "priya-club", name: "Priya", sharePercent: "20", shareMonths: 12 };
+  const errorsFor = (input: Record<string, unknown>) => {
+    const r = affiliateCreateSchema.safeParse({ ...base, ...input });
+    return r.success ? {} : affiliateFieldErrors(r.error.issues);
+  };
+
+  it("puts each message on its own field", () => {
+    expect(errorsFor({ sharePercent: "75.555" })).toEqual({ sharePercent: AFFILIATE_FIELD_TEXT.shareRange });
+    expect(errorsFor({ sharePercent: "33.333" })).toEqual({ sharePercent: AFFILIATE_FIELD_TEXT.shareDecimals });
+    for (const m of [0, 61, "0", "", "abc"]) {
+      expect(errorsFor({ shareMonths: m }), String(m)).toEqual({ shareMonths: AFFILIATE_FIELD_TEXT.months });
+    }
+    expect(errorsFor({ shareMonths: undefined })).toEqual({ shareMonths: AFFILIATE_FIELD_TEXT.months });
+    expect(errorsFor({ email: "not-an-email" })).toEqual({ email: AFFILIATE_FIELD_TEXT.email });
+    expect(errorsFor({ phone: "98765" })).toEqual({ phone: AFFILIATE_FIELD_TEXT.phone });
+    expect(errorsFor({ name: "   " })).toEqual({ name: AFFILIATE_FIELD_TEXT.nameEmpty });
+    expect(errorsFor({ name: "x".repeat(81) })).toEqual({ name: AFFILIATE_FIELD_TEXT.nameLong });
+    expect(errorsFor({ code: "" })).toEqual({ code: AFFILIATE_FIELD_TEXT.codeEmpty });
+    expect(errorsFor({ code: "ab" })).toEqual({ code: AFFILIATE_FIELD_TEXT.code });
+    expect(errorsFor({ code: "a_b_c" })).toEqual({ code: AFFILIATE_FIELD_TEXT.code });
+  });
+
+  it("reports every bad field at once", () => {
+    expect(Object.keys(errorsFor({ name: "", email: "x", phone: "1", sharePercent: "0", shareMonths: 0 })).sort()).toEqual(
+      ["email", "name", "phone", "shareMonths", "sharePercent"],
+    );
+  });
+
+  it("normalises every way an Indian mobile is written to E.164", () => {
+    for (const p of ["98765 43210", "+91 98765-43210", "09876543210", "919876543210", "+919876543210"]) {
+      expect(affiliateCreateSchema.parse({ ...base, phone: p }).phone, p).toBe("+919876543210");
+    }
+    // Landline-style and short numbers aren't mobiles.
+    for (const p of ["98765", "1234567890", "+91 12345 67890", "+1 415 555 0100"]) {
+      expect(errorsFor({ phone: p }), p).toEqual({ phone: AFFILIATE_FIELD_TEXT.phone });
+    }
+    expect(affiliateCreateSchema.parse({ ...base, phone: "  " }).phone).toBeNull();
+  });
+
+  it("parses months sent as text the same as a number, and keeps null as no end", () => {
+    expect(affiliateCreateSchema.parse({ ...base, shareMonths: "24" }).shareMonths).toBe(24);
+    expect(affiliateCreateSchema.parse({ ...base, shareMonths: null }).shareMonths).toBeNull();
+    expect(affiliateCreateSchema.parse({ ...base, sharePercent: "12,5" }).sharePercent).toBe(1250);
+  });
+
+  it("uses the same rules when editing", () => {
+    const r = affiliateUpdateSchema.safeParse({ phone: "98765", sharePercent: "50.01", shareMonths: 61 });
+    expect(r.success).toBe(false);
+    expect(affiliateFieldErrors(r.success ? [] : r.error.issues)).toEqual({
+      phone: AFFILIATE_FIELD_TEXT.phone,
+      sharePercent: AFFILIATE_FIELD_TEXT.shareRange,
+      shareMonths: AFFILIATE_FIELD_TEXT.months,
+    });
+    expect(affiliateUpdateSchema.parse({ phone: "09876543210" }).phone).toBe("+919876543210");
+  });
+
+  it("maps a route's issues and error codes onto fields", () => {
+    expect(affiliateFieldErrors([{ path: ["code"], message: "x" }, { path: ["code"], message: "y" }, { path: [], message: "z" }])).toEqual({ code: "x" });
+    expect(affiliateFieldErrors("not issues")).toEqual({});
+    expect(AFFILIATE_ERROR_FIELD.affiliate_code_taken).toBe("code");
+  });
+});
+
+describe("normalisePartnerPhone", () => {
+  it("adds the trunk-0 form to what lib/phone.ts already reads", () => {
+    for (const p of ["09876543210", "098765 43210", "98765 43210", "+91 98765-43210", "919876543210"]) {
+      expect(normalisePartnerPhone(p), p).toBe("+919876543210");
+    }
+    expect(normalisePartnerPhone("98765")).toBe("98765");
+  });
+
+  it("reads an STD landline as its E.164 form, which is why the shared helper doesn't do this", () => {
+    // Riders, checkout and store-builder refuse "080 2345 6789" through lib/phone.ts; the partner form takes it.
+    expect(normalisePartnerPhone("080 2345 6789")).toBe("+918023456789");
+  });
+});
+
+describe("payoutBlock (D1, rule 8)", () => {
+  it("allows any amount up to payable once payable reaches the minimum", () => {
+    expect(AFFILIATE_PAYOUT_MIN_PAISE).toBe(50_000);
+    expect(payoutBlock(50_000, 50_000)).toBeNull();
+    expect(payoutBlock(1, 50_000)).toBeNull();
+    expect(payoutBlock(120_000, 120_000)).toBeNull();
+  });
+
+  it("refuses below the minimum, a zero or negative balance, and over payable", () => {
+    expect(payoutBlock(49_999, 49_999)).toBe("payout_below_minimum");
+    expect(payoutBlock(100, 0)).toBe("payout_below_minimum");
+    expect(payoutBlock(100, -129_760)).toBe("payout_below_minimum");
+    expect(payoutBlock(50_001, 50_000)).toBe("payout_over_payable");
+  });
+
+  it("says how much is payable", () => {
+    expect(payoutBelowMinimumText(0)).toBe("Payable balance ₹0.00 is below the ₹500.00 payout minimum.");
+    expect(payoutBelowMinimumText(12_000)).toBe("Payable balance ₹120.00 is below the ₹500.00 payout minimum.");
+    expect(payoutOverPayableText(123_456_00)).toBe("Amount is more than the payable balance, ₹1,23,456.00.");
+    expect(PAYOUT_ERROR_FIELD.payout_over_payable).toBe("grossRupees");
+    expect(PAYOUT_ERROR_FIELD.payout_reference_taken).toBe("reference");
+  });
+});
+
+describe("payout input (D1)", () => {
+  const base = { grossRupees: "500", method: "upi", reference: "utr123456", paidOn: "2026-12-05" };
+  const issues = (input: Record<string, unknown>) => {
+    const r = affiliatePayoutSchema.safeParse({ ...base, ...input });
+    return r.success ? [] : r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  };
+
+  it("trims and uppercases the reference, and takes TDS of 0 up to under the amount", () => {
+    expect(affiliatePayoutSchema.parse({ ...base, reference: "  utr-77ab  " }).reference).toBe("UTR-77AB");
+    expect(affiliatePayoutSchema.parse({ ...base, tdsRupees: "" }).tdsRupees).toBe(0);
+    expect(affiliatePayoutSchema.parse({ ...base, tdsRupees: "499.99" }).tdsRupees).toBe(49_999);
+  });
+
+  it("refuses amount 0, TDS at or over the amount, negative TDS and a bad reference", () => {
+    expect(issues({ grossRupees: "0" })).toEqual(["grossRupees: Amount: an amount in rupees, at most two decimals."]);
+    expect(issues({ tdsRupees: "500" })).toEqual([`tdsRupees: ${PAYOUT_FIELD_TEXT.tdsOverAmount}`]);
+    expect(issues({ tdsRupees: "600" })).toEqual([`tdsRupees: ${PAYOUT_FIELD_TEXT.tdsOverAmount}`]);
+    expect(issues({ tdsRupees: "-1" })).toEqual(["tdsRupees: TDS: an amount in rupees, at most two decimals."]);
+    expect(issues({ reference: "   " })).toEqual([`reference: ${PAYOUT_FIELD_TEXT.referenceEmpty}`]);
+    expect(issues({ reference: undefined })).toEqual([`reference: ${PAYOUT_FIELD_TEXT.referenceEmpty}`]);
+    expect(issues({ reference: "x".repeat(65) })).toEqual([`reference: ${PAYOUT_FIELD_TEXT.referenceLong}`]);
+    expect(issues({ reference: ` ${"x".repeat(64)} ` })).toEqual([]);
+  });
+});
+
+describe("archive (D6, rule 9)", () => {
+  const bal = (payablePaise: number, heldPaise: number) => ({ payablePaise, heldPaise });
+
+  it("counts money due when anything is payable or held, never a negative balance", () => {
+    expect(partnerHasMoneyDue(bal(0, 0))).toBe(false);
+    expect(partnerHasMoneyDue(bal(-20_000, 0))).toBe(false);
+    expect(partnerHasMoneyDue(bal(1, 0))).toBe(true);
+    // Below the payout minimum is still owed.
+    expect(partnerHasMoneyDue(bal(49_999, 0))).toBe(true);
+    expect(partnerHasMoneyDue(bal(0, 100))).toBe(true);
+    expect(partnerHasMoneyDue(bal(-20_000, 100))).toBe(true);
+  });
+
+  it("blocks archiving only while money is due", () => {
+    expect(archiveBlock(bal(0, 0))).toBeNull();
+    expect(archiveBlock(bal(-1, 0))).toBeNull();
+    expect(archiveBlock(bal(100, 0))).toBe("affiliate_has_balance");
+    expect(archiveBlock(bal(0, 100))).toBe("affiliate_has_balance");
+    expect(AFFILIATE_ERROR_TEXT.affiliate_has_balance).toContain(ARCHIVE_BLOCKED_TEXT);
+  });
+
+  it("keeps an archived partner owed money on the main list", () => {
+    const at = new Date("2026-12-01T00:00:00Z");
+    expect(partnerOnMainList({ archivedAt: null, balance: bal(0, 0) })).toBe(true);
+    expect(partnerOnMainList({ archivedAt: at, balance: bal(0, 0) })).toBe(false);
+    expect(partnerOnMainList({ archivedAt: at, balance: bal(0, 500) })).toBe(true);
+    expect(partnerOnMainList({ archivedAt: at, balance: bal(500, 0) })).toBe(true);
   });
 });

@@ -163,6 +163,41 @@ export async function getAffiliateReferral(
   return vendor.affiliateReferral;
 }
 
+/**
+ * Makes `vendorId` a store the partner brought (their terms snapshotted) and gives it one
+ * `subscription.charged` of `amountPaise` (incl. GST) `ageDays` ago, so the partner earns
+ * without a 30-day wait (lib/affiliate.ts rules 5 and 6). Returns nothing: read the page.
+ */
+export async function seedPartnerCharge(
+  affiliateId: string,
+  vendorId: string,
+  amountPaise: number,
+  ageDays: number,
+): Promise<void> {
+  const partner = await db().affiliate.findUniqueOrThrow({
+    where: { id: affiliateId },
+    select: { shareBps: true, shareMonths: true },
+  });
+  await db().affiliateReferral.upsert({
+    where: { vendorId },
+    create: { vendorId, affiliateId, shareBps: partner.shareBps, shareMonths: partner.shareMonths },
+    update: {},
+  });
+  const tag = `${vendorId}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await db().subscriptionEvent.create({
+    data: {
+      vendorId,
+      razorpayEventId: `evt_e2e_${tag}`,
+      event: "subscription.charged",
+      subscriptionId: `sub_e2e_${tag}`,
+      paymentId: `pay_e2e_${tag}`,
+      amountPaise,
+      status: "active",
+      createdAt: daysFromNow(-ageDays),
+    },
+  });
+}
+
 /** Each line name and saved unit cost on one bill (lib/item-cost.ts rule 4); no API returns it yet. */
 export async function billLineCosts(transactionId: string): Promise<Record<string, number | null>> {
   const lines = await db().orderItem.findMany({

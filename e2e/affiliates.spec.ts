@@ -1,6 +1,12 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-import { CAN_SET_BILLING, getAffiliateReferral, getVendorReferral, setPlatformRole } from "./helpers/billing-db";
+import {
+  CAN_SET_BILLING,
+  getAffiliateReferral,
+  getVendorReferral,
+  seedPartnerCharge,
+  setPlatformRole,
+} from "./helpers/billing-db";
 import { E2E_PASSWORD, createVendorSession } from "./helpers/vendor";
 
 /**
@@ -151,24 +157,47 @@ test.describe("partners", () => {
     expect(await tooLate.json()).toEqual({ error: "bad_paid_on" });
 
     const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const paid = await page.request.post(`/api/admin/affiliates/${data.id}/payouts`, {
-      data: { grossRupees: "1,297.60", tdsRupees: "25.95", method: "imps", reference: "UTR-E2E-2", paidOn: today },
-    });
+    const pay = (body: Record<string, string>) =>
+      page.request.post(`/api/admin/affiliates/${data.id}/payouts`, {
+        data: { method: "imps", paidOn: today, ...body },
+      });
+
+    // Nothing earned yet: the server refuses, whatever the form sends (rule 8).
+    const nothing = await pay({ grossRupees: "500", reference: "UTR-E2E-0" });
+    expect(nothing.status()).toBe(409);
+    expect(await nothing.json()).toEqual({ error: "payout_below_minimum", payablePaise: 0 });
+
+    // A store of theirs paid ₹5,900 incl. GST 40 days ago: 20% of ₹5,000 = ₹1,000 payable.
+    const store = await register(request, unique("paystore"));
+    await seedPartnerCharge(data.id, store.vendorId, 590_000, 40);
+
+    const over = await pay({ grossRupees: "1,000.01", reference: "UTR-E2E-1" });
+    expect(over.status()).toBe(409);
+    expect(await over.json()).toEqual({ error: "payout_over_payable", payablePaise: 100_000 });
+
+    const paid = await pay({ grossRupees: "1,000", tdsRupees: "20", reference: "utr-e2e-2" });
     expect(paid.status(), await paid.text()).toBe(201);
     const payout = (await paid.json()) as { data: { id: string } };
+
+    // The same transfer again (any case) is one payout, not two.
+    const twice = await pay({ grossRupees: "1,000", reference: "UTR-E2E-2" });
+    expect(twice.status()).toBe(409);
+    expect(await twice.json()).toEqual({ error: "payout_reference_taken" });
 
     await page.goto("/admin/affiliates");
     const card = page.getByRole("article", { name: `E2E Payee ${partner.handle}` });
     await expect(card).toBeVisible();
-    await expect(card.getByText("UTR-E2E-2")).toBeVisible();
-    await expect(card.getByText("20% for 12 months · 0 signed up · 0 paying")).toBeVisible();
-    // Paid ₹1,297.60 with nothing earned yet: the balance carries it as negative.
-    await expect(card.getByText("-₹1,297.60")).toBeVisible();
+    await expect(card.getByText("IMPS · UTR-E2E-2")).toBeVisible();
+    await expect(card.getByText("20% for 12 months · 1 signed up · 1 paying")).toBeVisible();
+    await expect(card.getByText("₹980.00")).toBeVisible(); // sent: ₹1,000 − ₹20 TDS
 
     const gone = await page.request.delete(`/api/admin/affiliates/${data.id}/payouts/${payout.data.id}`);
     expect(await gone.json()).toEqual({ success: true });
     const again = await page.request.delete(`/api/admin/affiliates/${data.id}/payouts/${payout.data.id}`);
     expect(again.status()).toBe(404);
+    // Its amount is back on the balance, so it can be recorded again.
+    const redo = await pay({ grossRupees: "1,000", reference: "UTR-E2E-2" });
+    expect(redo.status(), await redo.text()).toBe(201);
   });
 
   test("an ADMIN below SUPER_ADMIN gets 404 on the page and the routes", async ({ page, request }) => {
