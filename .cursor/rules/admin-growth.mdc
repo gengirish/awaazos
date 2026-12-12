@@ -126,7 +126,10 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   pays), copied onto the `AffiliateReferral` at sign-up so a change never rewrites past earnings.
 - Earnings are derived on read: `storeEarnings(charges, { shareBps, months })` (shared with interns) over
   `loadChargesByVendor` (referral refunds netted). Payable = earned on charges ≥ 30 days old − Σ `AffiliatePayout`.
-  Payouts are recorded by hand (gross, TDS, net, our UTR); nothing moves money, no timers.
+  Payouts are recorded by hand (gross, TDS, net, our UTR); nothing moves money, no timers. A payout needs payable
+  ≥ ₹500 and ≤ payable, rechecked under a row lock; one UTR per partner (rule 8).
+- Partners are archived, never deleted (rule 9, `archivedAt`, `POST`/`DELETE …/[id]/archive`): refused while anything
+  is payable or held; an archived partner owed money again shows on the main list until paid.
 - `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. Partners have no login and no PAN/bank
   fields yet (phase 2).
 

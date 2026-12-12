@@ -1,8 +1,14 @@
 import { notFound } from "next/navigation";
 
-import { AffiliateStopToggle, CopyAffiliateLink, DeleteAffiliatePayout } from "@/components/admin/AffiliateActions";
+import {
+  AffiliateArchiveButton,
+  AffiliateStopToggle,
+  CopyAffiliateLink,
+  DeleteAffiliatePayout,
+} from "@/components/admin/AffiliateActions";
 import { AffiliateForm } from "@/components/admin/AffiliateForm";
 import { AffiliatePayoutForm } from "@/components/admin/AffiliatePayoutForm";
+import { PartnerSummary } from "@/components/admin/affiliate-field";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   AFFILIATE_HOLD_DAYS,
@@ -10,6 +16,8 @@ import {
   PAYOUT_METHOD_LABEL,
   affiliateLinkPath,
   affiliateTermsText,
+  partnerHasMoneyDue,
+  partnerOnMainList,
 } from "@/lib/affiliate";
 import { loadAffiliateReport, type PartnerReport } from "@/lib/affiliate-server";
 import { BRAND_NAME } from "@/lib/brand";
@@ -38,6 +46,9 @@ export default async function AdminAffiliatesPage() {
 
   const now = new Date();
   const partners = await loadAffiliateReport(now);
+  // Rule 9: an archived partner owed money again stays on the main list.
+  const listed = partners.filter(partnerOnMainList);
+  const archived = partners.filter((p) => !partnerOnMainList(p));
   const origin = siteOrigin(process.env);
   const [dd, mm, yyyy] = formatIstDate(now).split("/");
   const todayIst = `${yyyy}-${mm}-${dd}`;
@@ -68,11 +79,18 @@ export default async function AdminAffiliatesPage() {
           <h2 id="partner-list" className="sr-only">
             Partners
           </h2>
-          {partners.length === 0 ? (
-            <EmptyState title="No partners yet" description="Add one above to get their link." />
+          {listed.length === 0 ? (
+            archived.length === 0 ? (
+              <EmptyState title="No partners yet" description="Add one above to get their link." />
+            ) : (
+              <EmptyState
+                title="No active partners"
+                description="Add one above, or restore one from Archived partners below."
+              />
+            )
           ) : (
             <ul className="space-y-4">
-              {partners.map((p) => (
+              {listed.map((p) => (
                 <li key={p.id}>
                   <PartnerCard partner={p} origin={origin} todayIst={todayIst} />
                 </li>
@@ -80,6 +98,23 @@ export default async function AdminAffiliatesPage() {
             </ul>
           )}
         </section>
+
+        {archived.length > 0 ? (
+          <section aria-labelledby="archived-partners">
+            <details>
+              <PartnerSummary>
+                <span id="archived-partners">Archived partners ({archived.length})</span>
+              </PartnerSummary>
+              <ul className="mt-3 space-y-4">
+                {archived.map((p) => (
+                  <li key={p.id}>
+                    <PartnerCard partner={p} origin={origin} todayIst={todayIst} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </section>
+        ) : null}
       </main>
     </>
   );
@@ -88,13 +123,19 @@ export default async function AdminAffiliatesPage() {
 function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport; origin: string; todayIst: string }) {
   const url = `${origin}${affiliateLinkPath(p.code)}`;
   const headingId = `partner-${p.id}`;
+  const moneyDue = partnerHasMoneyDue(p.balance);
   return (
     <article aria-labelledby={headingId} className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id={headingId} className="truncate font-semibold text-foreground">
             {p.name}
-            {p.stoppedAt ? (
+            {p.archivedAt ? (
+              <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                Archived {formatIstDate(p.archivedAt)}
+                {moneyDue ? " · money due" : ""}
+              </span>
+            ) : p.stoppedAt ? (
               <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
                 Stopped {formatIstDate(p.stoppedAt)}
               </span>
@@ -204,15 +245,13 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
 
       <div className="mt-4 space-y-2 border-t pt-3">
         <details>
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Record a payout</summary>
+          <PartnerSummary>Record a payout</PartnerSummary>
           <div className="pt-2">
-            <AffiliatePayoutForm partnerId={p.id} suggestedPaise={p.balance.payablePaise} todayIst={todayIst} />
+            <AffiliatePayoutForm partnerId={p.id} payablePaise={p.balance.payablePaise} todayIst={todayIst} />
           </div>
         </details>
         <details>
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-            Edit details and terms
-          </summary>
+          <PartnerSummary>Edit details and terms</PartnerSummary>
           <div className="pt-2">
             <AffiliateForm
               partnerId={p.id}
@@ -227,7 +266,11 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
             />
           </div>
         </details>
-        <AffiliateStopToggle partnerId={p.id} stopped={p.stoppedAt !== null} />
+        <div className="flex flex-wrap items-start gap-2">
+          {/* Archived means no sign-ups anyway, so the stop toggle only shows on active partners. */}
+          {p.archivedAt ? null : <AffiliateStopToggle partnerId={p.id} stopped={p.stoppedAt !== null} />}
+          <AffiliateArchiveButton partnerId={p.id} name={p.name} archived={p.archivedAt !== null} moneyDue={moneyDue} />
+        </div>
       </div>
     </article>
   );

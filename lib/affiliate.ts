@@ -31,10 +31,25 @@
  *    that carries into the next payout. The hold is a comparison on read: no timer.
  * 7. **Payouts are recorded by hand** (`AffiliatePayout`: gross, TDS, net, our own
  *    transfer reference). Nothing here moves money.
+ * 8. **A payout settles only what is payable** (`payoutBlock`): payable now must
+ *    be at least AFFILIATE_PAYOUT_MIN_PAISE and the amount no more than it. The
+ *    server recomputes the balance under a row lock on the partner, so two
+ *    payouts can't both pass. One transfer reference per partner (stored
+ *    uppercase, unique index), so a double submit can't record it twice.
+ * 9. **Archive, never delete** (`archiveBlock`, `partnerOnMainList`). Archiving
+ *    sets `Affiliate.archivedAt`: the partner leaves the main list and their link
+ *    attributes no new sign-ups (as if stopped). Stores they brought keep their
+ *    terms, and earnings and payouts stay. It is refused while anything is owed
+ *    or about to be (payable or held above zero), and an archived partner whose
+ *    stores pay again is back on the main list until that is paid out: derived
+ *    on read, so money due is never hidden. Restore clears `archivedAt`. The code
+ *    stays taken. Rows are never deleted (stores and payouts reference them).
  */
 import { z } from "zod";
 
 import { parseRupeesInput } from "@/lib/cash-tender";
+import { formatINR } from "@/lib/currency";
+import { normaliseIndianMobile } from "@/lib/phone";
 import { isSelfReferral } from "@/lib/referral";
 
 export { isSelfReferral };
@@ -139,18 +154,50 @@ export function pickSignUpSource(input: {
 
 export type AffiliateTerms = { shareBps: number; shareMonths: number | null };
 
+export type SharePercentResult =
+  | { ok: true; bps: number }
+  /** `range`: not a number, negative, 0, or over the cap. `decimals`: in range but more than two decimals. */
+  | { ok: false; reason: "empty" | "range" | "decimals" };
+
 /**
- * A percentage as typed ("20", "12.5", "7.25") → basis points, or null when it
- * isn't 0.01 to AFFILIATE_MAX_SHARE_BPS / 100 with at most two decimals. String
- * work only, no floats.
+ * A percentage as typed ("20", "12.5", "12,5", "7.25%") → basis points, or why
+ * not. A single comma with no dot is a decimal comma (shares stop at 50, so it
+ * can't be a thousands separator). A value out of range says so before its
+ * decimals do ("75.555" → range, "33.333" → decimals). String work only, no
+ * floats, nothing rounded.
  */
+export function parseSharePercent(raw: string): SharePercentResult {
+  let s = raw.trim().replace(/%$/, "").trim();
+  if (s === "") return { ok: false, reason: "empty" };
+  if (/^[^.,]*,[^.,]*$/.test(s)) s = s.replace(",", ".");
+  const m = /^(-)?(\d*)(?:\.(\d+))?$/.exec(s);
+  if (!m || (m[2] === "" && m[3] === undefined) || m[1]) return { ok: false, reason: "range" };
+  const whole = (m[2] ?? "").replace(/^0+/, "") || "0";
+  const frac = m[3] ?? "";
+  if (whole.length > 3) return { ok: false, reason: "range" };
+  const bps = Number(whole) * 100 + Number(frac.slice(0, 2).padEnd(2, "0"));
+  const beyondTwo = /[1-9]/.test(frac.slice(2));
+  if (bps === 0 || bps > AFFILIATE_MAX_SHARE_BPS || (bps === AFFILIATE_MAX_SHARE_BPS && beyondTwo)) {
+    return { ok: false, reason: "range" };
+  }
+  if (frac.length > 2) return { ok: false, reason: "decimals" };
+  return { ok: true, bps };
+}
+
+/** `parseSharePercent` → basis points, or null when it isn't a valid share. */
 export function parsePercentToBps(raw: string): number | null {
-  const s = raw.trim().replace(/%$/, "").trim();
-  const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(s);
-  if (!m) return null;
-  const bps = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
-  if (bps < 1 || bps > AFFILIATE_MAX_SHARE_BPS) return null;
-  return bps;
+  const r = parseSharePercent(raw);
+  return r.ok ? r.bps : null;
+}
+
+export type MonthsResult = { ok: true; months: number } | { ok: false; reason: "empty" | "range" };
+
+/** Months as typed or sent: a whole number from 1 to AFFILIATE_MAX_MONTHS ("12", 12), or why not. */
+export function parseShareMonths(raw: string | number): MonthsResult {
+  if (typeof raw === "string" && raw.trim() === "") return { ok: false, reason: "empty" };
+  const n = typeof raw === "number" ? raw : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  if (!Number.isInteger(n) || n < 1 || n > AFFILIATE_MAX_MONTHS) return { ok: false, reason: "range" };
+  return { ok: true, months: n };
 }
 
 /** 2000 → "20", 1250 → "12.5", 725 → "7.25". */
@@ -199,88 +246,174 @@ export function affiliateBalance(
 
 // ─── Admin input ───────────────────────────────────────────────────────
 
-const optionalText = (max: number) =>
+/**
+ * What the partner forms say under each field. The schemas below carry these
+ * messages, so the client (on blur and submit) and the routes say the same thing.
+ */
+export const AFFILIATE_FIELD_TEXT = {
+  nameEmpty: "Enter the partner's name.",
+  nameLong: `Name: at most ${AFFILIATE_NAME_MAX} characters.`,
+  codeEmpty: "Enter a link code.",
+  code: `Link code: ${AFFILIATE_CODE_MIN}–${AFFILIATE_CODE_MAX} lowercase letters, digits and single hyphens.`,
+  email: "Enter a valid email.",
+  phone: "Enter a 10-digit Indian mobile number.",
+  shareEmpty: "Enter a share.",
+  shareRange: `Share must be between 0.01 and ${AFFILIATE_MAX_SHARE_BPS / 100}.`,
+  shareDecimals: "Use at most two decimals.",
+  months: `Months must be a whole number from 1 to ${AFFILIATE_MAX_MONTHS}.`,
+  noteLong: `Note: at most ${AFFILIATE_NOTE_MAX} characters.`,
+} as const;
+
+const SHARE_MESSAGE: Record<Extract<SharePercentResult, { ok: false }>["reason"], string> = {
+  empty: AFFILIATE_FIELD_TEXT.shareEmpty,
+  range: AFFILIATE_FIELD_TEXT.shareRange,
+  decimals: AFFILIATE_FIELD_TEXT.shareDecimals,
+};
+
+/** The form's message for a share as typed, or null when it is valid. */
+export function sharePercentError(raw: string): string | null {
+  const r = parseSharePercent(raw);
+  return r.ok ? null : SHARE_MESSAGE[r.reason];
+}
+
+const optionalText = (max: number, message: string) =>
   z
     .string()
     .trim()
-    .max(max)
+    .max(max, message)
     .optional()
     .transform((v) => (v ? v : null));
 
-const codeField = z
-  .string()
-  .transform((v, ctx) => {
-    const code = parseAffiliateCode(v);
-    if (!code) {
-      ctx.addIssue({
-        code: "custom",
-        message: `Code: ${AFFILIATE_CODE_MIN}–${AFFILIATE_CODE_MAX} lowercase letters, digits and single hyphens.`,
-      });
-      return z.NEVER;
-    }
-    return code;
-  });
+const nameField = z
+  .string({ error: AFFILIATE_FIELD_TEXT.nameEmpty })
+  .trim()
+  .min(1, AFFILIATE_FIELD_TEXT.nameEmpty)
+  .max(AFFILIATE_NAME_MAX, AFFILIATE_FIELD_TEXT.nameLong);
 
-const percentField = z.string().transform((v, ctx) => {
-  const bps = parsePercentToBps(v);
-  if (bps === null) {
-    ctx.addIssue({
-      code: "custom",
-      message: `Share: a percentage from 0.01 to ${AFFILIATE_MAX_SHARE_BPS / 100}, at most two decimals.`,
-    });
+const codeField = z.string({ error: AFFILIATE_FIELD_TEXT.codeEmpty }).transform((v, ctx) => {
+  if (v.trim() === "") {
+    ctx.addIssue({ code: "custom", message: AFFILIATE_FIELD_TEXT.codeEmpty });
     return z.NEVER;
   }
-  return bps;
+  const code = parseAffiliateCode(v);
+  if (!code) {
+    ctx.addIssue({ code: "custom", message: AFFILIATE_FIELD_TEXT.code });
+    return z.NEVER;
+  }
+  return code;
 });
 
+const percentField = z.string({ error: AFFILIATE_FIELD_TEXT.shareEmpty }).transform((v, ctx) => {
+  const r = parseSharePercent(v);
+  if (!r.ok) {
+    ctx.addIssue({ code: "custom", message: SHARE_MESSAGE[r.reason] });
+    return z.NEVER;
+  }
+  return r.bps;
+});
+
+/** A number or the text as typed ("12"); null = for as long as the store pays. */
 const monthsField = z
-  .number()
-  .int()
-  .min(1, "Months: at least 1.")
-  .max(AFFILIATE_MAX_MONTHS, `Months: at most ${AFFILIATE_MAX_MONTHS}.`)
-  .nullable();
+  .union([z.number(), z.string(), z.null()], { error: AFFILIATE_FIELD_TEXT.months })
+  .transform((v, ctx) => {
+    if (v === null) return null;
+    const r = parseShareMonths(v);
+    if (!r.ok) {
+      ctx.addIssue({ code: "custom", message: AFFILIATE_FIELD_TEXT.months });
+      return z.NEVER;
+    }
+    return r.months;
+  });
 
 const emailField = z
   .string()
   .trim()
-  .max(254)
+  .max(254, AFFILIATE_FIELD_TEXT.email)
   .optional()
   .transform((v) => (v ? v.toLowerCase() : null))
-  .refine((v) => v === null || z.email().safeParse(v).success, "Enter a valid email.");
+  .refine((v) => v === null || z.email().safeParse(v).success, AFFILIATE_FIELD_TEXT.email);
 
+/**
+ * A partner's phone as typed → E.164: "98765 43210", "+91 98765-43210",
+ * "919876543210" (lib/phone.ts) and, here only, "09876543210" with a trunk 0.
+ * The shared helper leaves 0 + 10 digits alone because an STD landline
+ * ("080 2345 6789") is written the same way and riders / checkout must refuse
+ * it. A partner's number is an admin-typed contact, and its E.164 form is the
+ * same either way, so the partner form takes it.
+ */
+export function normalisePartnerPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  return normaliseIndianMobile(digits.length === 11 && digits.startsWith("0") ? digits.slice(1) : raw);
+}
+
+/** E.164 Indian mobile (6–9 first) or nothing. */
 const phoneField = z
   .string()
-  .trim()
-  .max(20)
+  .max(30, AFFILIATE_FIELD_TEXT.phone)
   .optional()
-  .transform((v) => (v ? v.replace(/[\s-]/g, "") : null))
-  .refine((v) => v === null || /^\+91[6-9]\d{9}$/.test(v), "Phone: +91 and a 10-digit mobile number.");
+  .transform((v) => {
+    const t = v?.trim() ?? "";
+    return t ? normalisePartnerPhone(t) : null;
+  })
+  .refine((v) => v === null || /^\+91[6-9]\d{9}$/.test(v), AFFILIATE_FIELD_TEXT.phone);
 
-/** POST /api/admin/affiliates. `sharePercent` is text ("20"); `shareMonths` null = no end. */
+/** POST /api/admin/affiliates. `sharePercent` is text ("20"); `shareMonths` a number or text, null = no end. */
 export const affiliateCreateSchema = z.object({
   code: codeField,
-  name: z.string().trim().min(1, "Enter the partner's name.").max(AFFILIATE_NAME_MAX),
+  name: nameField,
   email: emailField,
   phone: phoneField,
   sharePercent: percentField,
   shareMonths: monthsField,
-  note: optionalText(AFFILIATE_NOTE_MAX),
+  note: optionalText(AFFILIATE_NOTE_MAX, AFFILIATE_FIELD_TEXT.noteLong),
 });
 export type AffiliateCreateInput = z.output<typeof affiliateCreateSchema>;
 
 /** PATCH /api/admin/affiliates/[id]: any field; `stopped` stops or resumes new sign-ups. The code never changes. */
 export const affiliateUpdateSchema = z
   .object({
-    name: z.string().trim().min(1, "Enter the partner's name.").max(AFFILIATE_NAME_MAX),
+    name: nameField,
     email: emailField,
     phone: phoneField,
     sharePercent: percentField,
     shareMonths: monthsField,
-    note: optionalText(AFFILIATE_NOTE_MAX),
+    note: optionalText(AFFILIATE_NOTE_MAX, AFFILIATE_FIELD_TEXT.noteLong),
     stopped: z.boolean(),
   })
   .partial();
 export type AffiliateUpdateInput = z.output<typeof affiliateUpdateSchema>;
+
+export const AFFILIATE_FIELDS = ["name", "code", "email", "phone", "sharePercent", "shareMonths", "note"] as const;
+export type AffiliateField = (typeof AFFILIATE_FIELDS)[number];
+export type AffiliateFieldErrors = Partial<Record<AffiliateField, string>>;
+
+/**
+ * Zod issues (from `safeParse` on the client, or a route's 400 `issues`) → the
+ * first message for each form field. Issues that name no field are dropped; the
+ * caller shows a banner when nothing maps.
+ */
+export function affiliateFieldErrors(issues: unknown): AffiliateFieldErrors {
+  return fieldErrorsFromIssues(issues, AFFILIATE_FIELDS);
+}
+
+/** `affiliateFieldErrors` for any form: the first message per field in `fields`. */
+export function fieldErrorsFromIssues<F extends string>(issues: unknown, fields: readonly F[]): Partial<Record<F, string>> {
+  const out: Partial<Record<F, string>> = {};
+  if (!Array.isArray(issues)) return out;
+  for (const issue of issues) {
+    const path = (issue as { path?: unknown } | null)?.path;
+    const key = Array.isArray(path) ? path[0] : undefined;
+    const message = (issue as { message?: unknown } | null)?.message;
+    if (typeof key !== "string" || typeof message !== "string") continue;
+    if ((fields as readonly string[]).includes(key) && !out[key as F]) out[key as F] = message;
+  }
+  return out;
+}
+
+/** Route error codes that belong to one field rather than the whole form. */
+export const AFFILIATE_ERROR_FIELD: Partial<Record<string, AffiliateField>> = {
+  affiliate_code_taken: "code",
+};
 
 export const PAYOUT_METHODS = ["upi", "imps", "neft"] as const;
 export const PAYOUT_METHOD_LABEL: Record<(typeof PAYOUT_METHODS)[number], string> = {
@@ -303,22 +436,104 @@ const rupeesField = (label: string, allowZero: boolean) =>
       return paise;
     });
 
-/** POST /api/admin/affiliates/[id]/payouts. Amounts are rupee text; `paidOn` is an IST date. */
+export const PAYOUT_REFERENCE_MIN = 4;
+export const PAYOUT_REFERENCE_MAX = 64;
+
+/** The payout form's messages, carried by the schema below. */
+export const PAYOUT_FIELD_TEXT = {
+  referenceEmpty: "Enter the transfer reference (UTR).",
+  referenceLong: `Transfer reference: at most ${PAYOUT_REFERENCE_MAX} characters.`,
+  tdsOverAmount: "TDS must be less than the amount.",
+  paidOn: "Pick the date it was paid.",
+} as const;
+
+/**
+ * POST /api/admin/affiliates/[id]/payouts. Amounts are rupee text (paise out);
+ * TDS is 0 or more and less than the amount, so something was sent; the UTR is
+ * trimmed and uppercased, so one transfer can't be recorded twice in two cases;
+ * `paidOn` is an IST date. Whether the balance allows it is the server's call
+ * (`payoutBlock`, recomputed in recordAffiliatePayout).
+ */
 export const affiliatePayoutSchema = z
   .object({
     grossRupees: rupeesField("Amount", false),
     tdsRupees: rupeesField("TDS", true),
     method: z.enum(PAYOUT_METHODS),
-    reference: z.string().trim().min(4, "Enter the transfer reference (UTR).").max(64),
-    paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date it was paid."),
-    note: optionalText(AFFILIATE_NOTE_MAX),
+    reference: z
+      .string({ error: PAYOUT_FIELD_TEXT.referenceEmpty })
+      .trim()
+      .min(PAYOUT_REFERENCE_MIN, PAYOUT_FIELD_TEXT.referenceEmpty)
+      .max(PAYOUT_REFERENCE_MAX, PAYOUT_FIELD_TEXT.referenceLong)
+      .transform((v) => v.toUpperCase()),
+    paidOn: z.string({ error: PAYOUT_FIELD_TEXT.paidOn }).regex(/^\d{4}-\d{2}-\d{2}$/, PAYOUT_FIELD_TEXT.paidOn),
+    note: optionalText(AFFILIATE_NOTE_MAX, AFFILIATE_FIELD_TEXT.noteLong),
   })
-  .refine((v) => v.tdsRupees < v.grossRupees, { message: "TDS must be less than the amount.", path: ["tdsRupees"] });
+  .refine((v) => v.tdsRupees < v.grossRupees, { message: PAYOUT_FIELD_TEXT.tdsOverAmount, path: ["tdsRupees"] });
 export type AffiliatePayoutInput = z.output<typeof affiliatePayoutSchema>;
+
+export type PayoutBlock = "payout_below_minimum" | "payout_over_payable";
+
+/**
+ * Rule 8 (D1): a payout settles only what is payable now, and only once that is
+ * at least AFFILIATE_PAYOUT_MIN_PAISE. Smaller (or negative) balances carry over.
+ * The server runs this on a balance it recomputes under a row lock; the page
+ * runs the minimum half to disable the form.
+ */
+export function payoutBlock(grossPaise: number, payablePaise: number): PayoutBlock | null {
+  if (payablePaise < AFFILIATE_PAYOUT_MIN_PAISE) return "payout_below_minimum";
+  if (grossPaise > payablePaise) return "payout_over_payable";
+  return null;
+}
+
+/** "Payable balance ₹120.00 is below the ₹500.00 payout minimum." */
+export function payoutBelowMinimumText(payablePaise: number): string {
+  return `Payable balance ${formatINR(payablePaise)} is below the ${formatINR(AFFILIATE_PAYOUT_MIN_PAISE)} payout minimum.`;
+}
+
+/** "Amount is more than the payable balance, ₹1,000.00." */
+export function payoutOverPayableText(payablePaise: number): string {
+  return `Amount is more than the payable balance, ${formatINR(payablePaise)}.`;
+}
+
+// ─── Archive (rule 9, D6) ──────────────────────────────────────────────
+
+/** Anything owed now or once the hold ends. A negative payable (we overpaid) is not owed. */
+export function partnerHasMoneyDue(balance: Pick<AffiliateBalance, "payablePaise" | "heldPaise">): boolean {
+  return balance.payablePaise > 0 || balance.heldPaise > 0;
+}
+
+/** Null when the partner can be archived. */
+export function archiveBlock(balance: Pick<AffiliateBalance, "payablePaise" | "heldPaise">): "affiliate_has_balance" | null {
+  return partnerHasMoneyDue(balance) ? "affiliate_has_balance" : null;
+}
+
+/** Not archived, or archived but owed money again: either way it belongs on the main list. */
+export function partnerOnMainList(p: {
+  archivedAt: Date | null;
+  balance: Pick<AffiliateBalance, "payablePaise" | "heldPaise">;
+}): boolean {
+  return p.archivedAt === null || partnerHasMoneyDue(p.balance);
+}
+
+export const ARCHIVE_BLOCKED_TEXT = "Can't archive while money is due (payable or in the hold). Pay it out first.";
+
+export const PAYOUT_FIELDS = ["grossRupees", "tdsRupees", "method", "reference", "paidOn", "note"] as const;
+export type PayoutField = (typeof PAYOUT_FIELDS)[number];
+
+/** Route error codes that belong to one payout field rather than the whole form. */
+export const PAYOUT_ERROR_FIELD: Partial<Record<string, PayoutField>> = {
+  payout_over_payable: "grossRupees",
+  payout_reference_taken: "reference",
+  bad_paid_on: "paidOn",
+};
 
 /** What the admin forms say for each error code a route returns. */
 export const AFFILIATE_ERROR_TEXT: Record<string, string> = {
   affiliate_code_taken: "Another partner already has that code.",
   not_found: "That partner or payout no longer exists. Reload the page.",
   bad_paid_on: "Pick a real date, today or earlier.",
+  payout_below_minimum: `The payable balance is below the ${formatINR(AFFILIATE_PAYOUT_MIN_PAISE)} payout minimum. Reload the page.`,
+  payout_over_payable: "Amount is more than the payable balance. Reload the page to see it.",
+  payout_reference_taken: "This partner already has a payout with that transfer reference.",
+  affiliate_has_balance: `${ARCHIVE_BLOCKED_TEXT} Reload the page to see the balance.`,
 };

@@ -36,10 +36,12 @@ export function adminRoute<P>(
       if (err instanceof DemoStoreError && err.reason) {
         return NextResponse.json({ error: err.code, reason: err.reason }, { status: err.status });
       }
+      if (err instanceof AffiliateError) {
+        return NextResponse.json({ ...err.details, error: err.code }, { status: err.status });
+      }
       if (err instanceof DemoStoreError ||
         err instanceof AdminInviteError ||
-        err instanceof CommunityError ||
-        err instanceof AffiliateError) {
+        err instanceof CommunityError) {
         return NextResponse.json({ error: err.code }, { status: err.status });
       }
       if (err instanceof z.ZodError) {
