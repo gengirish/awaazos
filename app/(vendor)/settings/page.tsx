@@ -37,6 +37,8 @@ import { fillVocabulary } from "@/lib/store-vocabulary";
 import { hasStoredRazorpayCreds, isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
 
 import { SupportContactList } from "@/components/help/SupportContactList";
+import { DeleteAccountButton } from "@/components/settings/DeleteAccountButton";
+import { deletionCancelsSubscription, storesDeletedWithUser } from "@/lib/account-deletion-server";
 import { requireSettingsContext } from "./_context";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -87,7 +89,7 @@ export default async function SettingsHubPage() {
   const showRefer = sections.some((s) => s.id === "refer");
   const showSurvey = sections.some((s) => s.id === "survey");
   const showSupport = sections.some((s) => s.id === "support");
-  const [settings, availableItemCount, pushDeviceCount, activeOfferCount, dropCount, referral, ratings, surveyAnswers, supportGrant] = await Promise.all([
+  const [settings, availableItemCount, pushDeviceCount, activeOfferCount, dropCount, referral, ratings, surveyAnswers, supportGrant, deletedStores] = await Promise.all([
     prisma.vendorSettings.findUnique({
       where: { vendorId: vendor.id },
       select: {
@@ -111,7 +113,10 @@ export default async function SettingsHubPage() {
     loadRatingSummary(vendor.id),
     showSurvey ? loadSurveyAnswers(vendor.id) : Promise.resolve(null),
     showSupport ? liveSupportGrant(vendor.id) : Promise.resolve(null),
+    storesDeletedWithUser(user.id, { firstVendorId: vendor.id }),
   ]);
+  // Any plan on file that deleting this login would cancel (the dialog says so).
+  const deletionCancelsPlan = await deletionCancelsSubscription(deletedStores.map((s) => s.id));
 
   const snapshot: SettingsSnapshot = {
     slug: vendor.slug,
@@ -226,6 +231,9 @@ export default async function SettingsHubPage() {
             {user.name?.trim() && user.email ? <span className="block break-all">{user.email}</span> : null}
           </p>
           <VendorSignOutButton variant="row" vendorId={vendor.id} storeName={vendor.name} />
+          <div className="border-t border-border">
+            <DeleteAccountButton stores={deletedStores} hasSubscription={deletionCancelsPlan} />
+          </div>
         </div>
       </section>
     </>

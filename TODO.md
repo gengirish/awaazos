@@ -341,21 +341,12 @@ screenshots (region not checked);
 Vercel function region not checked (default is `iad1`); Fly worker region `bom`, app not deployed
 (1.1 gate 3).
 
-### 6.1 Account deletion has no button
+### 6.1 Account deletion button (done 2026-12-13)
 
-The DPDP page tells users to email support to delete their account. `DELETE /api/me`
-(`app/api/me/route.ts`) already deletes the user, and any vendor where they are the only active
-OWNER, in one transaction. Nothing in the UI calls it.
-
-- Add a "Delete account" section in Settings (OWNER), using `ConfirmDialog`
-  (`components/ui/confirm-dialog.tsx`). Say exactly what is removed. Require typing the store name.
-- **The route leaves files behind.** The cascade removes rows only; menu photos, banner and logo
-  stay in Vercel Blob. Delete them after the transaction commits (`deleteBlobQuietly` in
-  `lib/blob-image.ts`).
-- Update `app/(marketing)/legal/dpdp-rights/page.tsx` to point at the button; keep email as the
-  fallback.
-- **Verify:** e2e for a sole owner (vendor and files gone, session ended), for a vendor with a
-  second OWNER (vendor kept), and a cross-tenant case in `e2e/tenant-isolation.spec.ts`.
+Settings → Account → Delete account calls `DELETE /api/me`, which now cancels the deleted stores'
+platform subscriptions first and clears their Blob files after the commit (`lib/account-deletion.ts`).
+Still open: the "another OWNER keeps the store" branch has no e2e, because no API makes a second
+owner yet.
 
 ### 6.2 Privacy page and process documents
 

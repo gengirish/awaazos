@@ -73,7 +73,12 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
 - Data export (User + all their Vendors' Transactions): **not implemented.**
   `/api/me` has no `GET`; the only bulk export is the STARTER-gated CSV at
   `/api/transactions/export`.
-- Deletion: `DELETE /api/me` deletes the User (cascading their `StaffMember`
-  rows). Any vendor where they were the only active OWNER is deleted too, with
-  all its data. Vendors that have another OWNER are kept. There is no
-  "retain but scrub contact details" path.
+- Deletion: Settings → Account → Delete account (`DeleteAccountButton`, type the
+  store name to confirm) calls `DELETE /api/me`, which deletes the User (cascading
+  their `StaffMember` rows). Any vendor where they were the only active OWNER is
+  deleted too, with all its data: its platform subscription is cancelled at
+  Razorpay first (a failed cancel deletes nothing, 502), and its Blob files
+  (`store/`, `menu/`, `payment-proof/` + vendor id) go after the commit. Rules in
+  `lib/account-deletion.ts`. Vendors that have another OWNER are kept. There is no
+  "retain but scrub contact details" path. A new Blob upload path must start with
+  the vendor id under a prefix `storeBlobPrefixes()` lists.

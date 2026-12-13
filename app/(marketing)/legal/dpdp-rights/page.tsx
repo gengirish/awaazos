@@ -12,7 +12,7 @@ export default function DpdpRightsPage() {
   return (
     <>
       <h1>DPDP Rights (India)</h1>
-      <p>Last updated: 23 April 2026</p>
+      <p>Last updated: 13 December 2026</p>
       <p>
         If you are a data principal under India’s Digital Personal Data Protection (DPDP) framework, you can exercise
         your rights with {BRAND_NAME}.
@@ -31,7 +31,11 @@ export default function DpdpRightsPage() {
         <li>
           Email <SupportEmailLink /> from your registered account email and tell us which right you want to exercise.
         </li>
-        <li>To delete your account, ask for erasure in that email.</li>
+        <li>
+          To delete your account yourself, open Settings and tap Delete account, under Account. It deletes your login
+          at once and, if you are your store&apos;s only owner, the store with all its data and photos, and cancels
+          its {BRAND_NAME} plan. You can also ask for erasure by email.
+        </li>
       </ul>
 
       <h2>Processing timelines</h2>
