@@ -1,6 +1,12 @@
-import { StaffRole } from "@prisma/client";
+import { waitUntil } from "@vercel/functions";
 import { NextResponse } from "next/server";
 
+import {
+  SubscriptionCancelError,
+  cancelStoreSubscriptions,
+  deleteStoreFiles,
+  storesDeletedWithUser,
+} from "@/lib/account-deletion-server";
 import { requireUser } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -9,14 +15,21 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Data-subject erasure endpoint (DPDP/GDPR-style right to deletion).
+ * Data-subject erasure endpoint (DPDP right to erasure). Called by
+ * Settings → Account → Delete account (`components/settings/DeleteAccountButton.tsx`).
+ * Rules in `lib/account-deletion.ts`.
  *
  * Behaviour:
+ * - Cancels, at Razorpay and before anything is deleted, the platform
+ *   subscription of every store that goes. If that fails, nothing is deleted
+ *   (502 `subscription_cancel_failed`): a deleted store must never keep paying.
  * - Deletes the authenticated user account.
  * - If the user is the ONLY active OWNER of a vendor, that vendor is deleted
  *   as well (cascade removes menu, transactions, receipts, staff, logs).
  * - If a vendor has additional OWNERs, vendor data is preserved and only this
  *   user's membership is removed via user delete cascade.
+ * - After the commit, removes the deleted stores' Blob files (photos, payment
+ *   screenshots) in the background.
  *
  * Caller should sign out on success.
  */
@@ -24,36 +37,24 @@ export async function DELETE() {
   try {
     const { user } = await requireUser();
 
+    const going = await storesDeletedWithUser(user.id);
+    try {
+      await cancelStoreSubscriptions(going.map((s) => s.id));
+    } catch (err) {
+      if (err instanceof SubscriptionCancelError) {
+        return NextResponse.json({ error: "subscription_cancel_failed" }, { status: 502 });
+      }
+      throw err;
+    }
+
     const summary = await prisma.$transaction(async (tx) => {
-      const memberships = await tx.staffMember.findMany({
-        where: { userId: user.id, isActive: true },
-        select: { vendorId: true, role: true },
-      });
+      const memberships = await tx.staffMember.count({ where: { userId: user.id, isActive: true } });
+      const deletedVendorIds = (await storesDeletedWithUser(user.id, { db: tx })).map((s) => s.id);
 
-      const ownerVendorIds = memberships
-        .filter((m) => m.role === StaffRole.OWNER)
-        .map((m) => m.vendorId);
-
-      let deletedVendorIds: string[] = [];
-      if (ownerVendorIds.length > 0) {
-        const otherOwnerCounts = await tx.staffMember.groupBy({
-          by: ["vendorId"],
-          where: {
-            vendorId: { in: ownerVendorIds },
-            role: StaffRole.OWNER,
-            isActive: true,
-            NOT: { userId: user.id },
-          },
-          _count: { _all: true },
+      if (deletedVendorIds.length > 0) {
+        await tx.vendor.deleteMany({
+          where: { id: { in: deletedVendorIds } },
         });
-        const byVendor = new Map(otherOwnerCounts.map((r) => [r.vendorId, r._count._all]));
-        deletedVendorIds = ownerVendorIds.filter((id) => (byVendor.get(id) ?? 0) === 0);
-
-        if (deletedVendorIds.length > 0) {
-          await tx.vendor.deleteMany({
-            where: { id: { in: deletedVendorIds } },
-          });
-        }
       }
 
       await tx.user.delete({ where: { id: user.id } });
@@ -61,9 +62,13 @@ export async function DELETE() {
       return {
         deletedUserId: user.id,
         deletedVendorIds,
-        membershipsRemoved: memberships.length,
+        membershipsRemoved: memberships,
       };
     });
+
+    if (summary.deletedVendorIds.length > 0) {
+      waitUntil(deleteStoreFiles(summary.deletedVendorIds));
+    }
 
     logger.info(
       {
@@ -92,4 +97,3 @@ export async function DELETE() {
     return NextResponse.json({ error: "Could not delete account" }, { status: 500 });
   }
 }
-

@@ -21,6 +21,8 @@ function SignInForm() {
   const callbackUrl = safeCallbackPath(searchParams.get("callbackUrl"));
   // ResetPasswordForm sends people here with ?reset=ok.
   const passwordReset = searchParams.get("reset") === "ok";
+  // Settings → Delete account (components/settings/DeleteAccountButton.tsx) lands here with ?deleted=1.
+  const accountDeleted = searchParams.get("deleted") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -74,6 +76,11 @@ function SignInForm() {
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className="space-y-4">
+          {accountDeleted && !error ? (
+            <p className="text-sm font-medium text-foreground" role="status">
+              Your account has been deleted.
+            </p>
+          ) : null}
           {passwordReset && !error ? (
             <p className="text-sm font-medium text-foreground" role="status">
               Password updated. Sign in with your new password.

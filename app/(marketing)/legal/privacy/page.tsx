@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 13 November 2026</p>
+      <p>Last updated: 13 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -128,7 +128,8 @@ export default function PrivacyPage() {
 
       <h2>Your rights</h2>
       <p>
-        You can request access, correction, export, or deletion of your personal data by contacting support. See{" "}
+        You can delete your account yourself in Settings (Delete account, under Account), or request access,
+        correction, export, or deletion of your personal data by contacting support. See{" "}
         <Link href="/legal/dpdp-rights">DPDP Rights</Link> for how.
       </p>
 

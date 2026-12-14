@@ -623,6 +623,17 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     ownerOnly: true,
     keywords: "support help access look see store problem admin team",
   },
+  {
+    id: "delete-account",
+    group: "setup",
+    title: "Delete your account",
+    steps:
+      "Tap Delete account at the bottom of Settings, under Account, and type what it asks to confirm. If you are your store's only owner, the store goes too, with its {catalogue}, orders, bills and photos, and its plan is cancelled. This can't be undone, so download what you need first.",
+    nav: "settings",
+    href: "/settings",
+    trail: ["Account"],
+    keywords: "delete remove close erase account store data privacy dpdp leave quit",
+  },
 ];
 
 export type ResolvedHelpTopic = HelpTopic & {
