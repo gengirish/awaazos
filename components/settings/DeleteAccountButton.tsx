@@ -121,7 +121,7 @@ export function DeleteAccountButton({ stores, hasSubscription }: DeleteAccountBu
             ) : null}
             {stores.length > 0 ? (
               <p className="text-sm text-muted-foreground">
-                Need a copy of your bills or orders? Download them before you delete.
+                Need a copy of your orders and bills? Close this and tap Download my data first.
               </p>
             ) : null}
             <div className="space-y-1.5">

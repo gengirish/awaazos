@@ -70,9 +70,15 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
 
 ## DPDP Act readiness
 
-- Data export (User + all their Vendors' Transactions): **not implemented.**
-  `/api/me` has no `GET`; the only bulk export is the STARTER-gated CSV at
-  `/api/transactions/export`.
+- Data export: Settings → Account → Download my data (`DownloadDataButton`) →
+  `GET /api/me/export`, a ZIP: README.txt, account.json, and per store the user
+  is an active OWNER of `stores/<slug>/store.json` + one CSV per table. Any
+  signed-in user, 5 an hour, not behind `requireActiveBilling`, 413 above
+  4.4 MB (Vercel's response cap). Columns are listed per table in
+  `lib/data-export.ts`; every other column needs a reason in `notExported`, and
+  `lib/__tests__/data-export.test.ts` fails on a new column or store table that
+  has neither. Buyers' full names, phones and addresses ARE in orders.csv (the
+  written exception in CLAUDE.md); tokens, secrets and private file URLs never.
 - Deletion: Settings → Account → Delete account (`DeleteAccountButton`, type the
   store name to confirm) calls `DELETE /api/me`, which deletes the User (cascading
   their `StaffMember` rows). Any vendor where they were the only active OWNER is

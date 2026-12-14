@@ -242,7 +242,9 @@ Full template and status-code table in `.cursor/rules/api-routes.mdc`. Essential
 
 `Transaction.customerPhone`, customer name, and UPI UTR stay in Postgres for resend/reconciliation.
 They must never reach Anthropic, an STT provider, `VoiceParseLog`, Sentry, or any log line. CSV
-exports and log lines carry last-4 only. Audio bytes are streamed and discarded, never stored.
+exports and log lines carry last-4 only. The one exception is the owner's own data download (Settings →
+Download my data, `lib/data-export.ts`), which carries their buyers' full details by decision (2026-12-14).
+Audio bytes are streamed and discarded, never stored.
 
 **Retention** (`lib/retention.ts`, `lib/retention-server.ts`): `VoiceParseLog` rows go after 90 days and
 receipts after 7 years, the numbers the Privacy page promises. The daily Vercel Cron

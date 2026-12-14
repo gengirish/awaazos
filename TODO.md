@@ -360,23 +360,15 @@ No code risk; do alongside 6.1.
 - **Verify:** every processor in the privacy page matches an integration that is actually enabled
   in production env.
 
-### 6.3 Data export does not exist
+### 6.3 Data export (done 2026-12-14)
 
-`/api/me` has no `GET`. The only bulk export is the STARTER-gated transactions CSV
-(`app/api/transactions/export/route.ts`). The privacy page says users can request an export.
+Settings → Account → Download my data → `GET /api/me/export`: a ZIP of spreadsheets with the
+login and every store the user owns. Rules, columns and what stays out in `lib/data-export.ts`.
+Buyers' full details are included (decided 2026-12-14, written down in `CLAUDE.md`).
 
-- Add `GET /api/me/export` (OWNER): one downloadable file with the account, vendor profile and
-  settings, menu, drops, transactions with items, receipts and staff list. Every query scoped by
-  `vendorId`.
-- Leave out: password hashes, encrypted Razorpay key and webhook secret, session, reset and push
-  tokens.
-- Rate-limit it. Do **not** put it behind `requireActiveBilling`; a locked vendor keeps access to
-  their records.
-- **Open decision:** include buyers' names and phone numbers from the vendor's order history
-  (leaning yes, the vendor collected them; say so in the privacy page). This is a deliberate
-  exception to the "CSV exports carry last-4 only" rule and needs writing down in `CLAUDE.md`.
-- **Verify:** e2e that the file contains vendor A's rows and none of vendor B's, and that none of
-  the excluded fields appear.
+- **Open:** a store whose ZIP passes 4.4 MB gets 413 and is asked to email us. Nothing sends it
+  another way yet; build a Blob-link download if one ever does (watch `dsr_export_too_large`).
+- **Open:** payment screenshots and photo files are not in the ZIP, only photo addresses.
 
 ### 6.4 Buyers cannot delete their account
 

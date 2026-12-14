@@ -628,11 +628,22 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     group: "setup",
     title: "Delete your account",
     steps:
-      "Tap Delete account at the bottom of Settings, under Account, and type what it asks to confirm. If you are your store's only owner, the store goes too, with its {catalogue}, orders, bills and photos, and its plan is cancelled. This can't be undone, so download what you need first.",
+      "Tap Delete account at the bottom of Settings, under Account, and type what it asks to confirm. If you are your store's only owner, the store goes too, with its {catalogue}, orders, bills and photos, and its plan is cancelled. This can't be undone, so tap Download my data first.",
     nav: "settings",
     href: "/settings",
     trail: ["Account"],
     keywords: "delete remove close erase account store data privacy dpdp leave quit",
+  },
+  {
+    id: "download-my-data",
+    group: "setup",
+    title: "Download a copy of your data",
+    steps:
+      "Tap Download my data at the bottom of Settings, under Account. You get a ZIP file: for each store you own, its orders (with your buyers' names, phones and addresses), {catalogue}, pre-orders, bills, expenses and settings, as spreadsheets that open in Excel or Google Sheets. README.txt inside explains each file. Keep it safe: it has your buyers' details.",
+    nav: "settings",
+    href: "/settings",
+    trail: ["Account"],
+    keywords: "download export copy backup data spreadsheet excel csv zip orders bills privacy dpdp",
   },
 ];
 

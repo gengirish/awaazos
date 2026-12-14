@@ -38,6 +38,7 @@ import { hasStoredRazorpayCreds, isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } 
 
 import { SupportContactList } from "@/components/help/SupportContactList";
 import { DeleteAccountButton } from "@/components/settings/DeleteAccountButton";
+import { DownloadDataButton } from "@/components/settings/DownloadDataButton";
 import { deletionCancelsSubscription, storesDeletedWithUser } from "@/lib/account-deletion-server";
 import { requireSettingsContext } from "./_context";
 import { BRAND_NAME } from "@/lib/brand";
@@ -231,6 +232,9 @@ export default async function SettingsHubPage() {
             {user.name?.trim() && user.email ? <span className="block break-all">{user.email}</span> : null}
           </p>
           <VendorSignOutButton variant="row" vendorId={vendor.id} storeName={vendor.name} />
+          <div className="border-t border-border">
+            <DownloadDataButton />
+          </div>
           <div className="border-t border-border">
             <DeleteAccountButton stores={deletedStores} hasSubscription={deletionCancelsPlan} />
           </div>

@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 13 December 2026</p>
+      <p>Last updated: 14 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -128,9 +128,14 @@ export default function PrivacyPage() {
 
       <h2>Your rights</h2>
       <p>
-        You can delete your account yourself in Settings (Delete account, under Account), or request access,
-        correction, export, or deletion of your personal data by contacting support. See{" "}
-        <Link href="/legal/dpdp-rights">DPDP Rights</Link> for how.
+        You can download a copy of your data yourself in Settings (Download my data, under Account), delete your
+        account there (Delete account), or request access, correction, export, or deletion of your personal data by
+        contacting support. See <Link href="/legal/dpdp-rights">DPDP Rights</Link> for how.
+      </p>
+      <p>
+        A store owner&apos;s download includes their buyers&apos; names, phone numbers and delivery addresses from the
+        store&apos;s orders, because the seller collected them to fill those orders. It never includes passwords,
+        payment keys or the private links we send to buyers and riders.
       </p>
 
       <h2>Contact</h2>
