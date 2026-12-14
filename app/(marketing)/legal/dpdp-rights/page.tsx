@@ -12,7 +12,7 @@ export default function DpdpRightsPage() {
   return (
     <>
       <h1>DPDP Rights (India)</h1>
-      <p>Last updated: 13 December 2026</p>
+      <p>Last updated: 14 December 2026</p>
       <p>
         If you are a data principal under India’s Digital Personal Data Protection (DPDP) framework, you can exercise
         your rights with {BRAND_NAME}.
@@ -30,6 +30,11 @@ export default function DpdpRightsPage() {
       <ul>
         <li>
           Email <SupportEmailLink /> from your registered account email and tell us which right you want to exercise.
+        </li>
+        <li>
+          To get a copy of your data yourself, open Settings and tap Download my data, under Account. You get a ZIP
+          file with your login details and, for each store you own, its orders, items, bills and settings as
+          spreadsheets.
         </li>
         <li>
           To delete your account yourself, open Settings and tap Delete account, under Account. It deletes your login

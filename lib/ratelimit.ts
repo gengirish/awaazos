@@ -204,6 +204,16 @@ export const supportAccessAskRateLimit = makeLimiter({
 });
 
 /**
+ * 5 data exports (Settings → Download my data) per user per hour. Each one
+ * reads every row of every store the user owns.
+ */
+export const dataExportRateLimit = makeLimiter({
+  name: "data-export",
+  windowMs: 60 * 60_000,
+  max: 5,
+});
+
+/**
  * Best-effort client IP extraction from a Next.js request.
  * Vercel populates x-forwarded-for; falls back to x-real-ip; "unknown"
  * means the limiter buckets all anonymous traffic together (safe default).
