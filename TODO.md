@@ -354,8 +354,10 @@ No code risk; do alongside 6.1.
 
 - `app/(marketing)/legal/privacy/page.tsx`: list each processor with its country (Neon in the US
   today). The list names the processors but no countries.
-- DPDP page: name a grievance contact (person or role) and a response time. It currently promises
-  acknowledgement in 72 hours and completion in 30 days with nobody assigned.
+- ~~DPDP page: name a grievance contact.~~ Done 2026-12-15: a role, "Grievance Officer", at
+  hello@awaazdo.store and the support phone (`GrievanceContact`, constants in
+  `lib/business-contact.ts`); acknowledge in 72 hours, answer in 30 days. Someone has to read
+  hello@ for data requests (subject "Data request") within those times.
 - Add `docs/runbooks/BREACH_NOTIFICATION.md`: who decides, who is told, and by when.
 - **Verify:** every processor in the privacy page matches an integration that is actually enabled
   in production env.

@@ -30,3 +30,18 @@ export const BUSINESS_ADDRESS_LINES = [
   "Laxmi Nagar, Kondapur",
   "Hyderabad, Telangana 500084",
 ] as const;
+
+/**
+ * DPDP grievance contact: the Rules ask us to publish who answers a person's
+ * questions about their data. A role, not a named person (decided 2026-12-15),
+ * reached through the support inbox and phone above. Shown by
+ * components/legal/GrievanceContact.tsx on /legal/dpdp-rights and linked from the
+ * Privacy Policy. The times are what /legal/dpdp-rights promises; the Rules allow
+ * at most 90 days to resolve a grievance.
+ */
+export const GRIEVANCE_OFFICER_TITLE = "Grievance Officer";
+export const GRIEVANCE_EMAIL = SUPPORT_EMAIL;
+export const GRIEVANCE_ACK_HOURS = 72;
+export const GRIEVANCE_ANSWER_DAYS = 30;
+/** Pre-filled subject, so a data request stands out in the shared inbox. */
+export const GRIEVANCE_EMAIL_SUBJECT = "Data request";
