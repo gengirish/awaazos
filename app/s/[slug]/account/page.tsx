@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
-import { CustomerProfile, CustomerSignOut } from "@/components/storefront/CustomerProfile";
+import { CustomerDeleteAccount, CustomerProfile, CustomerSignOut } from "@/components/storefront/CustomerProfile";
 import { CustomerSignIn } from "@/components/storefront/CustomerSignIn";
 import { OrderAgainButton } from "@/components/storefront/OrderAgainButton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -21,6 +21,7 @@ import { orderStatusLabel, type StatusTone } from "@/lib/storefront-order";
 import { cn } from "@/lib/utils";
 import { storeThemeAttribute } from "@/lib/store-theme";
 import { BRAND_NAME } from "@/lib/brand";
+import { BUYER_PRIVACY_HREF, BUYER_PRIVACY_LINK_TEXT } from "@/lib/buyer-privacy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -65,7 +66,7 @@ const TONE_CLASS: Record<StatusTone, string> = {
 export default async function StorefrontAccountPage(
   props: {
     params: Promise<{ slug: string }>;
-    searchParams: Promise<{ login?: string }>;
+    searchParams: Promise<{ login?: string; deleted?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -143,6 +144,11 @@ export default async function StorefrontAccountPage(
             <h2 id="signin-heading" className="sr-only">
               Sign in
             </h2>
+            {searchParams.deleted === "1" ? (
+              <p role="status" className="mb-4 rounded-xl bg-muted px-3 py-2 text-sm text-foreground">
+                Your account is deleted. You can still order as a guest.
+              </p>
+            ) : null}
             {searchParams.login === "expired" ? (
               <Notice role="alert" className="mb-4 rounded-xl">
                 That sign-in link has expired or was already used. Enter your email for a new one.
@@ -262,8 +268,28 @@ export default async function StorefrontAccountPage(
             <div className="flex justify-center">
               <CustomerSignOut />
             </div>
+
+            <section aria-labelledby="delete-heading" className="border-t border-border/60 pt-6">
+              <h2 id="delete-heading" className="font-display text-base font-bold text-awaaz-charcoal">
+                Delete your account
+              </h2>
+              <p className="mb-2 mt-1 text-sm text-muted-foreground">
+                Deletes your sign-in and saved details. Orders you have placed stay with the store.
+              </p>
+              <CustomerDeleteAccount accountPath={accountPath} brandName={BRAND_NAME} />
+            </section>
           </>
         )}
+
+        {/* DPDP notice: the sign-in form collects an email, the profile a phone and address (lib/buyer-privacy.ts). */}
+        <p className="text-center text-sm text-muted-foreground">
+          <a
+            href={BUYER_PRIVACY_HREF}
+            className="inline-flex min-h-11 items-center rounded-lg px-2 font-semibold text-primary underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            {BUYER_PRIVACY_LINK_TEXT}
+          </a>
+        </p>
       </main>
     </div>
   );

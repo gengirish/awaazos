@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 14 December 2026</p>
+      <p>Last updated: 15 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -72,12 +72,37 @@ export default function PrivacyPage() {
         <li>To improve speech recognition, order understanding, and product reliability.</li>
       </ul>
 
-      <h2>Buyers&apos; data and sellers</h2>
+      <h2 id="buyers" className="scroll-mt-20">If you order from a store</h2>
       <p>
-        When you order from a store, the seller sees the details you give at checkout so they can prepare, deliver,
-        and settle your order. They may contact you, for example on WhatsApp, about that order. How a seller uses
-        your details outside {BRAND_NAME} is up to that seller. A seller never sees another store&apos;s customers.
+        Each store on {BRAND_NAME} is its own business. When you order from one, that store decides how your details
+        are used for your order and is responsible for them: under India&apos;s DPDP Act it is the Data Fiduciary. We
+        run the store&apos;s checkout and keep your details for it, as its Data Processor, and use them only to run{" "}
+        {BRAND_NAME} for that store (our <Link href="/legal/terms">Terms</Link> bind us to this).
       </p>
+      <ul>
+        <li>
+          <strong>What the store gets, and why:</strong> your name and phone number, and for a delivery your address, so
+          it can prepare, hand over or deliver your order, settle the payment, and contact you about the order, for
+          example on WhatsApp. A rider the store sends for a delivery sees your name, phone number and address until
+          the order is delivered.
+        </li>
+        <li>
+          <strong>Who sees it:</strong> that store&apos;s staff. A store never sees another store&apos;s customers, and
+          we never sell your details or use them to advertise to you. How a store uses your details outside{" "}
+          {BRAND_NAME} is up to that store.
+        </li>
+        <li>
+          <strong>How long:</strong> your order stays in the store&apos;s records while the store uses {BRAND_NAME}, and
+          is deleted with the store. Bills may be kept for up to 7 years for tax.
+        </li>
+        <li>
+          <strong>Your rights:</strong> to see, correct or delete the details on your orders, ask the store you ordered
+          from. If you signed in to a store, you can change your saved details or delete your account yourself on that
+          store&apos;s My orders page. Deleting your account removes your sign-in and saved details for every store; it
+          does not remove orders you have already placed, which stay with each store. If a store doesn&apos;t answer
+          you, write to us at the address below and we will take it up with the store.
+        </li>
+      </ul>
 
       <h2>PII and model providers</h2>
       <p>

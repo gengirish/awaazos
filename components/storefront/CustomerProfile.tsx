@@ -1,11 +1,13 @@
 "use client";
 
-import { Loader2, LogOut } from "lucide-react";
+import { Loader2, LogOut, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
 import { ADDRESS_LINE_MAX, LANDMARK_MAX, LOCALITY_MAX } from "@/lib/delivery-address";
 import { formatIndianMobile, normaliseIndianMobile } from "@/lib/phone";
 
@@ -229,5 +231,74 @@ export function CustomerSignOut({ variant = "button" }: { variant?: "button" | "
       <LogOut className="h-4 w-4" aria-hidden="true" />
       Sign out
     </button>
+  );
+}
+
+/**
+ * "Delete my account" for a signed-in buyer (DELETE /api/s/customer/profile).
+ * Deletes the sign-in and saved details for every store; orders already placed
+ * stay with each store, details included (the route's header says why). On
+ * success it reloads the account page signed out, with `?deleted=1` so the page
+ * can say it worked.
+ */
+export function CustomerDeleteAccount({ accountPath, brandName }: { accountPath: string; brandName: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/s/customer/profile", { method: "DELETE" });
+      if (res.ok || res.status === 401) {
+        // 401: already gone (another tab). Either way the page should show signed out.
+        router.replace(`${accountPath}?deleted=1`);
+        router.refresh();
+        return;
+      }
+      setError(
+        res.status === 429
+          ? "Too many tries. Please wait a while and try again."
+          : "Couldn't delete your account. Please try again.",
+      );
+    } catch {
+      setError("Couldn't reach the server. Check your connection and try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={busy}
+        aria-busy={busy}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-destructive hover:bg-destructive/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 disabled:opacity-60"
+      >
+        {busy ? (
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        ) : (
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        )}
+        {busy ? "Deleting…" : "Delete my account"}
+      </button>
+      {error ? (
+        <Notice tone="danger" role="alert">
+          {error}
+        </Notice>
+      ) : null}
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Delete your account?"
+        description={`This deletes your sign-in and saved details for every store on ${brandName}. Orders you have already placed stay with the store you ordered from, with the name, phone number and address you gave. To have those removed, ask that store.`}
+        confirmLabel="Delete account"
+        onConfirm={remove}
+      />
+    </div>
   );
 }
