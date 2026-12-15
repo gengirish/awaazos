@@ -94,6 +94,21 @@ test.describe("public surfaces", () => {
     });
   }
 
+  test("the DPDP page names the Grievance Officer and how fast it answers", async ({ page }) => {
+    await page.goto("/legal/dpdp-rights");
+    const heading = page.getByRole("heading", { level: 2, name: "Grievance Officer" });
+    await expect(heading).toHaveAttribute("id", "grievance-officer");
+    // The block under the heading, not the site footer's email link.
+    await expect(page.locator('#grievance-officer ~ p a[href^="mailto:"]').first()).toHaveAttribute(
+      "href",
+      "mailto:hello@awaazdo.store?subject=Data%20request",
+    );
+    await expect(page.getByText(/within 72 hours and answer it within 30 days/)).toBeVisible();
+    // The Privacy Policy points people there.
+    await page.goto("/legal/privacy");
+    await expect(page.locator('a[href="/legal/dpdp-rights#grievance-officer"]').first()).toBeVisible();
+  });
+
   test("contact page shows how to reach us and sends the form", async ({ page }) => {
     // The real route emails our inbox: answer it here so the test sends nothing.
     let posted: Record<string, string> | null = null;

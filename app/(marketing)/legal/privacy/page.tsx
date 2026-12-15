@@ -155,7 +155,8 @@ export default function PrivacyPage() {
       <p>
         You can download a copy of your data yourself in Settings (Download my data, under Account), delete your
         account there (Delete account), or request access, correction, export, or deletion of your personal data by
-        contacting support. See <Link href="/legal/dpdp-rights">DPDP Rights</Link> for how.
+        writing to our Grievance Officer. See <Link href="/legal/dpdp-rights#grievance-officer">DPDP Rights</Link> for
+        how, and how fast we answer.
       </p>
       <p>
         A store owner&apos;s download includes their buyers&apos; names, phone numbers and delivery addresses from the
@@ -164,6 +165,10 @@ export default function PrivacyPage() {
       </p>
 
       <h2>Contact</h2>
+      <p>
+        Questions and complaints about your personal data go to our Grievance Officer: details on{" "}
+        <Link href="/legal/dpdp-rights#grievance-officer">DPDP Rights</Link>.
+      </p>
       <BusinessDetails />
     </>
   );

@@ -89,6 +89,11 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   `lib/account-deletion.ts`. Vendors that have another OWNER are kept. There is no
   "retain but scrub contact details" path. A new Blob upload path must start with
   the vendor id under a prefix `storeBlobPrefixes()` lists.
+- Grievance contact (DPDP Rules): a role, "Grievance Officer", not a named person
+  (decided 2026-12-15), at `GRIEVANCE_EMAIL` (= `SUPPORT_EMAIL`) and the support
+  phone, shown by `components/legal/GrievanceContact.tsx` on `/legal/dpdp-rights#grievance-officer`.
+  Promised: acknowledge in 72 hours, answer in 30 days (`GRIEVANCE_ACK_HOURS` /
+  `GRIEVANCE_ANSWER_DAYS`; the Rules' ceiling is 90). Change the constants, not page text.
 - Buyers: a signed-in buyer deletes their own account on `/s/[slug]/account`
   (`DELETE /api/s/customer/profile`). Orders keep the buyer's details, which are
   the store's records (the store is the Data Fiduciary for them, we are its
