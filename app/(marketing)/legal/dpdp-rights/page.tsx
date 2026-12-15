@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { SupportEmailLink } from "@/components/legal/SupportEmailLink";
 import { BRAND_NAME } from "@/lib/brand";
@@ -12,7 +13,7 @@ export default function DpdpRightsPage() {
   return (
     <>
       <h1>DPDP Rights (India)</h1>
-      <p>Last updated: 14 December 2026</p>
+      <p>Last updated: 15 December 2026</p>
       <p>
         If you are a data principal under India’s Digital Personal Data Protection (DPDP) framework, you can exercise
         your rights with {BRAND_NAME}.
@@ -42,6 +43,15 @@ export default function DpdpRightsPage() {
           its {BRAND_NAME} plan. You can also ask for erasure by email.
         </li>
       </ul>
+
+      <h2>If you ordered from a store</h2>
+      <p>
+        The store you ordered from is responsible for the details on your order, so ask that store first to see,
+        correct or delete them. If you signed in to the store, you can change your saved details or delete your
+        account yourself on its My orders page. If a store doesn&apos;t answer you, email <SupportEmailLink /> and we
+        will take it up with the store. More in the{" "}
+        <Link href="/legal/privacy#buyers">Privacy Policy, under If you order from a store</Link>.
+      </p>
 
       <h2>Processing timelines</h2>
       <p>

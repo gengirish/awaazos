@@ -370,17 +370,22 @@ Buyers' full details are included (decided 2026-12-14, written down in `CLAUDE.m
   another way yet; build a Blob-link download if one ever does (watch `dsr_export_too_large`).
 - **Open:** payment screenshots and photo files are not in the ZIP, only photo addresses.
 
-### 6.4 Buyers cannot delete their account
+### 6.4 Buyers: notice and account deletion (done 2026-12-15)
 
-- **Buyer erasure.** A storefront buyer (`Customer`, `/s/[slug]/account`) can read and edit their
-  profile (`app/api/s/customer/profile/route.ts`) but not delete it. Add a delete that removes the
-  `Customer`, its sessions and login tokens, and scrubs name, phone, address and email from their
-  past `Transaction` rows while keeping the bill for the vendor's accounts. IP rate-limited like
-  every other `/api/s/**` write.
+- **Notice.** Checkout names the store, says which details it gets and why, and links to the
+  Privacy Policy's buyers' section (`lib/buyer-privacy.ts`); the account page links there too. The
+  Terms now carry the processor clause ("Buyers' personal data"): the store is the Data Fiduciary,
+  we are its processor.
+- **Buyer erasure.** `/s/[slug]/account` → Delete my account → `DELETE /api/s/customer/profile`
+  deletes the `Customer`, its sessions and sign-in links. **Decided 2026-12-15: account only.** Past
+  orders keep the buyer's name, phone and address (they are the store's records); the buyer asks the
+  store to remove them.
+- **Open: sellers have no way to remove a buyer's details from an order.** The Privacy Policy tells
+  buyers to ask the store, and the Terms say we help; today that means a manual database edit by us.
+  Add a "Remove buyer details" action on a finished order on `/orders` (blank name, phone, address,
+  note, and the receipt's `deliveredTo`; keep the bill).
 - **Retention: built.** The daily Vercel Cron `GET /api/cron/retention` (09:05 IST) deletes in the
   request, with no worker (`lib/retention-server.ts`). Left: check one run in production logs.
-- **Verify:** e2e that a deleted buyer's past order still shows on the vendor's board with the
-  contact fields empty.
 
 ### 6.5 Move the database closer (speed, not compliance)
 

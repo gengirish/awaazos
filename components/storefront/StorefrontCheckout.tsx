@@ -1,6 +1,19 @@
 "use client";
 
-import { AlertCircle, Clock, Gift, Loader2, MapPin, Minus, Plus, ShieldCheck, ShoppingBag, Smartphone, Tag } from "lucide-react";
+import {
+  AlertCircle,
+  Clock,
+  Gift,
+  Loader2,
+  LockKeyhole,
+  MapPin,
+  Minus,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Smartphone,
+  Tag,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -49,6 +62,7 @@ import {
 } from "@/lib/storefront-order";
 import { cn } from "@/lib/utils";
 import { BRAND_NAME } from "@/lib/brand";
+import { BUYER_PRIVACY_HREF, BUYER_PRIVACY_LINK_TEXT, buyerDetailsNotice } from "@/lib/buyer-privacy";
 
 /**
  * Shared buyer-side checkout pieces for the public storefront, used by both
@@ -1336,6 +1350,22 @@ export function CheckoutSheet(props: CheckoutSheetProps) {
             <p className="flex items-start gap-2.5 px-1 text-sm leading-snug text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span>You pay {storeName || "the store"} directly. {BRAND_NAME} never holds your money.</span>
+            </p>
+            {/* DPDP notice where the details are given (lib/buyer-privacy.ts). A new tab keeps the sheet's form. */}
+            <p className="flex items-start gap-2.5 px-1 text-sm leading-snug text-muted-foreground">
+              <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>
+                {buyerDetailsNotice(storeName, fulfilment === "DELIVERY")}{" "}
+                <a
+                  href={BUYER_PRIVACY_HREF}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-semibold text-primary underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  {BUYER_PRIVACY_LINK_TEXT}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </span>
             </p>
           </ResponsiveDialogBody>
 

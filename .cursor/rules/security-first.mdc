@@ -88,3 +88,8 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   `lib/account-deletion.ts`. Vendors that have another OWNER are kept. There is no
   "retain but scrub contact details" path. A new Blob upload path must start with
   the vendor id under a prefix `storeBlobPrefixes()` lists.
+- Buyers: a signed-in buyer deletes their own account on `/s/[slug]/account`
+  (`DELETE /api/s/customer/profile`). Orders keep the buyer's details, which are
+  the store's records (the store is the Data Fiduciary for them, we are its
+  processor: Terms, "Buyers' personal data"); a buyer asks the store to remove them.
+  Checkout shows the notice from `lib/buyer-privacy.ts`.

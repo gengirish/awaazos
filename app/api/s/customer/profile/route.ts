@@ -2,23 +2,32 @@ import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { getCurrentCustomer } from "@/lib/customer-auth";
+import { CUSTOMER_SESSION_COOKIE, getCurrentCustomer, sessionCookieOptions } from "@/lib/customer-auth";
 import { ADDRESS_LINE_MAX, isValidPincode, LANDMARK_MAX, LOCALITY_MAX, normalisePincode } from "@/lib/delivery-address";
 import { prisma } from "@/lib/prisma";
-import { makeLimiter, tooManyRequests } from "@/lib/ratelimit";
+import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { indianPhoneE164 } from "@/lib/zod-drops";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * GET / PATCH /api/s/customer/profile — the signed-in buyer's own profile.
+ * GET / PATCH / DELETE /api/s/customer/profile — the signed-in buyer's own profile.
  *
  * Scoped by the session alone: the customer id comes from the `awz_cust`
  * cookie, never from the request, so a buyer can only read/write themselves.
  * Email is the login identity and is not editable here.
  *
- * PII: name / phone / address are never logged.
+ * DELETE removes the buyer's account ("Delete my account" on /s/[slug]/account):
+ * the Customer row, and with it (database cascade) its sessions and sign-in
+ * links. Orders keep their name, phone and address, which belong to each
+ * store's records: `Transaction.customerId` is set to null, so the orders stop
+ * showing under "My orders" and nothing else changes (decided 2026-12-15; a
+ * buyer who wants an order's details removed asks that store). One account
+ * serves every store, so this deletes it for all of them. IP rate-limited like
+ * every /api/s/** write.
+ *
+ * PII: name / phone / address / email are never logged.
  */
 
 const optionalText = (max: number) =>
@@ -47,6 +56,7 @@ const patchSchema = z.object({
 });
 
 const writeLimit = makeLimiter({ name: "customer-profile", windowMs: 60_000, max: 20 });
+const deleteLimit = makeLimiter({ name: "customer-delete", windowMs: 60 * 60_000, max: 10 });
 
 const PROFILE_SELECT = {
   id: true,
@@ -109,6 +119,33 @@ export async function PATCH(req: Request) {
     console.error(
       JSON.stringify({
         event: "customer_profile_patch_failed",
+        error: err instanceof Error ? err.name : "unknown",
+        code: (err as { code?: unknown } | null)?.code ?? null,
+      }),
+    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const rl = await deleteLimit.check(getClientIp(req));
+    if (!rl.ok) return tooManyRequests(rl, "customer-delete");
+
+    const customer = await getCurrentCustomer();
+    if (!customer) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+
+    // deleteMany, not delete: a second tap racing the first finds nothing and still succeeds.
+    await prisma.customer.deleteMany({ where: { id: customer.id } });
+    console.log(JSON.stringify({ event: "customer_account_deleted" }));
+
+    const res = NextResponse.json({ success: true });
+    res.cookies.set(CUSTOMER_SESSION_COOKIE, "", { ...sessionCookieOptions(new Date(0)), maxAge: 0 });
+    return res;
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "customer_account_delete_failed",
         error: err instanceof Error ? err.name : "unknown",
         code: (err as { code?: unknown } | null)?.code ?? null,
       }),
