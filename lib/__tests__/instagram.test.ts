@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { instagramProfileUrl, normaliseInstagramHandle } from "@/lib/instagram";
+import { instagramDmUrl, instagramProfileUrl, normaliseInstagramHandle } from "@/lib/instagram";
 
 describe("normaliseInstagramHandle", () => {
   it("stores a bare lower-case handle", () => {
@@ -37,5 +37,18 @@ describe("instagramProfileUrl", () => {
     expect(instagramProfileUrl(null)).toBeNull();
     expect(instagramProfileUrl("")).toBeNull();
     expect(instagramProfileUrl("ammas/../x")).toBeNull();
+  });
+});
+
+describe("instagramDmUrl", () => {
+  it("opens a DM thread with a stored handle", () => {
+    expect(instagramDmUrl("ammas.kitchen")).toBe("https://ig.me/m/ammas.kitchen");
+  });
+
+  it("is null for a missing or malformed stored value", () => {
+    expect(instagramDmUrl(null)).toBeNull();
+    expect(instagramDmUrl("")).toBeNull();
+    expect(instagramDmUrl("@Ammas")).toBeNull();
+    expect(instagramDmUrl("ammas/../x")).toBeNull();
   });
 });
