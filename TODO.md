@@ -358,7 +358,14 @@ No code risk; do alongside 6.1.
   hello@awaazdo.store and the support phone (`GrievanceContact`, constants in
   `lib/business-contact.ts`); acknowledge in 72 hours, answer in 30 days. Someone has to read
   hello@ for data requests (subject "Data request") within those times.
-- Add `docs/runbooks/BREACH_NOTIFICATION.md`: who decides, who is told, and by when.
+- ~~Add `docs/runbooks/BREACH_NOTIFICATION.md`.~~ Done 2026-12-16: the 6 h CERT-In and 72 h Board clock,
+  containment per secret, who to tell (a store tells its buyers and we help, by decision) and notice
+  templates; the Privacy Policy says what we do (`#breach`). Its open items, left:
+  - CERT-In wants logs of every system kept 180 days in India; Vercel keeps hours to a day, abroad.
+  - Send CERT-In our Point of Contact (Annexure II of the 2022 Directions).
+  - A `PAYMENT_KEYS_ENCRYPTION_KEY` rotation script (`lib/secret-box.ts` has one key, no key id).
+  - A bulk notice sender and an admin "sign out this user"; the runbook uses SQL meanwhile.
+  - Confirm the Data Protection Board's channel for breach intimations before 13 May 2027.
 - **Verify:** every processor in the privacy page matches an integration that is actually enabled
   in production env.
 

@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 15 December 2026</p>
+      <p>Last updated: 16 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -149,6 +149,18 @@ export default function PrivacyPage() {
         pre-orders and settings, but cannot change anything. Support never sees buyers&apos; names, full phone numbers,
         addresses, UPI reference numbers or payment screenshots; it sees only the last 4 digits of a buyer&apos;s phone.
         Every look is recorded and shown to the owner.
+      </p>
+
+      <h2 id="breach" className="scroll-mt-20">If there is a data breach</h2>
+      <p>
+        If someone gets at personal data we hold without permission, or it is lost or changed by mistake, we act at
+        once to stop it, and we tell the people affected without delay: what happened, what it may mean for them,
+        what we are doing about it, what they can do to protect themselves, and who to contact. We also report it to
+        the Data Protection Board of India and to CERT-In, India&apos;s cyber security agency, as the law requires.
+      </p>
+      <p>
+        If it affects a store&apos;s buyers, we tell that store straight away and help it tell its buyers. If you
+        have an account with that store, you may hear from us by email on the store&apos;s behalf.
       </p>
 
       <h2>Your rights</h2>

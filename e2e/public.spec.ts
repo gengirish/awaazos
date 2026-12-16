@@ -109,6 +109,14 @@ test.describe("public surfaces", () => {
     await expect(page.locator('a[href="/legal/dpdp-rights#grievance-officer"]').first()).toBeVisible();
   });
 
+  test("the Privacy Policy says what happens after a data breach", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "If there is a data breach" });
+    await expect(heading).toHaveAttribute("id", "breach");
+    await expect(page.getByText(/Data Protection Board of India and to CERT-In/)).toBeVisible();
+    await expect(page.getByText(/we tell that store straight away and help it tell its buyers/)).toBeVisible();
+  });
+
   test("contact page shows how to reach us and sends the form", async ({ page }) => {
     // The real route emails our inbox: answer it here so the test sends nothing.
     let posted: Record<string, string> | null = null;
