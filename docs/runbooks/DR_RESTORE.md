@@ -36,5 +36,6 @@
 
 - Capture incident timeline and restore timestamp.
 - Mark any potentially missing records after restore window.
-- Notify impacted users if legally/contractually required.
+- If orders or other personal data were lost, that is a personal data breach (loss of availability): follow
+  [`BREACH_NOTIFICATION.md`](BREACH_NOTIFICATION.md).
 

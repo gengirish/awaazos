@@ -33,7 +33,7 @@ describe("staticSitemapEntries", () => {
     expect(byPath.get("/")).toEqual(BUILT);
     expect(byPath.get("/pricing")).toEqual(BUILT);
     expect(byPath.get("/contact")).toEqual(BUILT);
-    expect(byPath.get("/legal/privacy")?.toISOString()).toBe("2026-12-14T18:30:00.000Z");
+    expect(byPath.get("/legal/privacy")?.toISOString()).toBe("2026-12-15T18:30:00.000Z");
     expect([...byPath.values()].every((v) => v instanceof Date)).toBe(true);
   });
 

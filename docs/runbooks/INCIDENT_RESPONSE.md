@@ -8,6 +8,9 @@
 
 ## First 10 minutes
 
+If personal data may have been seen, copied, changed or lost (a leaked secret counts), also follow
+[`BREACH_NOTIFICATION.md`](BREACH_NOTIFICATION.md) from now: the CERT-In report is due within 6 hours.
+
 1. Acknowledge alert and create incident thread.
 2. Capture timestamp, impacted routes, and current deploy SHA.
 3. Check:
