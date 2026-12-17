@@ -122,6 +122,8 @@ export type CreateDemoStoreOptions = {
   demoExpiresAt?: Date;
   /** Clock for tests (rate-limit window, sample-order back-dating). */
   now?: Date;
+  /** Creates per actor in 24 h. Default DEMO_CREATES_PER_DAY; the public /try flow (one actor) sets its own. */
+  dailyCap?: number;
 };
 
 export async function createDemoStore(
@@ -141,7 +143,7 @@ export async function createDemoStore(
   const recent = await prisma.demoAuditLog.count({
     where: { action: "create", actor, createdAt: { gt: new Date(now.getTime() - DAY_MS) } },
   });
-  if (recent >= DEMO_CREATES_PER_DAY) throw new DemoStoreError(429, "rate_limited");
+  if (recent >= (opts.dailyCap ?? DEMO_CREATES_PER_DAY)) throw new DemoStoreError(429, "rate_limited");
 
   for (let attempt = 0; attempt < 8; attempt++) {
     try {

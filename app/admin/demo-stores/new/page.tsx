@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { DemoStoreForm } from "@/components/admin/DemoStoreForm";
+import { GenerateDemoStoreCard } from "@/components/admin/GenerateDemoStoreCard";
 import { env } from "@/lib/env";
 import { painReelLinks } from "@/lib/pain-reels";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
@@ -32,7 +33,9 @@ export default async function NewDemoStorePage() {
           it. Nothing is sent to the seller, and payments always go to demo@upi.
         </p>
       </header>
-      <main id="main" className="mx-auto max-w-3xl">
+      <main id="main" className="mx-auto max-w-3xl space-y-8">
+        <GenerateDemoStoreCard />
+        <h2 className="font-display text-xl font-bold text-foreground">Or enter the details yourself</h2>
         <DemoStoreForm
           senderName={senderName}
           senderIsFounder={senderIsFounder}

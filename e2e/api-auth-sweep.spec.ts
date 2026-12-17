@@ -30,6 +30,7 @@ const PUBLIC: { prefix: string; why: string }[] = [
   { prefix: "/api/d/", why: "rider link, keyed on riderToken (delivery-riders.spec.ts)" },
   { prefix: "/api/survey", why: "public seller survey (owner-survey.spec.ts)" },
   { prefix: "/api/contact", why: "public contact form, emails our inbox (public.spec.ts)" },
+  { prefix: "/api/try-store", why: "instant demo store, Turnstile + IP limit instead of a session; 404 while off (try-store.spec.ts)" },
   { prefix: "/api/health", why: "liveness" },
   { prefix: "/api/ready", why: "readiness" },
   { prefix: "/api/webhooks/", why: "HMAC instead of a session (webhooks-machine-auth.spec.ts)" },

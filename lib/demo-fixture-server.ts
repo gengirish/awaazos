@@ -17,7 +17,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 import { rupeesToPaise } from "@/lib/currency";
-import { fixtureMenuItems, type DemoFixture, type DemoFixtureItem } from "@/lib/demo-fixture";
+import { fixtureMenuItems, type DemoFixture, type DemoFixtureItem, type DemoFixtureOffer } from "@/lib/demo-fixture";
 import { istToUtc, ymdToDbDate } from "@/lib/drops-time";
 import { loadMenuCreateContext, prepareMenuItemCreate } from "@/lib/menu-create";
 import { storeHandleProblem } from "@/lib/store-handle";
@@ -83,7 +83,8 @@ export type ApplyDemoFixtureResult = {
   itemsUpdated: number;
   itemsSwitchedOff: number;
   dropId: string;
-  offerId: string;
+  /** Null when the fixture has no gift, so no plan. */
+  offerId: string | null;
 };
 
 export async function applyDemoFixture(
@@ -152,7 +153,7 @@ export async function applyDemoFixture(
           category: item.category,
           description: item.description,
           emoji: item.emoji,
-          imageUrl: item.imageUrl,
+          imageUrl: item.imageUrl || null,
           isAvailable: true,
           showOnline: item.showOnline,
         };
@@ -175,7 +176,7 @@ export async function applyDemoFixture(
             showOnline: item.showOnline,
             description: item.description,
           });
-          const row = await tx.menuItem.create({ data: { ...data, imageUrl: item.imageUrl }, select: { id: true } });
+          const row = await tx.menuItem.create({ data: { ...data, imageUrl: item.imageUrl || null }, select: { id: true } });
           idByName.set(item.name, row.id);
           itemsCreated++;
         }
@@ -224,37 +225,11 @@ export async function applyDemoFixture(
         });
       }
 
-      // ── The plan: "2+ → free <gift>", matched by name ──────────────────
-      const giftId = idByName.get(f.gift.name)!;
-      const eligibleItemIds = f.everyday.map((i) => idByName.get(i.name)!);
-      const offerData = {
-        description: f.offer.description,
-        eligibility: "ITEMS" as const,
-        eligibleItemIds,
-        eligibleTag: null,
-        minQty: f.offer.minQty,
-        requiredTag: null,
-        requiredTagQty: 0,
-        discountType: "FREE_ITEM" as const,
-        percentBps: 0,
-        freeItemId: giftId,
-        freeItemQty: 1,
-        // Free items are online only, and a drop's gift must be one of its own items: menu orders only.
-        onMenuOrders: true,
-        onDrops: false,
-        onPos: false,
-        dropIds: [],
-        isActive: true,
-        startsAt: null,
-        endsAt: null,
-      };
-      const foundOffer = await tx.offer.findFirst({
-        where: { vendorId: vendor.id, name: f.offer.name },
-        select: { id: true },
-      });
-      const offer = foundOffer
-        ? await tx.offer.update({ where: { id: foundOffer.id, vendorId: vendor.id }, data: offerData, select: { id: true } })
-        : await tx.offer.create({ data: { vendorId: vendor.id, name: f.offer.name, ...offerData }, select: { id: true } });
+      // ── The plan: "2+ → free <gift>", matched by name (none when the fixture has no gift) ──
+      const offerId =
+        f.gift && f.offer
+          ? await writeFixtureOffer(tx, vendor.id, f.offer, idByName.get(f.gift.name)!, f.everyday.map((i) => idByName.get(i.name)!))
+          : null;
 
       return {
         slug,
@@ -263,9 +238,44 @@ export async function applyDemoFixture(
         itemsUpdated,
         itemsSwitchedOff: off.count,
         dropId: drop.id,
-        offerId: offer.id,
+        offerId,
       };
     },
     { timeout: 30_000 },
   );
+}
+
+async function writeFixtureOffer(
+  tx: Prisma.TransactionClient,
+  vendorId: string,
+  offer: DemoFixtureOffer,
+  giftId: string,
+  eligibleItemIds: string[],
+): Promise<string> {
+  const offerData = {
+    description: offer.description,
+    eligibility: "ITEMS" as const,
+    eligibleItemIds,
+    eligibleTag: null,
+    minQty: offer.minQty,
+    requiredTag: null,
+    requiredTagQty: 0,
+    discountType: "FREE_ITEM" as const,
+    percentBps: 0,
+    freeItemId: giftId,
+    freeItemQty: 1,
+    // Free items are online only, and a drop's gift must be one of its own items: menu orders only.
+    onMenuOrders: true,
+    onDrops: false,
+    onPos: false,
+    dropIds: [],
+    isActive: true,
+    startsAt: null,
+    endsAt: null,
+  };
+  const found = await tx.offer.findFirst({ where: { vendorId, name: offer.name }, select: { id: true } });
+  const row = found
+    ? await tx.offer.update({ where: { id: found.id, vendorId }, data: offerData, select: { id: true } })
+    : await tx.offer.create({ data: { vendorId, name: offer.name, ...offerData }, select: { id: true } });
+  return row.id;
 }
