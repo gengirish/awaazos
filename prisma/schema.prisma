@@ -94,6 +94,7 @@ model Vendor {
   ownerSurveyResponse    OwnerSurveyResponse?
   supportAccessGrants    SupportAccessGrant[]
   affiliateReferral      AffiliateReferral?
+  selfServeDemo          SelfServeDemo?
 
   @@index([slug])
   @@index([referredByVendorId])
@@ -923,6 +924,21 @@ enum DemoArchiveReason {
   stale
   duplicate
   test
+}
+
+// A demo store a member of the public made at /try (lib/try-store.ts). No account owns it: the
+// creator holds a random token (httpOnly cookie), and only its SHA-256 is kept here, so the store can
+// be kept by whoever made it. Its prices are suggestions until the seller edits them. The row goes
+// with the store (expiry and retention delete the store); claiming the store keeps it.
+model SelfServeDemo {
+  vendorId         String   @id
+  vendor           Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  creatorTokenHash String   @unique @db.Char(64)
+  // The /try picker choice: kitchen | jewellery | clothing | other
+  category         String   @db.VarChar(20)
+  createdAt        DateTime @default(now())
+
+  @@map("self_serve_demos")
 }
 
 // The outreach facts for one demo store on /admin/demo-stores. No row = nothing

@@ -8,6 +8,7 @@ import { REAL_SALES, istDayStart } from "@/lib/admin-metrics";
 import { type ActivationFunnel, buildActivationFunnel } from "@/lib/activation-funnel";
 import { TIMELINE_DAYS, type Timeline, buildTimeline } from "@/lib/gtm-timeline";
 import { prisma } from "@/lib/prisma";
+import { TRY_ACTOR } from "@/lib/try-store";
 
 /** Undecided bets first, then by deadline; decided ones after, newest decision first. */
 export async function loadBets() {
@@ -49,7 +50,8 @@ export async function loadTimeline(now: Date): Promise<Timeline> {
       select: { paidAt: true, totalPaise: true },
     }),
     prisma.demoAuditLog.findMany({
-      where: { action: "create", createdAt: { gte: start, lt: end } },
+      // Outreach demos only: stores visitors made at /try have their own funnel.
+      where: { action: "create", createdAt: { gte: start, lt: end }, NOT: { actor: TRY_ACTOR } },
       select: { createdAt: true },
     }),
     prisma.transaction.groupBy({ by: ["vendorId"], where: paid, _min: { paidAt: true } }),
@@ -79,7 +81,8 @@ export async function loadTimeline(now: Date): Promise<Timeline> {
 /** Every demo store ever created, whether it was claimed, and whether it then took a paid bill. */
 export async function loadActivation(): Promise<ActivationFunnel> {
   const rows = await prisma.demoAuditLog.findMany({
-    where: { action: { in: ["create", "claim"] }, vendorId: { not: null } },
+    // A /try store's create row is left out, so its later claim never counts here either.
+    where: { action: { in: ["create", "claim"] }, vendorId: { not: null }, NOT: { action: "create", actor: TRY_ACTOR } },
     select: { action: true, vendorId: true },
   });
   const created = [...new Set(rows.filter((r) => r.action === "create").map((r) => r.vendorId!))];

@@ -1,6 +1,6 @@
 ---
 description: Store builder — chat / image → demo store, served over MCP and the admin chat page
-paths: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**"]
+paths: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**","lib/try-store*.ts","app/api/try-store/**","app/api/admin/demo-stores/generate/**","components/admin/GenerateDemoStoreCard.tsx"]
 ---
 
 <!-- Generated from .cursor/rules/store-builder.mdc by scripts/sync-agent-rules.mjs. Edit the source, then re-run. -->
@@ -46,3 +46,20 @@ Code `lib/store-builder/oauth/`, plan `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`.
 - **Opaque, hashed, checked on read**: codes 60 s once, access 1 h, refresh 30 days rotated with family revoke on
   reuse. No timers; `runOAuthRetention` in the daily cron cleans up. Never log a token, code or verifier.
 - Discovery under `app/.well-known/` reads no database and stays outside the middleware matcher.
+
+## Instant demo store (one prompt → store, `docs/TRY_STORE.md`)
+
+A second creation path, separate from drafts: `generateDemoStore` (`lib/try-store-server.ts`; pure rules in
+`lib/try-store.ts`). Public `POST /api/try-store` (behind `TRY_STORE_ENABLED`, Turnstile, 5 per IP a day) and the admin
+card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+) both call it; neither holds rules.
+
+- **It skips approval on purpose, so it can only make a disposable demo**: `isDemo`, `demoExpiresAt` (public
+  `TRY_STORE_TTL_DAYS`, default 7), `demo@upi`, `lib/demo-guard.ts` blocks orders and payments. It never touches a
+  real store, a draft or an approval. Never widen it to that.
+- **Prices are invented, and labelled so** ("suggested prices"): whole rupees, re-validated in `planFromModel`;
+  model output never reaches the database unchecked. Pictures only from the fixed lists, else none.
+- **No contact details anywhere**: the prompt is stripped before the model sees it, and the plan is re-checked.
+  Never log the prompt or IP. A brand-named store is refused.
+- **Caps**: per IP (Upstash), daily stores (`TRY_STORE_DAILY_CAP`, `DemoAuditLog` actor `try`), daily model calls
+  (`TRY_STORE_DAILY_MODEL_CALLS`). Public stores have a `try-` ref and a `SelfServeDemo` row (hashed creator token,
+  `awz_try` cookie); they stay out of the outreach pipeline and the activation funnel.

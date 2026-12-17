@@ -300,6 +300,7 @@ export const MODELS_NOT_EXPORTED: Readonly<Record<string, string>> = {
   DemoAuditLog: "our sales team's records",
   DemoPipeline: "our sales team's records",
   DemoClaimVerification: "our sales team's records",
+  SelfServeDemo: "a scrambled key for the demo link you made, used only to keep that demo",
   CommunityMember: "community listings are public on the community page",
   AffiliateReferral: "our partner programme's records",
   ReferralReward: "our referral records (your refunds are in referral-credits.csv)",

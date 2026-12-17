@@ -16,6 +16,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { TRY_REF_PREFIX } from "@/lib/try-store";
 
 export const DEMO_PIPELINE_LIMIT = 100;
 
@@ -58,6 +59,8 @@ export function listDemoPipeline(onlyVendorIds?: string[]): Promise<DemoPipeline
   return prisma.vendor.findMany({
     where: {
       demoExternalRef: { not: null },
+      // Stores visitors made themselves at /try are not outreach leads (lib/try-store.ts).
+      NOT: { demoExternalRef: { startsWith: TRY_REF_PREFIX } },
       OR: [{ demoPipeline: { is: null } }, { demoPipeline: { is: { deletedAt: null } } }],
       ...(onlyVendorIds ? { id: { in: onlyVendorIds } } : {}),
     },
