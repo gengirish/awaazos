@@ -105,6 +105,18 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
+      <h2 id="children" className="scroll-mt-20">Children</h2>
+      <p>
+        {BRAND_NAME} accounts are for adults: you must be 18 or older to sign up or run a store. We don&apos;t knowingly
+        keep the personal data of anyone under 18 in our own accounts, and if we learn that we do, we delete it.
+      </p>
+      <p>
+        Buyers under 18 should have a parent or guardian place the order. Each store decides whom it sells to and is
+        responsible for its buyers&apos; details, so a parent or guardian who wants a child&apos;s details removed asks
+        the store; if the store doesn&apos;t answer, write to us and we will take it up with the store.
+      </p>
+      <p>We show no ads and don&apos;t track anyone across other websites or apps, children included.</p>
+
       <h2>PII and model providers</h2>
       <p>
         Customer phone numbers, names, addresses, and payment references are never sent to AI or speech-to-text

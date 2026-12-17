@@ -126,6 +126,16 @@ test.describe("public surfaces", () => {
     await expect(page.getByText(/^Sarvam \(speech-to-text; .*\): India\.$/)).toBeVisible();
   });
 
+  test("the Privacy Policy and Terms say accounts are for adults", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "Children" });
+    await expect(heading).toHaveAttribute("id", "children");
+    await expect(page.getByText(/you must be 18 or older to sign up or run a store/)).toBeVisible();
+    await expect(page.getByText(/Buyers under 18 should have a parent or guardian place the order/)).toBeVisible();
+    await page.goto("/legal/terms");
+    await expect(page.getByText(/You must be 18 or older to create an account or run a store/)).toBeVisible();
+  });
+
   test("contact page shows how to reach us and sends the form", async ({ page }) => {
     // The real route emails our inbox: answer it here so the test sends nothing.
     let posted: Record<string, string> | null = null;
