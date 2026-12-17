@@ -18,7 +18,7 @@ export default function TermsPage() {
   return (
     <>
       <h1>Terms of Service</h1>
-      <p>Last updated: 15 December 2026</p>
+      <p>Last updated: 17 December 2026</p>
 
       <h2>Acceptance</h2>
       <p>By using {BRAND_NAME}, you agree to these Terms.</p>
@@ -27,8 +27,9 @@ export default function TermsPage() {
       <p>{BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is provided by:</p>
       <BusinessDetails />
 
-      <h2>Account responsibilities</h2>
+      <h2 id="age" className="scroll-mt-20">Account responsibilities</h2>
       <ul>
+        <li>You must be 18 or older to create an account or run a store on {BRAND_NAME}.</li>
         <li>You are responsible for all activity under your account.</li>
         <li>You must keep login credentials secure and notify us of unauthorized access.</li>
       </ul>
@@ -119,7 +120,8 @@ export default function TermsPage() {
       </ul>
       <p>
         In turn, you use your buyers&apos; details only for their orders and as the law allows, ask for their consent
-        before sending them offers or other marketing, answer their requests about their data, and keep safe any
+        before sending them offers or other marketing, get a parent&apos;s or guardian&apos;s consent where the law
+        requires it before you take a child&apos;s details, answer their requests about their data, and keep safe any
         download of your store&apos;s data, which includes your buyers&apos; names, phone numbers and addresses.
       </p>
 

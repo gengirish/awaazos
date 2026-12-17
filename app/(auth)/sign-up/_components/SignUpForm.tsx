@@ -45,7 +45,7 @@ const FIELDS = ["name", "email", "password", "stallName", "storeHandle", "stallT
 type Field = (typeof FIELDS)[number];
 type FieldErrors = Partial<Record<Field, string>>;
 
-const TERMS_MESSAGE = "Tick the box to agree to the Terms and Privacy Policy.";
+const TERMS_MESSAGE = "Tick the box to confirm you’re 18 or older and agree to the Terms and Privacy Policy.";
 
 // Our own wording for a field the server's schema rejected (zod's is not for sellers).
 const SERVER_FIELD_MESSAGE: Record<Field, string> = {
@@ -482,7 +482,7 @@ export function SignUpForm({
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
               />
               <span>
-                I agree to the{" "}
+                I&apos;m 18 or older and agree to the{" "}
                 <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
                   Terms
                 </Link>{" "}

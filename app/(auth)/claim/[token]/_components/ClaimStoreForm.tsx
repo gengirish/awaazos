@@ -181,6 +181,17 @@ export function ClaimStoreForm({
           <Button type="submit" className="w-full" disabled={submitting || !password || (!hasAccount && (!name.trim() || !confirm))}>
             {submitting ? "Claiming…" : "Claim my store"}
           </Button>
+          <p className="text-xs text-muted-foreground">
+            By claiming, you confirm you&apos;re 18 or older and agree to the{" "}
+            <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/legal/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </form>
       </CardContent>
     </Card>
