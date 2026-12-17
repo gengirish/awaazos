@@ -54,6 +54,8 @@ export const SIGNED_IN_SECTIONS: ReadonlySet<string> = new Set([
   // app/claim-store: a signed-in merchant verifies and claims a store-builder demo store
   // (lib/demo-claim-verify-server.ts). The page 404s unless the store is still claimable.
   "claim-store",
+  // app/partner: a partner's own page (lib/affiliate.ts rule 10). 404s for an account with no partner.
+  "partner",
 ]);
 
 export function isSignedInSection(pathname: string): boolean {
@@ -86,6 +88,8 @@ export function isPublicPath(pathname: string): boolean {
   // Platform-admin invite links (/admin-invite/<token>). Same rule: the page
   // shows nothing unless the token matches an unused, unexpired AdminInvite.
   if (pathname.startsWith("/admin-invite/")) return true;
+  // A partner's sign-in links (/partner-invite/<token>, lib/partner-login-server.ts). Same rule.
+  if (pathname.startsWith("/partner-invite/")) return true;
   if (pathname === "/pricing" || pathname.startsWith("/pricing/")) return true;
   // The public seller survey: it collects answers and shows nothing back.
   if (pathname === "/survey") return true;

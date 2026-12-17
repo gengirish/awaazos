@@ -35,6 +35,7 @@ const PUBLIC: { prefix: string; why: string }[] = [
   { prefix: "/api/ready", why: "readiness" },
   { prefix: "/api/webhooks/", why: "HMAC instead of a session (webhooks-machine-auth.spec.ts)" },
   { prefix: "/api/admin-invite", why: "invite token instead of a session; /accept needs one (checked below)" },
+  { prefix: "/api/partner-invite", why: "partner sign-in link token instead of a session; /accept needs one (checked below, partner-page.spec.ts)" },
   { prefix: "/api/demo-claim", why: "claim token instead of a session" },
   { prefix: "/api/vendor/payments/razorpay/callback", why: "OAuth redirect target, state-checked" },
   { prefix: "/api/vendor/payments/razorpay/connect", why: "browser navigation: sends a signed-out seller to sign-in (checked below)" },
@@ -116,6 +117,8 @@ test.describe("API auth sweep", () => {
     const anon = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
     const res = await anon.post("/api/admin-invite/accept", { data: { token: "x".repeat(40) } });
     expect(res.status()).toBe(401);
+    const partner = await anon.post("/api/partner-invite/accept", { data: { token: "x".repeat(40) } });
+    expect(partner.status()).toBe(401);
 
     const connect = await anon.get("/api/vendor/payments/razorpay/connect", { maxRedirects: 0 });
     expect(connect.status()).toBe(303);
