@@ -27,6 +27,7 @@ import {
   type DemoLanguage,
 } from "@/lib/demo-store-schema";
 import { postPipelineAction } from "@/components/admin/pipeline/pipeline-api";
+import { normaliseInstagramHandle } from "@/lib/instagram";
 import { outreachIntroMessage } from "@/lib/outreach-message";
 import { painReelStoreFor, type PainReelLink } from "@/lib/pain-reels";
 
@@ -107,6 +108,7 @@ type Created = {
   external_ref: string;
   storeName: string;
   phone: string | null;
+  instagram: string | null;
   ownerName: string;
 };
 type Issue = { path?: (string | number)[]; message?: string };
@@ -156,7 +158,8 @@ function profileField(payload: unknown, key: string): string {
  * /admin/demo-stores/new. Builds the internal-API payload in the browser
  * (lib/demo-store-form.ts) or takes a pasted one, then POSTs it to
  * /api/admin/demo-stores, which validates it in full again. Once built, it
- * offers the first WhatsApp message to the seller (lib/outreach-message.ts).
+ * offers the first message to the seller (lib/outreach-message.ts) on WhatsApp,
+ * or on Instagram when a handle was given.
  * `senderName` is the signed-in admin's name, for that message.
  */
 export function DemoStoreForm({
@@ -254,6 +257,7 @@ export function DemoStoreForm({
         external_ref: ref,
         storeName: profileField(payload, "name"),
         phone: profileField(payload, "display_phone") || null,
+        instagram: normaliseInstagramHandle(profileField(payload, "instagram")) || null,
         ownerName,
       });
     } catch {
@@ -316,6 +320,7 @@ export function DemoStoreForm({
             onOpen={() => void postPipelineAction(created.external_ref, { action: "sent" }).catch(() => undefined)}
             reels={reels}
             reelStore={painReelStoreFor(DEMO_CATEGORIES[form.category])}
+            instagram={created.instagram}
           />
         </section>
         <div className="flex flex-wrap gap-3 border-t pt-4">
