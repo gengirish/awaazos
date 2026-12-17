@@ -46,7 +46,7 @@ export function PartnerInviteForm(props: Props) {
         return;
       }
       if (!acceptedTerms) {
-        setError("Tick the box to agree to the Terms and Privacy Policy.");
+        setError("Tick the box to confirm you’re 18 or older and agree to the Terms and Privacy Policy.");
         return;
       }
     }
@@ -172,7 +172,7 @@ export function PartnerInviteForm(props: Props) {
                   disabled={submitting}
                 />
                 <span>
-                  I agree to the{" "}
+                  I&apos;m 18 or older and agree to the{" "}
                   <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
                     Terms
                   </Link>{" "}

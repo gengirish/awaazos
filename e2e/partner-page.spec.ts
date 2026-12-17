@@ -96,7 +96,7 @@ test.describe("partner page", () => {
     await partner.getByLabel("Email").fill(email);
     await partner.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
     await partner.getByLabel("Confirm password").fill(E2E_PASSWORD);
-    await partner.getByLabel(/I agree to the/).check();
+    await partner.getByLabel(/18 or older and agree to the/).check();
     await partner.getByRole("button", { name: "Create my account" }).click();
 
     await partner.waitForURL((u) => u.pathname === "/partner", { timeout: 45_000 });
