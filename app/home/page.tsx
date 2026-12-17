@@ -6,6 +6,7 @@ import { AuthError, requirePlatformRole, requireVendorRole } from "@/lib/rbac";
 import { BRAND_NAME } from "@/lib/brand";
 
 const ADMIN_HOME_PATH = "/admin/demo-stores";
+const PARTNER_HOME_PATH = "/partner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,9 +41,20 @@ export default async function HomePage() {
     });
   } catch (e) {
     if (!(e instanceof AuthError)) throw e;
-    destination = (await isPlatformAdmin()) ? ADMIN_HOME_PATH : "/sign-in";
+    destination = (await isPlatformAdmin()) ? ADMIN_HOME_PATH : (await isPartner()) ? PARTNER_HOME_PATH : "/sign-in";
   }
   redirect(destination);
+}
+
+/** A partner's account (lib/affiliate.ts rule 10) has no store either; it lands on their page. */
+async function isPartner(): Promise<boolean> {
+  try {
+    const { user } = await requirePlatformRole("USER");
+    return (await prisma.affiliate.findUnique({ where: { userId: user.id }, select: { id: true } })) !== null;
+  } catch (e) {
+    if (e instanceof AuthError) return false;
+    throw e;
+  }
 }
 
 /**

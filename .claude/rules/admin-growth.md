@@ -131,8 +131,15 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   ≥ ₹500 and ≤ payable, rechecked under a row lock; one UTR per partner (rule 8).
 - Partners are archived, never deleted (rule 9, `archivedAt`, `POST`/`DELETE …/[id]/archive`): refused while anything
   is payable or held; an archived partner owed money again shows on the main list until paid.
-- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. Partners have no login and no PAN/bank
-  fields yet (phase 2).
+- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. No PAN/bank fields yet.
+- **The partner's own page, `/partner`** (rule 10, `lib/partner-login-server.ts`): an ordinary account linked by
+  `Affiliate.userId` (one each way). Linked only through a single-use sign-in link a SUPER_ADMIN makes on the card
+  (`POST`/`DELETE /api/admin/affiliates/[id]/login`; SHA-256 on the row, 7 days, a new one voids the old). Redeemed on
+  `/partner-invite/<token>` (public; `POST /api/partner-invite` makes a store-less account, `…/accept` links the
+  signed-in one; a dead link never says whether an email has an account). `/partner` reads only the signed-in
+  account's partner (`loadPartnerDashboard`): links + QR + Reel links, balance, payouts, and per store only name,
+  dates and `partnerStoreStatus`, never contacts, orders, plan or amounts; no partner → 404. `/home` sends a store-less
+  partner there. No loading.tsx under `app/partner`.
 
 ## Internal demo stores (founder outreach)
 

@@ -7,6 +7,7 @@ import {
   DeleteAffiliatePayout,
 } from "@/components/admin/AffiliateActions";
 import { AffiliateForm } from "@/components/admin/AffiliateForm";
+import { AffiliateLoginControls } from "@/components/admin/AffiliateLoginControls";
 import { AffiliatePayoutForm } from "@/components/admin/AffiliatePayoutForm";
 import { PartnerSummary } from "@/components/admin/affiliate-field";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -248,6 +249,17 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
           <PartnerSummary>Record a payout</PartnerSummary>
           <div className="pt-2">
             <AffiliatePayoutForm partnerId={p.id} payablePaise={p.balance.payablePaise} todayIst={todayIst} />
+          </div>
+        </details>
+        <details>
+          <PartnerSummary>Partner page login{p.login ? "" : " (none)"}</PartnerSummary>
+          <div className="pt-2">
+            <AffiliateLoginControls
+              partnerId={p.id}
+              name={p.name}
+              loginEmail={p.login?.email ?? null}
+              linkExpiresAt={p.loginLinkExpiresAt?.toISOString() ?? null}
+            />
           </div>
         </details>
         <details>

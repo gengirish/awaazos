@@ -11,6 +11,7 @@ import {
   affiliateBalance,
   affiliateCreateSchema,
   affiliateFieldErrors,
+  affiliateLinkTo,
   affiliatePayoutSchema,
   affiliateTermsText,
   affiliateUpdateSchema,
@@ -25,6 +26,8 @@ import {
   normalisePartnerPhone,
   partnerHasMoneyDue,
   partnerOnMainList,
+  partnerStoreStatus,
+  plausiblePartnerLinkToken,
   payoutBelowMinimumText,
   payoutBlock,
   payoutOverPayableText,
@@ -406,5 +409,34 @@ describe("archive (D6, rule 9)", () => {
     expect(partnerOnMainList({ archivedAt: at, balance: bal(0, 0) })).toBe(false);
     expect(partnerOnMainList({ archivedAt: at, balance: bal(0, 500) })).toBe(true);
     expect(partnerOnMainList({ archivedAt: at, balance: bal(500, 0) })).toBe(true);
+  });
+});
+
+describe("the partner's page (rule 10)", () => {
+  it("shows a store's billing state without its plan", () => {
+    expect(partnerStoreStatus({ kind: "paid", plan: "PRO" })).toBe("paying");
+    expect(partnerStoreStatus({ kind: "trial", endsAt: new Date() })).toBe("trial");
+    expect(partnerStoreStatus({ kind: "locked", since: new Date() })).toBe("not_paying");
+    expect(partnerStoreStatus({ kind: "free" })).toBe("not_paying");
+  });
+
+  it("builds a link that lands on a Reel and survives /go/'s own check", () => {
+    const link = affiliateLinkTo("priya", "/v/orders_scattered");
+    expect(link).toBe("/go/priya?to=/v/orders_scattered");
+    const to = new URL(link, "https://awaazdo.store").searchParams.get("to");
+    expect(safeAffiliateRedirect(to)).toBe("/v/orders_scattered");
+  });
+
+  it("encodes a landing path that isn't plain", () => {
+    const link = affiliateLinkTo("priya", "/pricing?x=1&y=2");
+    expect(new URL(link, "https://awaazdo.store").searchParams.get("to")).toBe("/pricing?x=1&y=2");
+  });
+
+  it("only looks up sign-in link tokens that could be ours", () => {
+    expect(plausiblePartnerLinkToken("a".repeat(32))).toBe(true);
+    expect(plausiblePartnerLinkToken("Ab_-".repeat(8))).toBe(true);
+    expect(plausiblePartnerLinkToken("short")).toBe(false);
+    expect(plausiblePartnerLinkToken("a".repeat(257))).toBe(false);
+    expect(plausiblePartnerLinkToken(`${"a".repeat(20)}/../x`)).toBe(false);
   });
 });
