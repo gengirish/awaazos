@@ -97,6 +97,12 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   Protection Board without delay and in detail within 72, every person affected; no harm
   threshold). A store tells its buyers and we help (decided 2026-12-15). The Privacy Policy's
   `#breach` section promises this: change both together.
+- Processors: the Privacy Policy (`#processors`) lists every company that gets personal data,
+  with its country (checked 2026-12-17: Vercel functions `iad1`, public photos Blob `iad1`, payment
+  screenshots and store-builder Blobs `bom1`, Neon `aws-us-east-1`, Upstash Mumbai, mail on Zoho India).
+  It lists only what production uses: before a new provider, region or key goes live (OpenAI, Groq,
+  fal, Sentry, Fly workers and Cloudflare Turnstile for `/api/try-store` are not live), add it with
+  its country, in the same PR.
 - Buyers: a signed-in buyer deletes their own account on `/s/[slug]/account`
   (`DELETE /api/s/customer/profile`). Orders keep the buyer's details, which are
   the store's records (the store is the Data Fiduciary for them, we are its

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { BUSINESS_NAME, BusinessDetails } from "@/components/legal/BusinessDetails";
 import { BRAND_FORMER_NAME, BRAND_NAME } from "@/lib/brand";
+import { SUPPORT_EMAIL } from "@/lib/business-contact";
 
 export const metadata: Metadata = {
   title: `Privacy Policy — ${BRAND_NAME}`,
@@ -13,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 16 December 2026</p>
+      <p>Last updated: 17 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -113,27 +114,40 @@ export default function PrivacyPage() {
         Phone alerts carry the bill number, amount, and item count, never the buyer&apos;s name or contact details.
       </p>
 
-      <h2>Data processors</h2>
+      <h2 id="processors" className="scroll-mt-20">Data processors and where they are</h2>
+      <p>
+        These companies process personal data for us, each only for the job named. The country is where the data is
+        stored or handled.
+      </p>
       <ul>
-        <li>Vercel (hosting, and storage for store and product photos and, privately, payment screenshots)</li>
-        <li>Neon (PostgreSQL database)</li>
-        <li>Upstash Redis / Fly.io (rate limits, queues, and workers)</li>
         <li>
-          Anthropic, Sarvam, OpenAI, and (when enabled) Groq for AI / speech-to-text
-          processing. For OpenAI, we operate under a Zero-Data-Retention agreement: voice
-          clips are processed in-memory and discarded immediately, not stored or used for
-          model training. Groq is invoked only as a fallback when the primary provider is
-          unavailable.
+          Vercel (hosting): United States. The app runs in Washington, D.C., and pages reach you through Vercel&apos;s
+          network, which has points worldwide, including Mumbai. Store and product photos are stored in the United
+          States; payment screenshots and photos sent to build a store are stored privately in India (Mumbai).
         </li>
-        <li>fal (AI images, when a seller asks for one; only the seller&apos;s description is sent)</li>
+        <li>Neon (the database that holds accounts, stores, menus and orders): United States.</li>
+        <li>Upstash Redis (rate limits and background jobs): India (Mumbai).</li>
+        <li>
+          Anthropic (AI that reads voice orders and builds menus and stores; it gets the words spoken and the menu,
+          never buyers&apos; details): United States.
+        </li>
+        <li>Sarvam (speech-to-text; it gets only the audio and its language): India.</li>
         <li>
           Razorpay ({BRAND_NAME} subscriptions; and, for sellers who connect their own Razorpay account, the buyer&apos;s
-          online payment to that seller)
+          online payment to that seller): India.
         </li>
-        <li>AgentMail (email delivery)</li>
-        <li>Browser push services from Google, Apple, and Mozilla (phone alerts, for devices that turn them on)</li>
-        <li>Sentry (error monitoring, if enabled)</li>
+        <li>AgentMail (sending email): United States.</li>
+        <li>Zoho Mail (our inbox, {SUPPORT_EMAIL}, including data requests): India.</li>
+        <li>
+          Browser push services from Google, Apple, and Mozilla (phone alerts, for devices that turn them on): United
+          States.
+        </li>
       </ul>
+      <p>
+        Some of these companies are outside India, mostly in the United States. Indian law allows this except to
+        countries the Government of India restricts; if it restricts one we use, we will move that data. We add a
+        company to this list before it gets any personal data.
+      </p>
 
       <h2>Retention</h2>
       <ul>
