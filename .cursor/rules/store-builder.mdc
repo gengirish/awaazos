@@ -1,6 +1,6 @@
 ---
 description: Store builder — chat / image → demo store, served over MCP and the admin chat page
-globs: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**","lib/try-store*.ts","app/api/try-store/**","app/api/admin/demo-stores/generate/**","components/admin/GenerateDemoStoreCard.tsx"]
+globs: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**","lib/try-store*.ts","app/api/try-store/**","app/api/admin/demo-stores/generate/**","components/admin/GenerateDemoStoreCard.tsx","app/(marketing)/try/**","components/try/**","lib/try-funnel.ts"]
 alwaysApply: false
 ---
 
@@ -62,3 +62,8 @@ card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+
 - **Caps**: per IP (Upstash), daily stores (`TRY_STORE_DAILY_CAP`, `DemoAuditLog` actor `try`), daily model calls
   (`TRY_STORE_DAILY_MODEL_CALLS`). Public stores have a `try-` ref and a `SelfServeDemo` row (hashed creator token,
   `awz_try` cookie); they stay out of the outreach pipeline and the activation funnel.
+- **The `/try` page** (`app/(marketing)/try`, `components/try/`) only explains the server's rules; it holds none.
+  It 404s with the flag off, like the route, and stays its own route so `/` doesn't carry the form or Turnstile.
+  Turnstile needs `challenges.cloudflare.com` in the CSP's script-src and frame-src (`next.config.mjs`). The store
+  not-found page offers `/try` on every miss while the flag is on, never only on an expired demo.
+- **Funnel counts** (`lib/try-funnel.ts`): an Upstash hash per IST day, event names only, no IP, store or prompt.

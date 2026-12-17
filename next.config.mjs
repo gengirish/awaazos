@@ -12,7 +12,8 @@ const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === "tr
 // is required by Tailwind. Connect-src allowlists every upstream we call.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
+  // Cloudflare Turnstile on /try (components/try/TurnstileWidget.tsx): its script and its iframe.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.razorpay.com https://*.public.blob.vercel-storage.com",
   "font-src 'self' data:",
@@ -22,7 +23,7 @@ const CSP = [
   "worker-src 'self'",
   "manifest-src 'self'",
   "connect-src 'self' https://api.anthropic.com https://api.sarvam.ai https://api.razorpay.com https://*.razorpay.com https://api.gupshup.io https://*.sentry.io",
-  "frame-src https://api.razorpay.com https://*.razorpay.com",
+  "frame-src https://api.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",

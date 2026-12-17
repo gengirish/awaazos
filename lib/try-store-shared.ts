@@ -15,3 +15,43 @@ export const TRY_CATEGORY_LABEL: Record<TryCategory, string> = {
 
 export const TRY_PROMPT_MIN = 10;
 export const TRY_PROMPT_MAX = 600;
+
+/** Stores one IP may make in 24 h (PRD R9); lib/ratelimit.ts tryStoreRateLimit enforces it. */
+export const TRY_PER_IP_PER_DAY = 5;
+
+/** The example descriptions /try offers under the box, per category: tap one to fill it in. */
+export const TRY_EXAMPLES: Record<TryCategory, readonly string[]> = {
+  kitchen: [
+    "I bake eggless cakes and brownies in Kondapur. Chocolate truffle cake ₹650 for 500 g. Orders close Friday.",
+    "Home-style Andhra meals in Vijayawada: veg thali ₹180, chicken biryani ₹250. Order by 10 am for lunch.",
+    "Weekend snack boxes from my kitchen in Pune: chakli ₹220, shankarpali ₹180, besan ladoo ₹300 for 500 g.",
+  ],
+  jewellery: [
+    "Handmade oxidised silver jhumkas and chokers, ₹350 to ₹1,200. New pieces every Sunday.",
+    "Beaded bracelets and anklets made to order in Bengaluru, ₹250 each, ready in 5 days.",
+    "Temple jewellery sets for weddings, ₹1,800 to ₹4,500. Pre-orders close Wednesday.",
+  ],
+  clothing: [
+    "Hand-block printed cotton kurtis, sizes S to XL, ₹1,200 each. Pre-orders close Wednesday.",
+    "Kids' cotton frocks and rompers, 1 to 6 years, ₹550 to ₹800. New batch every month.",
+    "Handloom sarees from Pochampally, ₹3,500 to ₹7,000, with a free fall and pico.",
+  ],
+  other: [
+    "Homemade herbal hair oil ₹450 a bottle and ubtan ₹300, made fresh every week in Hyderabad.",
+    "Hand-poured soy candles in jars, ₹400 each, gift boxes of 3 for ₹1,100. Orders close Thursday.",
+    "Crochet keychains and coasters made to order, ₹150 to ₹600, ready in a week.",
+  ],
+};
+
+/**
+ * What /try shows when POST /api/try-store didn't make a store. Refusals carry their own
+ * `message` (lib/try-store.ts TRY_REFUSAL_MESSAGE); the rest are mapped by status here.
+ */
+export function tryErrorMessage(status: number, body: { error?: string; message?: string }): string {
+  if (typeof body.message === "string" && body.message) return body.message;
+  if (status === 429) return `You've made ${TRY_PER_IP_PER_DAY} demo stores today. Please come back tomorrow.`;
+  if (body.error === "turnstile_failed") return "We couldn't check this browser. Reload the page and try again.";
+  if (status === 400) return "Please check your description and try again.";
+  if (status === 404 || status === 503) return "Making stores isn't available right now. Please try again later.";
+  return "Something went wrong making your store. Please try again.";
+}

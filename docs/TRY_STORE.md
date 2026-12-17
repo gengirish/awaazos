@@ -8,7 +8,9 @@ Rules for agents: `.cursor/rules/store-builder.mdc`, "Instant demo store".
 | Phase | What | State |
 | --- | --- | --- |
 | 1. Generator and API | `generateDemoStore`, `POST /api/try-store` (behind a flag), admin card, creator token, limits, Turnstile, content screen | Built |
-| 2. Frontend and claim | `/try` page, progress steps, Demo banner copy, inline edit, Keep this store, not-found button | Not started |
+| 2a. Page | `/try` page, Turnstile widget, progress steps, refusal messages, not-found button, funnel counts | Built |
+| 2b. Keep | Creator bar on the demo store, Keep this store (sign up or sign in, then the transfer), Share | Not started |
+| 2c. Edit | Inline edit of the store name and the sample prices before keeping | Not started |
 | 3. Pilot | Flag on, `/try` unlinked, 10 known bakers | Not started |
 
 ## How a store is made
@@ -68,14 +70,33 @@ No timers. `demoExpiresAt` is read on every request (`lib/demo-guard.ts` blocks 
 store). The daily retention cron already deletes expired demo stores that have an external ref, which frees the
 slug; `SelfServeDemo` goes with the vendor (cascade).
 
+## The /try page (Phase 2a)
+
+`app/(marketing)/try/page.tsx` (404 while `TRY_STORE_ENABLED` is off, `noindex` until launch) renders
+`components/try/TryStoreForm.tsx`: a category (`RadioOption`), one description with three examples per category
+(`TRY_EXAMPLES`, `lib/try-store-shared.ts`, each checked against the request schema and the prompt screen in
+`lib/__tests__/try-store.test.ts`), the Turnstile widget (`components/try/TurnstileWidget.tsx`, `interaction-only`, a fresh
+token after every submit), then POST and a jump to `/s/<slug>`. The progress steps are paced by time (7 s each): the
+store is made in one request. `tryErrorMessage` maps every non-201 answer to a sentence.
+
+- No `NEXT_PUBLIC_TURNSTILE_SITE_KEY` → the form says making stores isn't available, and stays disabled. The key is
+  inlined at build: redeploy after setting it.
+- CSP: `challenges.cloudflare.com` in script-src and frame-src (`next.config.mjs`).
+- The store not-found page (`app/s/[slug]/not-found.tsx`) shows "Make your own store in a minute" → `/try` on every
+  miss while the flag is on: an expired demo and an unknown slug look the same.
+- Funnel counts (`lib/try-funnel.ts`): `try_page_view` (each `/try` render) and `generate_started` (a well-formed POST
+  inside the IP limit), one Upstash hash per IST day, kept 60 days, no IP or store. `share_tapped` and `claim_started`
+  are defined for 2b. No admin page reads them yet (`readTryFunnel`).
+- Not built: the PRD's fallback to "the category's example store" after a failed generation; the page asks to try again.
+
 ## Phase 2 notes
 
 - **Keep this store:** match a creator token from `awz_try` against `SelfServeDemo.creatorTokenHash`, then
   `transferDemoStore`. A token for someone else's store answers 404. The store-builder merchant verification
   (`lib/demo-claim-verify*.ts`) is skipped for these stores only.
-- Funnel counters (`try_page_view`, `generate_started`, `share_tapped`, `claim_started`) are not built; created
-  stores are counted from `DemoAuditLog` rows with actor `try`.
-- Turnstile widget: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. `/try` is its own route so the `/` bundle does not grow.
+- Created stores are counted from `DemoAuditLog` rows with actor `try`; `share_tapped` and `claim_started` go through
+  `countTryEvent` when 2b builds those buttons.
+- 2b: the 429 message ("come back tomorrow") can then point at keeping a store, as the PRD words it.
 
 ## Env
 

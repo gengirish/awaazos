@@ -11,6 +11,7 @@ import {
   tryStoreRequestSchema,
   TryStoreRefusal,
 } from "@/lib/try-store";
+import { countTryEvent } from "@/lib/try-funnel";
 import { generateDemoStore, tryStoreEnabled, tryStoreTtlDays } from "@/lib/try-store-server";
 import { verifyTurnstile } from "@/lib/turnstile";
 
@@ -46,6 +47,9 @@ export async function POST(req: NextRequest) {
   }
   const parsed = tryStoreRequestSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input", issues: parsed.error.issues }, { status: 400 });
+
+  // A real attempt (inside the IP limit, a well-formed body): the funnel's "generate started".
+  countTryEvent("generate_started");
 
   const human = await verifyTurnstile(parsed.data.turnstileToken, ip);
   if (human === "failed") return NextResponse.json({ error: "turnstile_failed" }, { status: 403 });
