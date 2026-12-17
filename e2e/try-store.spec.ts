@@ -15,4 +15,15 @@ test.describe("instant demo store, switched off", () => {
     });
     expect(res.status()).toBe(404);
   });
+
+  test("/try is a 404 and a store miss offers no /try link", async ({ page }) => {
+    test.skip(process.env.TRY_STORE_ENABLED === "1", "the page is on in this environment");
+    const tryPage = await page.goto("/try");
+    expect(tryPage?.status()).toBe(404);
+
+    const miss = await page.goto("/s/zz-no-such-store-e2e");
+    expect(miss?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "This store isn't available" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /make your own store/i })).toHaveCount(0);
+  });
 });

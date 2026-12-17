@@ -26,6 +26,7 @@ import {
   tryTool,
   tryUserMessage,
 } from "@/lib/try-store";
+import { TRY_CATEGORIES, TRY_EXAMPLES, tryErrorMessage } from "@/lib/try-store-shared";
 
 /** Wednesday 16/12/2026, 10:00 IST. */
 const NOW = new Date("2026-12-16T04:30:00.000Z");
@@ -312,5 +313,31 @@ describe("requests", () => {
       expect(TRY_REFUSAL_MESSAGE[code]).toBeTruthy();
       expect(TRY_REFUSAL_STATUS[code]).toBeGreaterThanOrEqual(400);
     }
+  });
+});
+
+describe("/try examples and error messages (lib/try-store-shared.ts)", () => {
+  it("every example passes the request schema and the prompt screen untouched", () => {
+    for (const category of TRY_CATEGORIES) {
+      expect(TRY_EXAMPLES[category].length).toBeGreaterThanOrEqual(3);
+      for (const prompt of TRY_EXAMPLES[category]) {
+        expect(tryStoreRequestSchema.safeParse({ category, prompt, turnstileToken: "t" }).success).toBe(true);
+        expect(hasContactDetails(prompt)).toBe(false);
+        expect(brandNamed(prompt)).toBeNull();
+        expect(screenPrompt(prompt)).toBe(prompt);
+      }
+    }
+  });
+
+  it("shows a refusal's own message, else one by status", () => {
+    expect(tryErrorMessage(422, { error: "too_vague", message: TRY_REFUSAL_MESSAGE.too_vague })).toBe(
+      TRY_REFUSAL_MESSAGE.too_vague,
+    );
+    expect(tryErrorMessage(429, { error: "rate_limited" })).toBe("You've made 5 demo stores today. Please come back tomorrow.");
+    expect(tryErrorMessage(403, { error: "turnstile_failed" })).toMatch(/check this browser/);
+    expect(tryErrorMessage(503, { error: "unavailable" })).toMatch(/isn't available right now/);
+    expect(tryErrorMessage(404, {})).toMatch(/isn't available right now/);
+    expect(tryErrorMessage(400, { error: "Invalid input" })).toMatch(/check your description/);
+    expect(tryErrorMessage(500, { error: "Internal server error" })).toMatch(/Something went wrong/);
   });
 });

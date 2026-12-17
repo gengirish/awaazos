@@ -42,9 +42,15 @@ import { storeKind, storeVocabulary } from "@/lib/store-vocabulary";
 
 // ─── Picker and templates ───────────────────────────────────────────
 
-import { TRY_CATEGORIES, TRY_PROMPT_MAX, TRY_PROMPT_MIN, type TryCategory } from "@/lib/try-store-shared";
+import {
+  TRY_CATEGORIES,
+  TRY_PER_IP_PER_DAY,
+  TRY_PROMPT_MAX,
+  TRY_PROMPT_MIN,
+  type TryCategory,
+} from "@/lib/try-store-shared";
 
-export { TRY_CATEGORIES, TRY_PROMPT_MAX, TRY_PROMPT_MIN, type TryCategory };
+export { TRY_CATEGORIES, TRY_PER_IP_PER_DAY, TRY_PROMPT_MAX, TRY_PROMPT_MIN, type TryCategory };
 
 /** The fixture templates each picker choice may become; the model picks one. */
 export const TRY_TEMPLATES: Record<TryCategory, readonly [DemoFixtureCategory, ...DemoFixtureCategory[]]> = {
@@ -100,8 +106,6 @@ export function pictureUrl(key: unknown, allowed: readonly string[]): string {
 export const TRY_REF_PREFIX = "try-";
 /** DemoAuditLog actor for every public create; its "create" rows are the global daily cap. */
 export const TRY_ACTOR = "try";
-/** Stores one IP may make in 24 h (PRD R9). */
-export const TRY_PER_IP_PER_DAY = 5;
 
 const promptSchema = z
   .string()
