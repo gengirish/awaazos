@@ -333,7 +333,7 @@ describe("/try examples and error messages (lib/try-store-shared.ts)", () => {
     expect(tryErrorMessage(422, { error: "too_vague", message: TRY_REFUSAL_MESSAGE.too_vague })).toBe(
       TRY_REFUSAL_MESSAGE.too_vague,
     );
-    expect(tryErrorMessage(429, { error: "rate_limited" })).toBe("You've made 5 demo stores today. Please come back tomorrow.");
+    expect(tryErrorMessage(429, { error: "rate_limited" })).toBe("You've made 5 demo stores today. Keep one to carry on, or come back tomorrow.");
     expect(tryErrorMessage(403, { error: "turnstile_failed" })).toMatch(/check this browser/);
     expect(tryErrorMessage(503, { error: "unavailable" })).toMatch(/isn't available right now/);
     expect(tryErrorMessage(404, {})).toMatch(/isn't available right now/);

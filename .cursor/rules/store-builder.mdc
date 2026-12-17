@@ -67,3 +67,8 @@ card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+
   Turnstile needs `challenges.cloudflare.com` in the CSP's script-src and frame-src (`next.config.mjs`). The store
   not-found page offers `/try` on every miss while the flag is on, never only on an expired demo.
 - **Funnel counts** (`lib/try-funnel.ts`): an Upstash hash per IST day, event names only, no IP, store or prompt.
+- **Keep this store** (`keepSelfServeDemoStore`, `lib/demo-store.ts`; page `/try/keep/<slug>`, `POST /api/try-store/keep`):
+  the creator token is the proof, so the store-builder merchant check is skipped for these stores only. Anything that
+  isn't the viewer's live /try store is 404. The token row is deleted inside the transaction (a second keep finds
+  nothing), then the verified-claim transfer runs (`claimVerifiedDemoStore`, audit actor `try:<userId>`). Never let
+  the keep path take a store without a matching token, and never widen it to outreach or store-builder demos.

@@ -90,7 +90,8 @@ export function isPublicPath(pathname: string): boolean {
   // The public seller survey: it collects answers and shows nothing back.
   if (pathname === "/survey") return true;
   // "Make my demo store" (docs/TRY_STORE.md): no account by design; 404s while TRY_STORE_ENABLED is off.
-  if (pathname === "/try") return true;
+  // Under it: /try/keep/<slug> (404 unless the viewer made that store) and /try/share/<slug> (a counted redirect).
+  if (pathname === "/try" || pathname.startsWith("/try/")) return true;
   // Contact page: our details and a form that emails us (lib/contact-message.ts).
   if (pathname === "/contact") return true;
   // A pain-point Reel's own page (lib/pain-reels.ts): demo films, linked from the landing page.

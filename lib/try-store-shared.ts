@@ -49,9 +49,29 @@ export const TRY_EXAMPLES: Record<TryCategory, readonly string[]> = {
  */
 export function tryErrorMessage(status: number, body: { error?: string; message?: string }): string {
   if (typeof body.message === "string" && body.message) return body.message;
-  if (status === 429) return `You've made ${TRY_PER_IP_PER_DAY} demo stores today. Please come back tomorrow.`;
+  if (status === 429) return `You've made ${TRY_PER_IP_PER_DAY} demo stores today. Keep one to carry on, or come back tomorrow.`;
   if (body.error === "turnstile_failed") return "We couldn't check this browser. Reload the page and try again.";
   if (status === 400) return "Please check your description and try again.";
   if (status === 404 || status === 503) return "Making stores isn't available right now. Please try again later.";
   return "Something went wrong making your store. Please try again.";
+}
+
+/** What /try/keep shows when POST /api/try-store/keep didn't keep the store. */
+export function keepErrorMessage(status: number, body: { error?: string; reason?: string }): string {
+  switch (body.error) {
+    case "email_in_use":
+      return "There's already an account with this email. Sign in to add this store to it.";
+    case "not_allowed":
+      return "This account can't keep a store. Sign in with your own account.";
+    case "weak_password":
+      return body.reason || "Choose a stronger password.";
+    case "signed_out":
+      return "You've been signed out. Sign in again to add this store.";
+    case "not_found":
+      return "This store can't be kept from here. It may have expired, been kept already, or been made on another phone.";
+  }
+  if (status === 400) return "Check your name, email and password, and tick the Terms box.";
+  if (status === 429) return "Too many tries from this connection. Please wait a few minutes and try again.";
+  if (status === 404) return "Keeping stores isn't available right now. Please try again later.";
+  return "Something went wrong keeping your store. Please try again.";
 }
