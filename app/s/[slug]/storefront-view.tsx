@@ -28,6 +28,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { ItemPhoto } from "@/components/storefront/ItemPhoto";
+import { TryStoreBanner } from "@/components/try/TryStoreBanner";
 import { CartHubProvider } from "@/components/storefront/CartHub";
 import { DropOrder, type BuyerPrefill, type DropOrderItem } from "@/components/storefront/DropOrder";
 import { MenuOrder, type MenuOrderCategory } from "@/components/storefront/MenuOrder";
@@ -107,6 +108,8 @@ import { dropDetailFacts, menuDetailFacts } from "@/lib/item-detail";
 import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
 import { dropItemStock, stockBadgeText, storefrontStock, type StorefrontStock } from "@/lib/storefront-stock";
 import { viewerIsStoreStaff } from "@/lib/storefront-viewer";
+import { viewerMadeTryStore } from "@/lib/try-store-creator";
+import { tryStoreEnabled } from "@/lib/try-store-server";
 import { buildUpiCollectLink } from "@/lib/upi";
 import { storeBackgroundStyle } from "@/lib/store-background";
 import { storeThemeAttribute } from "@/lib/store-theme";
@@ -256,6 +259,9 @@ export const loadStorefront = cache(async (slug: string) => {
       name: true,
       isDemo: true,
       demoExpiresAt: true, // set = a store-builder demo store, which the merchant can claim (/claim-store)
+      // Set = made by a visitor at /try (docs/TRY_STORE.md). The hash is compared with the
+      // viewer's own cookie on the server to offer "Keep this store"; it is never rendered.
+      selfServeDemo: { select: { creatorTokenHash: true } },
       city: true,
       state: true,
       stallType: true,
@@ -997,7 +1003,7 @@ export async function StorefrontView(props: {
         },
       )
     : [];
-  const [dropViews, customer, isStaff, ratings, orderedCounts] = await Promise.all([
+  const [dropViews, customer, isStaff, ratings, orderedCounts, tryCreator] = await Promise.all([
     buildDropViews(
       pageDrops,
       now,
@@ -1018,6 +1024,10 @@ export async function StorefrontView(props: {
           menuItems.map((i) => i.id),
           now,
         ),
+    // A /try store's maker (their own cookie) gets "Keep this store"; while /try is on only.
+    vendor.isDemo && vendor.selfServeDemo && tryStoreEnabled()
+      ? viewerMadeTryStore(vendor.selfServeDemo.creatorTokenHash)
+      : false,
   ]);
   const orderedTextOf = (menuItemId: string) => orderedBadgeText(orderedCounts.get(menuItemId));
   // A buyer arriving, for the order leak map on /admin/metrics (lib/store-views.ts):
@@ -1147,7 +1157,9 @@ export async function StorefrontView(props: {
         Skip to items
       </a>
 
-      {vendor.isDemo ? (
+      {vendor.isDemo && vendor.selfServeDemo ? (
+        <TryStoreBanner slug={vendor.slug} isCreator={tryCreator} canKeep={tryStoreEnabled()} />
+      ) : vendor.isDemo ? (
         <p className="relative z-10 bg-awaaz-charcoal px-4 py-2 text-center text-xs font-medium text-white">
           This is a demo store. Ordering is off and no payment is taken.
           {/* Store-builder demo stores (demoExpiresAt set) can be claimed by the real merchant after a check. */}

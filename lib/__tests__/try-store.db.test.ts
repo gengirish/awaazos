@@ -31,6 +31,10 @@ vi.mock("@/lib/store-builder/model-client", () => ({
   }),
 }));
 
+// The keep route reads the session only in "signed_in" mode; these tests use "new". Auth.js itself
+// doesn't load under Vitest.
+vi.mock("@/lib/auth", () => ({ auth: async () => null }));
+
 const NOW = new Date("2026-12-16T04:30:00.000Z");
 const PROMPT = "I make eggless cakes and brownies in Kondapur, orders by Friday";
 
@@ -61,6 +65,8 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
   let server: typeof import("@/lib/try-store-server");
   let pipeline: typeof import("@/lib/admin-demo-stores");
   let route: typeof import("@/app/api/try-store/route");
+  let demoStore: typeof import("@/lib/demo-store");
+  let keepRoute: typeof import("@/app/api/try-store/keep/route");
   const ownerEmail = `try-owner-${Date.now()}@example.test`;
 
   beforeAll(async () => {
@@ -74,6 +80,8 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
     server = await import("@/lib/try-store-server");
     pipeline = await import("@/lib/admin-demo-stores");
     route = await import("@/app/api/try-store/route");
+    demoStore = await import("@/lib/demo-store");
+    keepRoute = await import("@/app/api/try-store/keep/route");
   });
 
   beforeEach(() => {
@@ -94,8 +102,10 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
       select: { id: true },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendors.map((v) => v.id) } } });
-    await prisma.demoAuditLog.deleteMany({ where: { OR: [{ actor: "try" }, { actor: "admin:test" }] } });
-    await prisma.user.deleteMany({ where: { email: ownerEmail } });
+    await prisma.demoAuditLog.deleteMany({
+      where: { OR: [{ actor: "try" }, { actor: "admin:test" }, { actor: { startsWith: "try:" } }] },
+    });
+    await prisma.user.deleteMany({ where: { OR: [{ email: ownerEmail }, { email: { startsWith: "try-keep-" } }] } });
     await prisma.$disconnect();
   });
 
@@ -255,6 +265,123 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
       const res = await post();
       expect(res.status).toBe(422);
       expect(await res.json()).toMatchObject({ error: "too_vague" });
+    });
+  });
+
+  describe("Keep this store (keepSelfServeDemoStore, POST /api/try-store/keep)", () => {
+    const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+    const email = (tag: string) => `try-keep-${tag}-${Date.now()}@example.test`;
+    const PASSWORD = "Brownie-batch-42";
+
+    async function made(name: string, now = NOW) {
+      fake.outputs.push(goodOutput(name));
+      const r = await server.generateDemoStore({ category: "kitchen", prompt: PROMPT }, { kind: "public" }, { now });
+      return { slug: r.slug, ref: r.externalRef, token: r.creatorToken! };
+    }
+    const KEEP_NOW = new Date(NOW.getTime() + 60 * 60 * 1000);
+
+    it("a new account keeps its own store: owner, trial, no expiry, token spent", async () => {
+      const s = await made("Kept By Asha Bakes");
+      const asha = email("asha");
+      const kept = await demoStore.keepSelfServeDemoStore(
+        { slug: s.slug, creatorTokenHashes: [sha("b".repeat(43)), sha(s.token)], account: { kind: "new", name: "Asha", email: asha.toUpperCase(), password: PASSWORD } },
+        KEEP_NOW,
+      );
+      expect(kept).toEqual({ slug: s.slug, email: asha });
+
+      const v = await prisma.vendor.findUniqueOrThrow({
+        where: { slug: s.slug },
+        include: { staff: { include: { user: { select: { email: true } } } }, selfServeDemo: true },
+      });
+      expect(v.isDemo).toBe(false);
+      expect(v.demoExpiresAt).toBeNull();
+      expect(v.ownerName).toBe("Asha");
+      expect(v.email).toBe(asha);
+      expect(v.onboardingDone).toBe(false);
+      expect(v.trialEndsAt!.getTime()).toBeGreaterThanOrEqual(KEEP_NOW.getTime() + 30 * 24 * 60 * 60 * 1000);
+      expect(v.staff.map((m) => [m.user.email, m.role])).toEqual([[asha, "OWNER"]]);
+      expect(v.selfServeDemo).toBeNull();
+      const claim = await prisma.demoAuditLog.findFirstOrThrow({ where: { externalRef: s.ref, action: "claim" } });
+      expect(claim.actor).toMatch(/^try:/);
+
+      // Kept already: the same token proves nothing now.
+      await expect(
+        demoStore.keepSelfServeDemoStore(
+          { slug: s.slug, creatorTokenHashes: [sha(s.token)], account: { kind: "new", name: "Asha", email: email("again"), password: PASSWORD } },
+          KEEP_NOW,
+        ),
+      ).rejects.toMatchObject({ status: 404, code: "not_found" });
+    });
+
+    it("someone else's token, no token, or an expired store is the same 404", async () => {
+      const s = await made("Not Yours Bakes");
+      const other = await made("Other Maker Bakes");
+      const account = { kind: "new" as const, name: "Ravi", email: email("ravi"), password: PASSWORD };
+      for (const [hashes, now] of [
+        [[sha(other.token)], KEEP_NOW],
+        [[], KEEP_NOW],
+        [[sha(s.token)], new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000)],
+      ] as const) {
+        await expect(demoStore.keepSelfServeDemoStore({ slug: s.slug, creatorTokenHashes: hashes, account }, now)).rejects.toMatchObject({
+          status: 404,
+          code: "not_found",
+        });
+      }
+      expect(await prisma.user.findUnique({ where: { email: account.email } })).toBeNull();
+      expect((await prisma.vendor.findUniqueOrThrow({ where: { slug: s.slug } })).isDemo).toBe(true);
+    });
+
+    it("refuses a taken email, a weak password and the demo account, keeping nothing", async () => {
+      const s = await made("Refusals Bakes");
+      const taken = email("taken");
+      await prisma.user.create({ data: { email: taken, name: "Taken", role: "USER" } });
+      const keep = (account: import("@/lib/demo-store").KeepAccount) =>
+        demoStore.keepSelfServeDemoStore({ slug: s.slug, creatorTokenHashes: [sha(s.token)], account }, KEEP_NOW);
+
+      await expect(keep({ kind: "new", name: "T", email: taken, password: PASSWORD })).rejects.toMatchObject({ status: 409, code: "email_in_use" });
+      await expect(keep({ kind: "new", name: "T", email: email("weak"), password: "password" })).rejects.toMatchObject({
+        status: 400,
+        code: "weak_password",
+      });
+      await expect(keep({ kind: "new", name: "T", email: ownerEmail, password: PASSWORD })).rejects.toMatchObject({ status: 409 });
+      await expect(keep({ kind: "signed_in", userId: "x", name: null, email: ownerEmail })).rejects.toMatchObject({
+        status: 409,
+        code: "not_allowed",
+      });
+      expect(await prisma.selfServeDemo.count({ where: { vendor: { slug: s.slug } } })).toBe(1);
+    });
+
+    it("a signed-in account keeps it under its own name", async () => {
+      const s = await made("Signed In Bakes");
+      const user = await prisma.user.create({ data: { email: email("meera"), name: "Meera", role: "USER" } });
+      await demoStore.keepSelfServeDemoStore(
+        { slug: s.slug, creatorTokenHashes: [sha(s.token)], account: { kind: "signed_in", userId: user.id, name: user.name, email: user.email } },
+        KEEP_NOW,
+      );
+      const staff = await prisma.staffMember.findMany({ where: { vendor: { slug: s.slug } }, select: { userId: true, role: true } });
+      expect(staff).toEqual([{ userId: user.id, role: "OWNER" }]);
+    });
+
+    it("the route: 404 while off or without the maker's cookie, 200 and awz_vendor with it", async () => {
+      // Made now, so the route's own clock is inside the store's 7 days.
+      const s = await made("Route Kept Bakes", new Date());
+      const post = (cookie?: string) =>
+        keepRoute.POST(
+          new NextRequest("http://localhost:3000/api/try-store/keep", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.10", ...(cookie ? { cookie } : {}) },
+            body: JSON.stringify({ mode: "new", slug: s.slug, name: "Lata", email: email("lata"), password: PASSWORD, acceptedTerms: true }),
+          }),
+        );
+
+      expect((await post(`awz_try=${s.token}`)).status).toBe(404);
+      process.env.TRY_STORE_ENABLED = "1";
+      expect((await post()).status).toBe(404);
+      expect((await post(`awz_try=${"c".repeat(43)}`)).status).toBe(404);
+      const res = await post(`awz_try=${"c".repeat(43)}.${s.token}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ data: { slug: s.slug } });
+      expect(res.headers.get("set-cookie") ?? "").toContain(`awz_vendor=${s.slug}`);
     });
   });
 });
