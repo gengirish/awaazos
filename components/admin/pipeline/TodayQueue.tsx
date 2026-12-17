@@ -3,6 +3,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  Instagram,
   MessageCircle,
   MoreHorizontal,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import {
   SNOOZE_DAYS,
   templateKindFor,
 } from "@/lib/demo-pipeline";
+import { instagramDmUrl } from "@/lib/instagram";
 import { withReelLink } from "@/lib/outreach-message";
 import { formatIndianMobile } from "@/lib/phone";
 
@@ -185,10 +187,11 @@ function QueueCard({
     name.trim() !== (item.contactName ?? "") ||
     email.trim().toLowerCase() !== (item.contactEmail ?? "");
   const canArchive = item.facts.isDemo;
+  const hasInstagram = instagramDmUrl(item.instagram) !== null;
 
-  const send = async () => {
+  const send = async (channel: "whatsapp" | "instagram" = "whatsapp") => {
     if (blockedOnEmail) return;
-    if (await handlers.open(item, text)) handlers.markSent(item, true);
+    if (await handlers.open(item, text, channel)) handlers.markSent(item, true);
   };
 
   useEffect(() => {
@@ -196,6 +199,7 @@ function QueueCard({
       if (!shortcutsAllowed(e)) return;
       const key = e.key.toLowerCase();
       if (key === "s") void send();
+      else if (key === "i" && hasInstagram) void send("instagram");
       else if (key === "z") handlers.snooze(item);
       else if (key === "a" && canArchive) handlers.archive(item);
       else if (key === "j") onNext();
@@ -311,6 +315,9 @@ function QueueCard({
           {item.phone
             ? `Opens your WhatsApp with a chat to ${formatIndianMobile(item.phone)}. Nothing is sent until you tap send.`
             : "Add phone: none saved, so WhatsApp will ask which chat. Nothing is sent until you tap send."}
+          {hasInstagram
+            ? ` The Instagram button copies the message (Instagram can't fill it in) and opens a chat with @${item.instagram} for you to paste.`
+            : ""}
           {needsClaimLink(text)
             ? " A new claim link goes where {claimUrl} is, is emailed to them too, and voids any earlier link."
             : ""}
@@ -342,6 +349,18 @@ function QueueCard({
           <MessageCircle aria-hidden className="size-4" />
           Send <kbd className="hidden text-xs opacity-80 md:inline">S</kbd>
         </Button>
+        {hasInstagram ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={blockedOnEmail}
+            onClick={() => void send("instagram")}
+          >
+            <Instagram aria-hidden className="size-4" />
+            Instagram{" "}
+            <kbd className="hidden text-xs opacity-70 md:inline">I</kbd>
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="outline"
