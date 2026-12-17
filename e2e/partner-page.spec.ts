@@ -37,6 +37,7 @@ async function seedStore(request: APIRequestContext, partnerId: string): Promise
       email: `${s.code}@example.com`,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: "E2E Partner Store Owner",
       stallName: s.name,
       storeHandle: s.code,
@@ -97,6 +98,7 @@ test.describe("partner page", () => {
     await partner.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
     await partner.getByLabel("Confirm password").fill(E2E_PASSWORD);
     await partner.getByLabel(/18 or older and agree to the/).check();
+    await partner.getByLabel(/using my name and contact details to run my partner account/).check();
     await partner.getByRole("button", { name: "Create my account" }).click();
 
     await partner.waitForURL((u) => u.pathname === "/partner", { timeout: 45_000 });

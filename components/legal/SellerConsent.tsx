@@ -3,33 +3,34 @@ import Link from "next/link";
 import { BRAND_NAME } from "@/lib/brand";
 
 /**
- * The two things a seller agrees to, worded once for every form that makes an account
- * (sign-up, keeping a /try store, a claim link). Rules in lib/legal-consent.ts.
+ * The two things a person agrees to, worded once for every form that makes an account
+ * (sign-up, keeping a /try store, a claim link, a partner's sign-in link). Rules in lib/legal-consent.ts.
  * The tick's words stay clear of the form's own field labels ("Email", "Phone", "Your name"),
  * so a label lookup finds one field: tests and screen readers both rely on it.
  */
 
 const linkClass = "font-medium text-primary underline";
 
-/** First tick: the Terms. */
-export function TermsConsentText() {
+/** First tick: the Terms. A partner sells nothing, so their line stops at the Terms. */
+export function TermsConsentText({ partner = false }: { partner?: boolean }) {
   return (
     <>
       I&apos;m 18 or older and agree to the{" "}
       <Link href="/legal/terms" target="_blank" rel="noopener" className={linkClass}>
         Terms
       </Link>
-      . I am responsible for what I sell.
+      .{partner ? null : " I am responsible for what I sell."}
     </>
   );
 }
 
-/** Second tick: our use of the seller's own details. */
-export function DetailsConsentText() {
+/** Second tick: our use of the person's own details (a partner's account pays them, it has no store). */
+export function DetailsConsentText({ partner = false }: { partner?: boolean }) {
   return (
     <>
-      I agree to {BRAND_NAME} using my name and contact details to run my account and store, bill me and get in touch
-      about them, as the{" "}
+      {partner
+        ? `I agree to ${BRAND_NAME} using my name and contact details to run my partner account, pay me and get in touch about it, as the `
+        : `I agree to ${BRAND_NAME} using my name and contact details to run my account and store, bill me and get in touch about them, as the `}
       <Link href="/legal/privacy" target="_blank" rel="noopener" className={linkClass}>
         Privacy Policy
       </Link>{" "}

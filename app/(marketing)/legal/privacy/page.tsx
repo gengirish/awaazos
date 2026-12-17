@@ -80,7 +80,9 @@ export default function PrivacyPage() {
         <Link href="/legal/terms">Terms</Link>, and our use of your name and contact details (email, and phone if you give
         one) to run your account and store, bill you and get in touch about them, as this policy describes. We record when you
         agreed and to which versions of the Terms and this policy. Nothing optional is tied to either: we send sellers
-        no marketing, and we quote a seller on our website only after they agree in writing.
+        no marketing, and we quote a seller on our website only after they agree in writing. A partner who brings
+        sellers to {BRAND_NAME} agrees to the same two things when they open their partner account, which we use to
+        run that account and pay them.
       </p>
       <p>
         You can withdraw your agreement as easily as you gave it: delete your account in Settings (Delete account,

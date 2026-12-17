@@ -105,7 +105,8 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   its country, in the same PR.
 - Consent (DPDP s. 6, Rules r. 3), decided 2026-12-18: a seller agrees to two things apart, the Terms (with
   18+) and our use of their details, each with its own tick on sign-up and the /try keep form
-  (`signUpSchema` `acceptedTerms` + `acceptedPrivacy`), and as two lines under the claim link's button
+  (`signUpSchema` `acceptedTerms` + `acceptedPrivacy`) and a partner's sign-in link (`/partner-invite`, partner
+  wording), and as two lines under the claim link's button
   (`components/legal/SellerConsent.tsx`, rules in `lib/legal-consent.ts`). Every path that makes an account
   by the seller's own action writes `User.legalAcceptedAt` / `legalVersion` (`legalAcceptance()`,
   `lib/legal-version.ts`; the version is both pages' "Last updated"). An admin-set login records nothing:

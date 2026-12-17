@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 
+import { DetailsConsentText, TermsConsentText } from "@/components/legal/SellerConsent";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,7 @@ import { Notice } from "@/components/ui/notice";
 import { PasswordInput } from "@/components/ui/password-input";
 import { PARTNER_LINK_ERROR_TEXT } from "@/lib/affiliate";
 import { BRAND_NAME } from "@/lib/brand";
+import { PARTNER_DETAILS_REQUIRED_MESSAGE, TERMS_REQUIRED_MESSAGE } from "@/lib/legal-consent";
 
 const LANDING = "/partner";
 const LINK_CLASS = "inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline";
@@ -33,6 +35,7 @@ export function PartnerInviteForm(props: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const callback = encodeURIComponent(`/partner-invite/${token}`);
@@ -46,7 +49,11 @@ export function PartnerInviteForm(props: Props) {
         return;
       }
       if (!acceptedTerms) {
-        setError("Tick the box to confirm you’re 18 or older and agree to the Terms and Privacy Policy.");
+        setError(TERMS_REQUIRED_MESSAGE);
+        return;
+      }
+      if (!acceptedPrivacy) {
+        setError(PARTNER_DETAILS_REQUIRED_MESSAGE);
         return;
       }
     }
@@ -55,7 +62,7 @@ export function PartnerInviteForm(props: Props) {
       const res = await fetch(mode === "create" ? "/api/partner-invite" : "/api/partner-invite/accept", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "create" ? { token, name, email, password, acceptedTerms } : { token }),
+        body: JSON.stringify(mode === "create" ? { token, name, email, password, acceptedTerms, acceptedPrivacy } : { token }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; reason?: string; issues?: unknown };
       if (!res.ok) {
@@ -172,15 +179,21 @@ export function PartnerInviteForm(props: Props) {
                   disabled={submitting}
                 />
                 <span>
-                  I&apos;m 18 or older and agree to the{" "}
-                  <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
-                    Terms
-                  </Link>{" "}
-                  and{" "}
-                  <Link href="/legal/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline">
-                    Privacy Policy
-                  </Link>
-                  .
+                  <TermsConsentText partner />
+                </span>
+              </label>
+              <label htmlFor="acceptedPrivacy" className="flex min-h-11 items-start gap-3 text-sm text-foreground">
+                <input
+                  id="acceptedPrivacy"
+                  type="checkbox"
+                  required
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                  checked={acceptedPrivacy}
+                  onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+                  disabled={submitting}
+                />
+                <span>
+                  <DetailsConsentText partner />
                 </span>
               </label>
             </>

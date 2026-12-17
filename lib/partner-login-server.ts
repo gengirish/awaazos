@@ -11,6 +11,7 @@ import { Prisma } from "@prisma/client";
 
 import { AFFILIATE_LOGIN_LINK_DAYS } from "@/lib/affiliate";
 import { AffiliateError } from "@/lib/affiliate-server";
+import { legalAcceptance } from "@/lib/legal-version";
 import { hashPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 import { appBaseUrl } from "@/lib/storefront-razorpay";
@@ -122,7 +123,8 @@ export async function redeemPartnerLinkAsNewUser(
         throw new AffiliateError("email_in_use", 409);
       }
       const user = await tx.user.create({
-        data: { email, name: input.name.trim(), passwordHash, role: "USER" },
+        // The form's two ticks (POST /api/partner-invite requires both).
+        data: { email, name: input.name.trim(), passwordHash, role: "USER", ...legalAcceptance(now) },
         select: { id: true },
       });
       await burnAndLink(tx, input.token, user.id, now);
