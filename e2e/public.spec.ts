@@ -117,6 +117,15 @@ test.describe("public surfaces", () => {
     await expect(page.getByText(/we tell that store straight away and help it tell its buyers/)).toBeVisible();
   });
 
+  test("the Privacy Policy names each processor's country", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "Data processors and where they are" });
+    await expect(heading).toHaveAttribute("id", "processors");
+    await expect(page.getByText(/^Neon \(the database .*\): United States\.$/)).toBeVisible();
+    await expect(page.getByText(/^Upstash Redis \(rate limits and background jobs\): India \(Mumbai\)\.$/)).toBeVisible();
+    await expect(page.getByText(/^Sarvam \(speech-to-text; .*\): India\.$/)).toBeVisible();
+  });
+
   test("contact page shows how to reach us and sends the form", async ({ page }) => {
     // The real route emails our inbox: answer it here so the test sends nothing.
     let posted: Record<string, string> | null = null;

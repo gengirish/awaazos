@@ -335,11 +335,11 @@ Singapore, (b) a customer contract asks for India residency, or (c) a lawyer say
 payment-data rule reaches us (we store a UPI reference only; buyers pay the vendor's own Razorpay
 account or UPI ID). Neon has no India region, so India residency means a different Postgres host.
 
-**Where things are today (read from `.env` hostnames on 2026-10-12; production env not checked):**
-Postgres on Neon `aws-us-east-1`; files in Vercel Blob, public for photos and private for payment
-screenshots (region not checked);
-Vercel function region not checked (default is `iad1`); Fly worker region `bom`, app not deployed
-(1.1 gate 3).
+**Where things are today (checked against production on 2026-12-17):** Vercel functions `iad1`
+(Washington, D.C.); Vercel Blob public photos `iad1`, private payment screenshots and store-builder
+uploads `bom1` (Mumbai); Postgres on Neon `aws-us-east-1`; Upstash Redis Mumbai; hello@ on Zoho
+India. Fly worker region `bom`, app not deployed (1.1 gate 3). The Privacy Policy names these
+(`#processors`).
 
 ### 6.1 Account deletion button (done 2026-12-13)
 
@@ -352,8 +352,9 @@ owner yet.
 
 No code risk; do alongside 6.1.
 
-- `app/(marketing)/legal/privacy/page.tsx`: list each processor with its country (Neon in the US
-  today). The list names the processors but no countries.
+- ~~`app/(marketing)/legal/privacy/page.tsx`: list each processor with its country.~~ Done
+  2026-12-17 (`#processors`): only providers production uses (OpenAI, Groq, fal, Sentry and Fly
+  dropped until they go live), Zoho Mail added, and a line on Section 16 transfers.
 - ~~DPDP page: name a grievance contact.~~ Done 2026-12-15: a role, "Grievance Officer", at
   hello@awaazdo.store and the support phone (`GrievanceContact`, constants in
   `lib/business-contact.ts`); acknowledge in 72 hours, answer in 30 days. Someone has to read

@@ -43,7 +43,7 @@ export const STATIC_SITEMAP_PATHS: readonly string[] = [
  * `lib/__tests__/sitemap.test.ts` reads the pages and fails when one changes without this.
  */
 export const LEGAL_LAST_UPDATED: Readonly<Record<string, string>> = {
-  "/legal/privacy": "2026-12-16",
+  "/legal/privacy": "2026-12-17",
   "/legal/terms": "2026-12-15",
   "/legal/refund": "2026-11-08",
   "/legal/dpdp-rights": "2026-12-15",
