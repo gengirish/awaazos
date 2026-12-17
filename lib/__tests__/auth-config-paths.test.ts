@@ -107,7 +107,7 @@ describe("authorized() for a signed-out visitor", () => {
     expect(to.searchParams.get("callbackUrl")).toBe("/orders?drop=a%26b&tab=paid");
   });
 
-  it.each(["/", "/pricing", "/contact", "/try", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/preview/d0123456789abcdef01234567.tok", "/robots.txt", "/sitemap.xml", "/sign-in", "/partner-invite/abcdefghijklmnopqrstuvwx"])(
+  it.each(["/", "/pricing", "/contact", "/try", "/try/keep/some-store", "/try/share/some-store", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/preview/d0123456789abcdef01234567.tok", "/robots.txt", "/sitemap.xml", "/sign-in", "/partner-invite/abcdefghijklmnopqrstuvwx"])(
     "%s is public",
     (p) => {
       expect(authorized({ auth: null, request: request(p) })).toBe(true);

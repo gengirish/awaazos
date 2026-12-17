@@ -26,7 +26,7 @@ import {
   tryTool,
   tryUserMessage,
 } from "@/lib/try-store";
-import { TRY_CATEGORIES, TRY_EXAMPLES, tryErrorMessage } from "@/lib/try-store-shared";
+import { keepErrorMessage, TRY_CATEGORIES, TRY_EXAMPLES, tryErrorMessage } from "@/lib/try-store-shared";
 
 /** Wednesday 16/12/2026, 10:00 IST. */
 const NOW = new Date("2026-12-16T04:30:00.000Z");
@@ -333,11 +333,26 @@ describe("/try examples and error messages (lib/try-store-shared.ts)", () => {
     expect(tryErrorMessage(422, { error: "too_vague", message: TRY_REFUSAL_MESSAGE.too_vague })).toBe(
       TRY_REFUSAL_MESSAGE.too_vague,
     );
-    expect(tryErrorMessage(429, { error: "rate_limited" })).toBe("You've made 5 demo stores today. Please come back tomorrow.");
+    expect(tryErrorMessage(429, { error: "rate_limited" })).toBe("You've made 5 demo stores today. Keep one to carry on, or come back tomorrow.");
     expect(tryErrorMessage(403, { error: "turnstile_failed" })).toMatch(/check this browser/);
     expect(tryErrorMessage(503, { error: "unavailable" })).toMatch(/isn't available right now/);
     expect(tryErrorMessage(404, {})).toMatch(/isn't available right now/);
     expect(tryErrorMessage(400, { error: "Invalid input" })).toMatch(/check your description/);
     expect(tryErrorMessage(500, { error: "Internal server error" })).toMatch(/Something went wrong/);
+  });
+});
+
+describe("keepErrorMessage (/try/keep)", () => {
+  it("names the way out for each refusal", () => {
+    expect(keepErrorMessage(409, { error: "email_in_use" })).toMatch(/Sign in to add this store/);
+    expect(keepErrorMessage(400, { error: "weak_password", reason: "This password is too common." })).toBe(
+      "This password is too common.",
+    );
+    expect(keepErrorMessage(404, { error: "not_found" })).toMatch(/made on another phone/);
+    expect(keepErrorMessage(404, { error: "Not found" })).toMatch(/isn't available right now/);
+    expect(keepErrorMessage(401, { error: "signed_out" })).toMatch(/Sign in again/);
+    expect(keepErrorMessage(400, { error: "Invalid input" })).toMatch(/18 or older/);
+    expect(keepErrorMessage(429, { error: "rate_limited" })).toMatch(/Too many tries/);
+    expect(keepErrorMessage(500, {})).toMatch(/Something went wrong/);
   });
 });

@@ -9,7 +9,7 @@ Rules for agents: `.cursor/rules/store-builder.mdc`, "Instant demo store".
 | --- | --- | --- |
 | 1. Generator and API | `generateDemoStore`, `POST /api/try-store` (behind a flag), admin card, creator token, limits, Turnstile, content screen | Built |
 | 2a. Page | `/try` page, Turnstile widget, progress steps, refusal messages, not-found button, funnel counts | Built |
-| 2b. Keep | Creator bar on the demo store, Keep this store (sign up or sign in, then the transfer), Share | Not started |
+| 2b. Keep | Creator bar on the demo store, Keep this store (sign up or sign in, then the transfer), Share, Report | Built |
 | 2c. Edit | Inline edit of the store name and the sample prices before keeping | Not started |
 | 3. Pilot | Flag on, `/try` unlinked, 10 known bakers | Not started |
 
@@ -89,14 +89,47 @@ store is made in one request. `tryErrorMessage` maps every non-201 answer to a s
   are defined for 2b. No admin page reads them yet (`readTryFunnel`).
 - Not built: the PRD's fallback to "the category's example store" after a failed generation; the page asks to try again.
 
+## Keep this store (Phase 2b)
+
+**Who is the maker.** `lib/try-store-creator.ts` hashes the tokens in the visitor's `awz_try` cookie (httpOnly, set only
+by `POST /api/try-store`) and compares them with `SelfServeDemo.creatorTokenHash`. Nothing else proves it: no
+store-builder check (WhatsApp code, Instagram code) for these stores.
+
+**On the store** (`components/try/TryStoreBanner.tsx`, a server component, so `/s/[slug]` gains no JavaScript), for a
+store with a `SelfServeDemo` row, in place of the demo line:
+
+- the maker, while the flag is on: "This is your demo store", **Keep this store** (`/try/keep/<slug>`), **Share on
+  WhatsApp** (`/try/share/<slug>`: counts `share_tapped`, then 302 to `wa.me` with the store link; the slug is only
+  shape-checked, no database read);
+- anyone else: the demo line, "Made it? Keep it from the phone you made it on" while the flag is on;
+- everyone: **Report this store** (mailto `SUPPORT_EMAIL` with the slug in the subject).
+
+The bar sits at the top, not at the bottom as the PRD sketched: the cart bar already holds the bottom on a phone.
+
+**The keep page** (`app/(marketing)/try/keep/[slug]`): 404 unless the viewer made that store and it can still be kept
+(`findKeepableTryStore`); opening it counts `claim_started`. Signed in → "Add this store to my account". Signed out →
+name, email, password, terms (the sign-up rules), or "Sign in to add this store" (`/sign-in?callbackUrl=/try/keep/<slug>`).
+After keeping: the new account is signed in and goes to `/home`, which opens setup (`onboardingDone` is false).
+
+**`POST /api/try-store/keep`**: `{ mode: "new", slug, name, email, password, acceptedTerms: true }` or
+`{ mode: "signed_in", slug }`. `authRateLimit` per IP. 200 `{ data: { slug } }` and `awz_vendor`. 400 (issues,
+`weak_password` with a reason, `name_required`), 401 `signed_out`, 404 `not_found` (not the maker, expired, kept
+already, no cookie), 409 `email_in_use` (sign in instead) or `not_allowed` (the internal demo account), 429. The
+log line carries the mode only.
+
+**`keepSelfServeDemoStore`** (`lib/demo-store.ts`): in one transaction, deletes the `SelfServeDemo` row matching the
+tokens (count must be 1, so a second keep or a race finds nothing), creates the account when new, then
+`claimVerifiedDemoStore`: OWNER, the demo account leaves, `isDemo` off, `demoExpiresAt` cleared, trial = max(existing,
+now + 30 days), samples archived, setup restarts, audit `claim` row with actor `try:<userId>`. A new account doesn't
+get a sign-up referral or partner credit.
+
+DB tests: `lib/__tests__/try-store.db.test.ts` (keep, someone else's token / no token / expired = 404, taken email,
+weak password, the demo account, signed-in keep, the route with and without the cookie).
+
 ## Phase 2 notes
 
-- **Keep this store:** match a creator token from `awz_try` against `SelfServeDemo.creatorTokenHash`, then
-  `transferDemoStore`. A token for someone else's store answers 404. The store-builder merchant verification
-  (`lib/demo-claim-verify*.ts`) is skipped for these stores only.
-- Created stores are counted from `DemoAuditLog` rows with actor `try`; `share_tapped` and `claim_started` go through
-  `countTryEvent` when 2b builds those buttons.
-- 2b: the 429 message ("come back tomorrow") can then point at keeping a store, as the PRD words it.
+- Created stores are `DemoAuditLog` `create` rows with actor `try`; kept ones are `claim` rows with actor `try:<userId>`.
+  No admin page shows the /try funnel yet (`readTryFunnel`).
 
 ## Env
 
