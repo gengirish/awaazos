@@ -103,7 +103,18 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   It lists only what production uses: before a new provider, region or key goes live (OpenAI, Groq,
   fal, Sentry, Fly workers and Cloudflare Turnstile for `/api/try-store` are not live), add it with
   its country, in the same PR.
-- Children (DPDP s. 9): accounts are 18+, said in the sign-up box (`signUpSchema.acceptedTerms`), on the
+- Consent (DPDP s. 6, Rules r. 3), decided 2026-12-18: a seller agrees to two things apart, the Terms (with
+  18+) and our use of their details, each with its own tick on sign-up and the /try keep form
+  (`signUpSchema` `acceptedTerms` + `acceptedPrivacy`), and as two lines under the claim link's button
+  (`components/legal/SellerConsent.tsx`, rules in `lib/legal-consent.ts`). Every path that makes an account
+  by the seller's own action writes `User.legalAcceptedAt` / `legalVersion` (`legalAcceptance()`,
+  `lib/legal-version.ts`; the version is both pages' "Last updated"). An admin-set login records nothing:
+  that seller has agreed to nothing yet. Never tie an optional purpose (marketing, quotes, analytics) to
+  either tick: it gets its own, unticked. Withdrawal = Delete account (Privacy `#consent`).
+- Cookies: only what the service needs (sign-in, cart, device preferences), so there is no cookie banner
+  (removed 2026-12-18; it asked about Sentry, which is off and never read the answer). Before Sentry or any
+  optional cookie or script goes live, add a real choice that it obeys, off until accepted, in the same PR.
+- Children (DPDP s. 9): accounts are 18+, said in the first sign-up tick (`signUpSchema.acceptedTerms`), on the
   claim form and in the Terms; buyers under 18 are covered by the Privacy Policy's `#children` (a parent
   or guardian orders; the store is the Fiduciary). No date of birth, no checkout tick (decided 2026-12-17).
   We run no ads and no cross-site tracking: s. 9(3) bans tracking and targeted ads aimed at children, so

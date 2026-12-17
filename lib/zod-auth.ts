@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { z } from "zod";
 
 import { STALL_TYPE_OTHER_MESSAGE, stallTypeOtherSchema } from "@/lib/stall-type";
+import { DETAILS_REQUIRED_MESSAGE, TERMS_REQUIRED_MESSAGE } from "@/lib/legal-consent";
 import { storeHandleSchema } from "@/lib/store-handle";
 
 export const signInSchema = z.object({
@@ -39,9 +40,11 @@ export const signUpSchema = z
   // When that code's link was opened (ms), so a partner link opened later wins
   // (lib/affiliate.ts rule 3). Missing = older than any partner link.
   refAt: z.number().int().nonnegative().optional(),
-  // Ticked "I agree to the Terms and Privacy Policy". Required on every call (the
-  // form, demo seeding, e2e) so it can never be skipped; nothing is stored.
-  acceptedTerms: z.literal(true, { message: "Confirm you’re 18 or older and accept the Terms and Privacy Policy to continue." }),
+  // The two ticks, kept apart (lib/legal-consent.ts): the Terms with 18+, and our use of
+  // the seller's details. Both required on every call (the form, demo seeding, e2e) so
+  // neither can be skipped; the register route records when and to which versions.
+  acceptedTerms: z.literal(true, { message: TERMS_REQUIRED_MESSAGE }),
+  acceptedPrivacy: z.literal(true, { message: DETAILS_REQUIRED_MESSAGE }),
   })
   .superRefine((v, ctx) => {
     if (v.stallType === "OTHER" && !stallTypeOtherSchema.safeParse(v.stallTypeOther ?? "").success) {

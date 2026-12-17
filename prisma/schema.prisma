@@ -772,6 +772,11 @@ model User {
   image             String?
   passwordHash      String? // null for OAuth-only users
   passwordChangedAt DateTime? // set on password reset; sessions issued before it are rejected in lib/rbac.ts
+  // When this person last agreed to the Terms and to our use of their details, and to which
+  // versions (lib/legal-consent.ts). Null = never asked here: signed up before 2026-12-18, or an
+  // admin set up the login for them.
+  legalAcceptedAt   DateTime?
+  legalVersion      String?
   role              UserRole  @default(USER)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

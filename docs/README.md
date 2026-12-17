@@ -68,7 +68,7 @@ A map of the hardening already in the code, so you can find it rather than re-ad
 | Postgres `statement_timeout` on heavy reads | `lib/db-timeout.ts`, used by the transaction list and CSV export |
 | BullMQ retries/backoff and graceful worker shutdown | `lib/queues.ts`, `workers/index.ts` |
 | Legal pages | `app/legal/{privacy,terms,refund,dpdp-rights}` |
-| Cookie consent banner | `components/legal/CookieConsentBanner.tsx` |
+| Seller agreement (two ticks) | `components/legal/SellerConsent.tsx`, `lib/legal-consent.ts` |
 | Self-service account deletion (DSR) | `DELETE /api/me` |
 | Retention (voice logs 90 days, receipts 7 years) | `lib/retention-server.ts`, daily from the Vercel Cron `GET /api/cron/retention`; by hand via `POST /api/admin/retention/run` |
 | CI, Dependabot, pre-commit | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.husky/` + `lint-staged` |

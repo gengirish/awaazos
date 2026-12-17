@@ -50,7 +50,7 @@ const byVendor = (vendorId: string) => ({ vendorId });
 /** Your login: account.json. */
 export const ACCOUNT_MODEL: ExportModel = {
   model: "User",
-  fields: ["id", "name", "email", "emailVerified", "image", "role", "passwordChangedAt", "createdAt", "updatedAt"],
+  fields: ["id", "name", "email", "emailVerified", "image", "role", "passwordChangedAt", "legalAcceptedAt", "legalVersion", "createdAt", "updatedAt"],
   notExported: { passwordHash: "secret: a one-way scramble of your password" },
 };
 

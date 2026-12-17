@@ -12,6 +12,8 @@ import type { PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LEGAL_VERSION } from "@/lib/legal-version";
+
 const ENABLED = process.env.DROPS_DB_TEST === "1";
 
 const fake = vi.hoisted(() => {
@@ -301,6 +303,10 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
       expect(v.trialEndsAt!.getTime()).toBeGreaterThanOrEqual(KEEP_NOW.getTime() + 30 * 24 * 60 * 60 * 1000);
       expect(v.staff.map((m) => [m.user.email, m.role])).toEqual([[asha, "OWNER"]]);
       expect(v.selfServeDemo).toBeNull();
+      // Her two ticks, recorded with the time she kept it.
+      const user = await prisma.user.findUniqueOrThrow({ where: { email: asha } });
+      expect(user.legalAcceptedAt).toEqual(KEEP_NOW);
+      expect(user.legalVersion).toBe(LEGAL_VERSION);
       const claim = await prisma.demoAuditLog.findFirstOrThrow({ where: { externalRef: s.ref, action: "claim" } });
       expect(claim.actor).toMatch(/^try:/);
 
@@ -370,7 +376,7 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
           new NextRequest("http://localhost:3000/api/try-store/keep", {
             method: "POST",
             headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.10", ...(cookie ? { cookie } : {}) },
-            body: JSON.stringify({ mode: "new", slug: s.slug, name: "Lata", email: email("lata"), password: PASSWORD, acceptedTerms: true }),
+            body: JSON.stringify({ mode: "new", slug: s.slug, name: "Lata", email: email("lata"), password: PASSWORD, acceptedTerms: true, acceptedPrivacy: true }),
           }),
         );
 

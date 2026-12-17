@@ -30,6 +30,7 @@ async function register(
       email: who.email,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: "E2E Ref",
       stallName: who.stallName,
       storeHandle: who.handle,

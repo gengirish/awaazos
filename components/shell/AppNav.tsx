@@ -56,8 +56,7 @@ const SHEET_ROW =
  * don't fit live in a bottom sheet behind "More". Which ones get a tab depends
  * on whether the store is published (`appTabBarForRole` in lib/app-nav.ts).
  *
- * The bar's height is `--app-tabbar-h` (app/globals.css, `.app-shell`); it
- * sits above the cookie banner while that is showing.
+ * The bar's height is `--app-tabbar-h` (app/globals.css, `.app-shell`).
  */
 export function AppTabBar({ role, vendorId, vendorName, storePath, storeKind }: AppNavProps) {
   const pathname = usePathname() ?? "";
@@ -76,7 +75,7 @@ export function AppTabBar({ role, vendorId, vendorName, storePath, storeKind }: 
     <nav
       aria-label="Main"
       data-testid="app-tabbar"
-      className="app-shell-chrome fixed inset-x-0 bottom-[var(--cookie-banner-h,0px)] z-40 h-[var(--app-tabbar-h)] border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="app-shell-chrome fixed inset-x-0 bottom-0 z-40 h-[var(--app-tabbar-h)] border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto flex h-full max-w-lg items-stretch">
         {tabs.map((item) => {
@@ -191,7 +190,7 @@ export function AppRail({ role, vendorId, vendorName, storeKind }: AppNavProps) 
     <nav
       aria-label="Main"
       data-testid="app-rail"
-      className="app-shell-chrome fixed bottom-[var(--cookie-banner-h,0px)] left-0 top-0 z-30 hidden w-[var(--app-rail-w)] flex-col border-r border-border bg-background md:flex"
+      className="app-shell-chrome fixed bottom-0 left-0 top-0 z-30 hidden w-[var(--app-rail-w)] flex-col border-r border-border bg-background md:flex"
     >
       <p className="flex justify-center px-2 pb-1 pt-4">
         <BrandLogo size="sm" stacked />

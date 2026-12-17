@@ -10,6 +10,7 @@ const SIGN_UP = {
   name: "Riya",
   stallName: "Riya's Pickles",
   acceptedTerms: true,
+  acceptedPrivacy: true,
 };
 
 describe("store type: Other", () => {

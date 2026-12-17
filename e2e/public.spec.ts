@@ -136,6 +136,18 @@ test.describe("public surfaces", () => {
     await expect(page.getByText(/You must be 18 or older to create an account or run a store/)).toBeVisible();
   });
 
+  test("the Privacy Policy says what sellers agree to, and there is no cookie banner", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "What sellers agree to" });
+    await expect(heading).toHaveAttribute("id", "consent");
+    await expect(page.getByText(/you agree to two things, each with its own tick/)).toBeVisible();
+    await expect(page.getByText(/You can withdraw your agreement as easily as you gave it/)).toBeVisible();
+    await expect(page.getByText(/We use no advertising, tracking or analytics/)).toBeVisible();
+    // Only cookies the service needs, so nothing asks a first-time visitor to choose.
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Decline optional" })).toHaveCount(0);
+  });
+
   test("contact page shows how to reach us and sends the form", async ({ page }) => {
     // The real route emails our inbox: answer it here so the test sends nothing.
     let posted: Record<string, string> | null = null;

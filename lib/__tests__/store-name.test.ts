@@ -40,6 +40,7 @@ describe("storeNameSchema", () => {
       name: "Owner",
       stallType: StallType.STREET_FOOD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
     };
     expect(signUpSchema.safeParse({ ...base, stallName: "a".repeat(STORE_NAME_MAX) }).success).toBe(true);
     expect(signUpSchema.safeParse({ ...base, stallName: "a".repeat(STORE_NAME_MAX + 1) }).success).toBe(false);

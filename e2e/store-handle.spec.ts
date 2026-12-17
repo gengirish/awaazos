@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { LEGAL_VERSION } from "../lib/legal-version";
+import { CAN_SET_BILLING, userLegalAcceptance } from "./helpers/billing-db";
 import { createVendorSession, E2E_PASSWORD, registerVendor } from "./helpers/vendor";
 
 /**
@@ -18,10 +20,6 @@ test.describe("store link", () => {
     const stamp = unique("ember");
     const stallName = `E2E Ember Room ${stamp}`;
     const expectedHandle = `e2e-ember-room-${stamp}`;
-
-    await page.addInitScript(() => {
-      window.localStorage.setItem("awz_cookie_pref_v1", "accepted");
-    });
     await page.goto("/sign-up");
     await page.getByLabel("Your name").fill("E2E Owner");
     await page.getByLabel("Email").fill(`e2e-handle-${stamp}@example.com`);
@@ -41,11 +39,19 @@ test.describe("store link", () => {
     await handle.fill(expectedHandle);
 
     await page.getByRole("checkbox", { name: /18 or older and agree to the Terms/i }).check();
+    await page.getByRole("checkbox", { name: /using my name and contact details/i }).check();
     await page.getByRole("button", { name: /start|create|sign up|try/i }).click();
     await page.waitForURL((u) => !u.pathname.includes("/sign-up"), { timeout: 60_000 });
 
     const vendor = (await (await page.request.get("/api/vendor")).json()) as { vendor: { slug: string } };
     expect(vendor.vendor.slug).toBe(expectedHandle);
+
+    // The two ticks are recorded: when, and which Terms and Privacy Policy.
+    if (CAN_SET_BILLING) {
+      const agreed = await userLegalAcceptance(`e2e-handle-${stamp}@example.com`);
+      expect(agreed.legalAcceptedAt).toBeInstanceOf(Date);
+      expect(agreed.legalVersion).toBe(LEGAL_VERSION);
+    }
 
     // The link is now taken: the availability check and a second sign-up both say so.
     const check = (await (await page.request.get(`/api/auth/store-handle?handle=${expectedHandle}`)).json()) as {
@@ -59,6 +65,7 @@ test.describe("store link", () => {
         email: `e2e-handle-again-${stamp}@example.com`,
         password: E2E_PASSWORD,
         acceptedTerms: true,
+        acceptedPrivacy: true,
         name: "E2E Other",
         stallName: "Another store",
         storeHandle: expectedHandle,
@@ -85,6 +92,7 @@ test.describe("store link", () => {
         email: `e2e-handle-api-${stamp}@example.com`,
         password: E2E_PASSWORD,
         acceptedTerms: true,
+        acceptedPrivacy: true,
         name: "E2E Api",
         stallName: "API store",
         storeHandle: free.toUpperCase(),
