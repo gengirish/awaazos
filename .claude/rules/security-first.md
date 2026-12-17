@@ -104,6 +104,11 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   It lists only what production uses: before a new provider, region or key goes live (OpenAI, Groq,
   fal, Sentry, Fly workers and Cloudflare Turnstile for `/api/try-store` are not live), add it with
   its country, in the same PR.
+- Children (DPDP s. 9): accounts are 18+, said in the sign-up box (`signUpSchema.acceptedTerms`), on the
+  claim form and in the Terms; buyers under 18 are covered by the Privacy Policy's `#children` (a parent
+  or guardian orders; the store is the Fiduciary). No date of birth, no checkout tick (decided 2026-12-17).
+  We run no ads and no cross-site tracking: s. 9(3) bans tracking and targeted ads aimed at children, so
+  any ad, pixel or analytics script needs that review, and `#children` changed with it.
 - Buyers: a signed-in buyer deletes their own account on `/s/[slug]/account`
   (`DELETE /api/s/customer/profile`). Orders keep the buyer's details, which are
   the store's records (the store is the Data Fiduciary for them, we are its

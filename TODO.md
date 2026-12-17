@@ -367,6 +367,11 @@ No code risk; do alongside 6.1.
   - A `PAYMENT_KEYS_ENCRYPTION_KEY` rotation script (`lib/secret-box.ts` has one key, no key id).
   - A bulk notice sender and an admin "sign out this user"; the runbook uses SQL meanwhile.
   - Confirm the Data Protection Board's channel for breach intimations before 13 May 2027.
+- ~~Children (DPDP s. 9).~~ Done 2026-12-17: accounts are 18+ (the sign-up box says so, the claim form
+  has the same line, Terms "Account responsibilities"); the Privacy Policy's `#children` says buyers
+  under 18 should have a parent or guardian order, and a parent asks the store to remove a child's
+  details. Decided: no date of birth and no checkout tick or line. We run no ads or cross-site tracking,
+  so s. 9(3) is met; any ads, pixels or analytics need a review against it first.
 - **Verify:** every processor in the privacy page matches an integration that is actually enabled
   in production env.
 
