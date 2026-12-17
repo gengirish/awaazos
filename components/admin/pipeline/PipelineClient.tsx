@@ -28,6 +28,8 @@ import {
   type PipelineTile,
   type PipelineTileCounts,
 } from "@/lib/demo-pipeline";
+import { copyText, copyTextLater } from "@/lib/clipboard";
+import { instagramDmUrl } from "@/lib/instagram";
 import { outreachTemplate, outreachWhatsappUrl } from "@/lib/outreach-message";
 
 const UNDO_MS = 6000;
@@ -59,8 +61,11 @@ type Override = {
 };
 
 export type PipelineHandlers = {
-  /** Opens WhatsApp with `text` (making the claim link first if it asks for one). False if it couldn't. */
-  open: (item: PipelineItem, text: string) => Promise<boolean>;
+  /**
+   * Opens WhatsApp with `text`, or with "instagram" copies `text` and opens a DM with the seller
+   * (ig.me takes no text), making the claim link first if it asks for one. False if it couldn't.
+   */
+  open: (item: PipelineItem, text: string, channel?: "whatsapp" | "instagram") => Promise<boolean>;
   markSent: (item: PipelineItem, opened: boolean, quiet?: boolean) => void;
   snooze: (item: PipelineItem) => void;
   archive: (item: PipelineItem, reason?: Exclude<PipelineArchiveReason, "stale">) => void;
@@ -278,10 +283,52 @@ export function PipelineClient({
 
   const handlers: PipelineHandlers = useMemo(
     () => ({
-      open: async (item, text) => {
+      open: async (item, text, channel = "whatsapp") => {
         // A send is on its way: a quick U mustn't reach back to the action before it.
         undoRef.current = null;
         const wantsLink = needsClaimLink(text);
+        if (wantsLink && (!item.ref || !item.contactEmail)) {
+          toast.error("Save the seller's email first: the claim link goes to it.");
+          return false;
+        }
+        const ref = item.ref;
+        const withLink = async () => {
+          if (!wantsLink || !ref) return text;
+          const claimUrl =
+            claimUrls.current.get(item.id) ?? (await postPipelineAction(ref, { action: "claim_link" })).claim_url ?? "";
+          claimUrls.current.set(item.id, claimUrl);
+          return text.replaceAll("{claimUrl}", claimUrl);
+        };
+
+        if (channel === "instagram") {
+          const igHref = instagramDmUrl(item.instagram);
+          if (!igHref) {
+            toast.error("The saved Instagram handle doesn't look right.");
+            return false;
+          }
+          const filled = withLink();
+          // Both start inside the tap: the copy before the new tab takes the focus.
+          const copied = wantsLink ? copyTextLater(filled) : copyText(text);
+          if (!wantsLink) {
+            window.open(igHref, "_blank", "noopener,noreferrer");
+          } else {
+            const tab = window.open("about:blank", "_blank");
+            if (tab) tab.opener = null;
+            try {
+              await filled;
+            } catch (err) {
+              tab?.close();
+              toast.error(err instanceof PipelineApiError ? err.message : "Could not make the claim link.");
+              return false;
+            }
+            if (tab) tab.location.href = igHref;
+            else window.open(igHref, "_blank", "noopener,noreferrer");
+          }
+          if (await copied) toast.success(`Message copied. Paste it in the chat with @${item.instagram} and tap send.`);
+          else toast.error("Couldn't copy the message: select it in the box and copy it, then paste it in Instagram.");
+          return true;
+        }
+
         if (!wantsLink) {
           const href = outreachWhatsappUrl(text, item.phone);
           if (!href) {
@@ -291,19 +338,11 @@ export function PipelineClient({
           window.open(href, "_blank", "noopener,noreferrer");
           return true;
         }
-        if (!item.ref || !item.contactEmail) {
-          toast.error("Save the seller's email first: the claim link goes to it.");
-          return false;
-        }
         // Opened during the tap, or the browser blocks it once we have waited on the network.
         const tab = window.open("about:blank", "_blank");
         if (tab) tab.opener = null;
         try {
-          const claimUrl =
-            claimUrls.current.get(item.id) ?? (await postPipelineAction(item.ref, { action: "claim_link" })).claim_url ?? "";
-          claimUrls.current.set(item.id, claimUrl);
-          const filled = text.replaceAll("{claimUrl}", claimUrl);
-          const href = outreachWhatsappUrl(filled, item.phone);
+          const href = outreachWhatsappUrl(await withLink(), item.phone);
           if (!href) throw new PipelineApiError("The saved number doesn't look like a valid mobile number.");
           if (tab) tab.location.href = href;
           else window.open(href, "_blank", "noopener,noreferrer");

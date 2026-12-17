@@ -163,6 +163,9 @@ only; unset → 401), not `requireVendorRole`. Rules live in `lib/demo-store.ts`
   message (`lib/outreach-message.ts`) to the seller's saved business number; nothing is sent server-side.
   The new store's page also has "Message on Instagram" when a handle was entered: Instagram takes no text in a
   link, so it copies the message and opens `ig.me/m/<handle>` (`instagramDmUrl`, `lib/instagram.ts`) for the admin to paste.
+  The Today queue card has the same "Instagram" button (key I) when the store's handle is usable (`handlers.open(…, "instagram")`):
+  a claim link is made first if the message asks for one, the copy starts inside the tap (`copyTextLater`, `lib/clipboard.ts`),
+  and it records "sent" like Send.
   Every outreach message box (queue card, store list, bulk send, the new store's page) has "Add a video"
   (`ReelPicker`): a pain-point Reel's `/v/<id>` page link becomes the message's last line (`withReelLink`), the
   lead's row first (`painReelStoreFor`: food → kitchen, Clothing → clothing, else jewellery). Hidden while no Reel is published.

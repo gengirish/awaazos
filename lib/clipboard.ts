@@ -35,3 +35,29 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Like `copyText`, for text that is still on its way (a claim link being made).
+ * The write starts now, inside the tap, which Safari needs and which holds even
+ * if a new tab takes the focus before the text arrives. Where `ClipboardItem`
+ * can't take a promise, it copies once the text is there. Resolves `false` if
+ * the text never comes; never throws.
+ */
+export async function copyTextLater(text: Promise<string>): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) }),
+      ]);
+      return true;
+    } catch {
+      /* fall through: copy once the text is there */
+    }
+  }
+  try {
+    return await copyText(await text);
+  } catch {
+    return false;
+  }
+}
