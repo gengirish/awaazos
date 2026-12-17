@@ -1,7 +1,8 @@
 /**
  * Database side of lib/affiliate.ts (partners). Cross-tenant by nature: every
  * caller must already be a platform SUPER_ADMIN (the admin routes and page), or
- * be the sign-up transaction. Never imported by client code.
+ * be the sign-up transaction, except `loadPartnerDashboard`, which reads only the
+ * partner linked to the signed-in account (rule 10). Never imported by client code.
  */
 import { Prisma } from "@prisma/client";
 
@@ -10,13 +11,16 @@ import {
   archiveBlock,
   decodeViaCookie,
   isSelfReferral,
+  partnerStoreStatus,
   payoutBlock,
   type AffiliateBalance,
   type AffiliateCreateInput,
   type AffiliatePayoutInput,
   type AffiliateTerms,
   type AffiliateUpdateInput,
+  type PartnerStoreStatus,
 } from "@/lib/affiliate";
+import { billingAccess } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
 import { storeEarnings, type SalesCharge, type StoreEarnings } from "@/lib/sales-earnings";
 import { loadChargesByVendor } from "@/lib/sales-earnings-server";
@@ -288,6 +292,10 @@ export type PartnerReport = {
   payingStores: number;
   balance: AffiliateBalance;
   payouts: PartnerPayoutRow[];
+  /** The account that opens /partner (rule 10), or null. */
+  login: { email: string; linkedAt: Date | null } | null;
+  /** When the unused sign-in link stops working; null when there is none (or it has expired). */
+  loginLinkExpiresAt: Date | null;
 };
 
 /** Every partner with their stores, earnings and payouts, for /admin/affiliates. Read on render only. */
@@ -306,6 +314,9 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       stoppedAt: true,
       archivedAt: true,
       createdAt: true,
+      userLinkedAt: true,
+      loginTokenExp: true,
+      user: { select: { email: true } },
       referrals: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -359,6 +370,93 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       payingStores: stores.filter((s) => s.earnings !== null).length,
       balance: affiliateBalance(lines, p.payouts, now),
       payouts: p.payouts,
+      login: p.user ? { email: p.user.email, linkedAt: p.userLinkedAt } : null,
+      loginLinkExpiresAt: p.loginTokenExp && p.loginTokenExp > now ? p.loginTokenExp : null,
     };
   });
+}
+
+// ─── The partner's own page (rule 10) ──────────────────────────────────
+
+/** One store as its partner sees it: no contacts, orders, plan or amounts. */
+export type PartnerDashboardStore = {
+  name: string;
+  signedUpAt: Date;
+  status: PartnerStoreStatus;
+  terms: AffiliateTerms;
+  /** Null until the store's first charge. */
+  firstPaidAt: Date | null;
+  /** When the share ends; null with no end or before the first charge. */
+  shareEndsAt: Date | null;
+};
+
+export type PartnerDashboard = {
+  code: string;
+  name: string;
+  terms: AffiliateTerms;
+  /** New sign-ups no longer count (stopped or archived). */
+  linkPaused: boolean;
+  stores: PartnerDashboardStore[];
+  payingStores: number;
+  balance: AffiliateBalance;
+  payouts: Omit<PartnerPayoutRow, "id" | "note">[];
+};
+
+/**
+ * The partner linked to `userId`, or null when the account opens no partner
+ * page. Keyed on the account only: a partner can't name another's id. Every
+ * vendor field is an explicit allowlist, read for the billing state alone.
+ */
+export async function loadPartnerDashboard(userId: string, now: Date = new Date()): Promise<PartnerDashboard | null> {
+  const p = await prisma.affiliate.findUnique({
+    where: { userId },
+    select: {
+      code: true,
+      name: true,
+      shareBps: true,
+      shareMonths: true,
+      stoppedAt: true,
+      archivedAt: true,
+      referrals: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          vendorId: true,
+          shareBps: true,
+          shareMonths: true,
+          createdAt: true,
+          vendor: { select: { name: true, plan: true, planExpiresAt: true, trialEndsAt: true } },
+        },
+      },
+      payouts: {
+        orderBy: { paidAt: "desc" },
+        select: { grossPaise: true, tdsPaise: true, netPaise: true, method: true, reference: true, paidAt: true },
+      },
+    },
+  });
+  if (!p) return null;
+
+  const chargesByVendor = await loadChargesByVendor(p.referrals.map((r) => r.vendorId));
+  const earned = partnerStores(p.referrals, chargesByVendor);
+  const stores = p.referrals.map((r, i): PartnerDashboardStore => {
+    const e = earned[i]!;
+    return {
+      name: r.vendor.name,
+      signedUpAt: r.createdAt,
+      status: partnerStoreStatus(billingAccess(r.vendor, now)),
+      terms: e.terms,
+      firstPaidAt: e.earnings?.firstChargeAt ?? null,
+      shareEndsAt: e.earnings?.shareEndsAt ?? null,
+    };
+  });
+  const lines = earned.flatMap((s) => s.earnings?.lines ?? []);
+  return {
+    code: p.code,
+    name: p.name,
+    terms: { shareBps: p.shareBps, shareMonths: p.shareMonths },
+    linkPaused: p.stoppedAt !== null || p.archivedAt !== null,
+    stores,
+    payingStores: earned.filter((s) => s.earnings !== null).length,
+    balance: affiliateBalance(lines, p.payouts, now),
+    payouts: p.payouts,
+  };
 }

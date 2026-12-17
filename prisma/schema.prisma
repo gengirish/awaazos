@@ -788,6 +788,8 @@ model User {
   passwordResetTokens PasswordResetToken[]
   mcpApiKeys          McpApiKey[]
   storeDrafts         StoreDraft[]
+  // The partner record this account signs in to /partner as (lib/affiliate.ts rule 10).
+  affiliate           Affiliate?
 
   @@index([email])
   @@map("users")
@@ -1191,6 +1193,15 @@ model Affiliate {
   updatedAt   DateTime            @updatedAt
   referrals   AffiliateReferral[]
   payouts     AffiliatePayout[]
+
+  // Rule 10: the account that signs in to /partner. Set only by redeeming a sign-in
+  // link; deleting that account frees the partner (SetNull), never the reverse.
+  userId         String?   @unique
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userLinkedAt   DateTime?
+  // The one live sign-in link: SHA-256 of its token, single use, AFFILIATE_LOGIN_LINK_DAYS.
+  loginTokenHash String?   @unique
+  loginTokenExp  DateTime?
 
   @@map("affiliates")
 }

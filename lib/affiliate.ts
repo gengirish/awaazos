@@ -44,12 +44,26 @@
  *    stores pay again is back on the main list until that is paid out: derived
  *    on read, so money due is never hidden. Restore clears `archivedAt`. The code
  *    stays taken. Rows are never deleted (stores and payouts reference them).
+ * 10. **The partner's own page, `/partner`** (lib/partner-login-server.ts). A
+ *    partner signs in with an ordinary account linked to their record
+ *    (`Affiliate.userId`, one account per partner and one partner per account).
+ *    The only way to link one is a single-use sign-in link a SUPER_ADMIN makes on
+ *    /admin/affiliates (SHA-256 of the token stored, AFFILIATE_LOGIN_LINK_DAYS;
+ *    a new link voids the old one). Redeeming it creates a store-less account or
+ *    links the signed-in one, and moves the login off any earlier account. The
+ *    admin can remove the login. The page reads only rows of the signed-in
+ *    account's partner, so there is no id to forge. It shows their links, their
+ *    balance and payouts, and per store only the name, sign-up date, billing
+ *    state (`partnerStoreStatus`) and share dates: never the owner's contacts,
+ *    orders, plan or what the store paid. A stopped or archived partner still
+ *    sees it; only new sign-ups stop. Nothing on it writes.
  */
 import { z } from "zod";
 
 import { parseRupeesInput } from "@/lib/cash-tender";
 import { formatINR } from "@/lib/currency";
 import { normaliseIndianMobile } from "@/lib/phone";
+import type { BillingAccess } from "@/lib/plan";
 import { isSelfReferral } from "@/lib/referral";
 
 export { isSelfReferral };
@@ -97,6 +111,16 @@ export function suggestAffiliateCode(name: string): string {
 
 export function affiliateLinkPath(code: string): string {
   return `/go/${encodeURIComponent(code)}`;
+}
+
+/**
+ * A partner's link that lands on `to` (a page on our site, such as a Reel's
+ * `/v/<id>`) instead of the landing page. A plain path stays readable in the
+ * message; anything else is encoded. `/go/` checks it again (safeAffiliateRedirect).
+ */
+export function affiliateLinkTo(code: string, to: string): string {
+  const query = /^\/[a-z0-9/_-]*$/i.test(to) ? to : encodeURIComponent(to);
+  return `${affiliateLinkPath(code)}?to=${query}`;
 }
 
 /** `awz_via` value: `<code>.<opened at, ms>`. Codes have no dots. */
@@ -243,6 +267,41 @@ export function affiliateBalance(
   const paidPaise = payouts.reduce((sum, p) => sum + p.grossPaise, 0);
   return { earnedPaise, heldPaise, paidPaise, payablePaise: earnedPaise - heldPaise - paidPaise };
 }
+
+// ─── The partner's page (rule 10) ──────────────────────────────────────
+
+export const AFFILIATE_LOGIN_LINK_DAYS = 7;
+
+/** Where a store a partner brought stands, as the partner may see it. Never the plan or the price. */
+export type PartnerStoreStatus = "trial" | "paying" | "not_paying";
+
+/**
+ * `billingAccess` → the partner's view. A grandfathered FREE store (never asked
+ * to pay) reads as "not paying", the same as a locked one: neither earns.
+ */
+export function partnerStoreStatus(access: BillingAccess): PartnerStoreStatus {
+  if (access.kind === "paid") return "paying";
+  if (access.kind === "trial") return "trial";
+  return "not_paying";
+}
+
+export const PARTNER_STORE_STATUS_LABEL: Record<PartnerStoreStatus, string> = {
+  trial: "On free trial",
+  paying: "Paying",
+  not_paying: "Not paying",
+};
+
+/** Sign-in link tokens from the URL: anything outside this length is not one of ours. */
+export function plausiblePartnerLinkToken(token: string): boolean {
+  return token.length >= 16 && token.length <= 256 && /^[A-Za-z0-9_-]+$/.test(token);
+}
+
+/** What the sign-in link page says for each error code its routes return. */
+export const PARTNER_LINK_ERROR_TEXT: Record<string, string> = {
+  invalid_or_expired: "This link has already been used or has expired. Ask us for a new one.",
+  email_in_use: "An account already uses this email. Sign in with it, then open this link again.",
+  account_already_partner: "This account already opens another partner page. Sign in with a different account.",
+};
 
 // ─── Admin input ───────────────────────────────────────────────────────
 
@@ -536,4 +595,5 @@ export const AFFILIATE_ERROR_TEXT: Record<string, string> = {
   payout_over_payable: "Amount is more than the payable balance. Reload the page to see it.",
   payout_reference_taken: "This partner already has a payout with that transfer reference.",
   affiliate_has_balance: `${ARCHIVE_BLOCKED_TEXT} Reload the page to see the balance.`,
+  no_login: "This partner has no login or sign-in link to remove. Reload the page.",
 };

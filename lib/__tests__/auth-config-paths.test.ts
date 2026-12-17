@@ -86,7 +86,7 @@ describe("authorized() for a signed-out visitor", () => {
     },
   );
 
-  it.each(["/pos", "/menu", "/orders?drop=x", "/settings/billing", "/drops/abc/prep", "/onboarding", "/admin/metrics", "/home", "/receipts/AWZ-1", "/approve/ckabc123def456ghi789jkl0"])(
+  it.each(["/pos", "/menu", "/orders?drop=x", "/settings/billing", "/drops/abc/prep", "/onboarding", "/admin/metrics", "/home", "/receipts/AWZ-1", "/approve/ckabc123def456ghi789jkl0", "/partner"])(
     "%s goes to /sign-in and comes back to the same path and query",
     (p) => {
       const res = authorized({ auth: null, request: request(p) });
@@ -107,7 +107,7 @@ describe("authorized() for a signed-out visitor", () => {
     expect(to.searchParams.get("callbackUrl")).toBe("/orders?drop=a%26b&tab=paid");
   });
 
-  it.each(["/", "/pricing", "/contact", "/try", "/try/keep/some-store", "/try/share/some-store", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/preview/d0123456789abcdef01234567.tok", "/robots.txt", "/sitemap.xml", "/sign-in"])(
+  it.each(["/", "/pricing", "/contact", "/try", "/try/keep/some-store", "/try/share/some-store", "/v/orders_scattered", "/s/some-store", "/s/some-store/p/item1", "/preview/d0123456789abcdef01234567.tok", "/robots.txt", "/sitemap.xml", "/sign-in", "/partner-invite/abcdefghijklmnopqrstuvwx"])(
     "%s is public",
     (p) => {
       expect(authorized({ auth: null, request: request(p) })).toBe(true);
