@@ -70,7 +70,7 @@ export function keepErrorMessage(status: number, body: { error?: string; reason?
     case "not_found":
       return "This store can't be kept from here. It may have expired, been kept already, or been made on another phone.";
   }
-  if (status === 400) return "Check your name, email and password, and tick the Terms box.";
+  if (status === 400) return "Check your name, email and password, and tick the box to confirm you're 18 or older.";
   if (status === 429) return "Too many tries from this connection. Please wait a few minutes and try again.";
   if (status === 404) return "Keeping stores isn't available right now. Please try again later.";
   return "Something went wrong keeping your store. Please try again.";

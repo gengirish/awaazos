@@ -22,8 +22,8 @@ const bodySchema = z.discriminatedUnion("mode", [
     email: z.string().trim().email().max(254),
     // The policy (length, common passwords) is checked in keepSelfServeDemoStore.
     password: z.string().min(1).max(128),
-    // Same rule as sign-up: ticked on every call, nothing stored.
-    acceptedTerms: z.literal(true, { message: "Accept the Terms and Privacy Policy to continue." }),
+    // Same rule and words as sign-up (lib/zod-auth.ts): ticked on every call, nothing stored.
+    acceptedTerms: z.literal(true, { message: "Confirm you’re 18 or older and accept the Terms and Privacy Policy to continue." }),
   }),
   z.object({ mode: z.literal("signed_in"), slug }),
 ]);

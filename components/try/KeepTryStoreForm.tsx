@@ -184,7 +184,7 @@ export function KeepTryStoreForm({
             onChange={(e) => setAcceptedTerms(e.target.checked)}
           />
           <span>
-            I agree to the{" "}
+            I&apos;m 18 or older and agree to the{" "}
             <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
               Terms
             </Link>{" "}
