@@ -111,7 +111,7 @@ The bar sits at the top, not at the bottom as the PRD sketched: the cart bar alr
 name, email, password, terms (the sign-up rules), or "Sign in to add this store" (`/sign-in?callbackUrl=/try/keep/<slug>`).
 After keeping: the new account is signed in and goes to `/home`, which opens setup (`onboardingDone` is false).
 
-**`POST /api/try-store/keep`**: `{ mode: "new", slug, name, email, password, acceptedTerms: true }` or
+**`POST /api/try-store/keep`**: `{ mode: "new", slug, name, email, password, acceptedTerms: true, acceptedPrivacy: true }` or
 `{ mode: "signed_in", slug }`. `authRateLimit` per IP. 200 `{ data: { slug } }` and `awz_vendor`. 400 (issues,
 `weak_password` with a reason, `name_required`), 401 `signed_out`, 404 `not_found` (not the maker, expired, kept
 already, no cookie), 409 `email_in_use` (sign in instead) or `not_allowed` (the internal demo account), 429. The

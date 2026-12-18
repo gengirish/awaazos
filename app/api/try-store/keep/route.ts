@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { currentClaimant } from "@/lib/demo-claim-verify-server";
 import { DemoStoreError, keepSelfServeDemoStore, type KeepAccount } from "@/lib/demo-store";
+import { DETAILS_REQUIRED_MESSAGE, TERMS_REQUIRED_MESSAGE } from "@/lib/legal-consent";
 import { logger } from "@/lib/logger";
 import { authRateLimit, getClientIp, tooManyRequests } from "@/lib/ratelimit";
 import { TRY_COOKIE } from "@/lib/try-store";
@@ -23,7 +24,8 @@ const bodySchema = z.discriminatedUnion("mode", [
     // The policy (length, common passwords) is checked in keepSelfServeDemoStore.
     password: z.string().min(1).max(128),
     // Same rule and words as sign-up (lib/zod-auth.ts): ticked on every call, nothing stored.
-    acceptedTerms: z.literal(true, { message: "Confirm you’re 18 or older and accept the Terms and Privacy Policy to continue." }),
+    acceptedTerms: z.literal(true, { message: TERMS_REQUIRED_MESSAGE }),
+    acceptedPrivacy: z.literal(true, { message: DETAILS_REQUIRED_MESSAGE }),
   }),
   z.object({ mode: z.literal("signed_in"), slug }),
 ]);
@@ -36,7 +38,8 @@ const bodySchema = z.discriminatedUnion("mode", [
  * SelfServeDemo row (lib/demo-store.ts keepSelfServeDemoStore). Anything else — another
  * person's store, an expired or kept one, no cookie — is 404, not 403.
  *
- * - `mode: "new"`: name, email, password, terms → a new account owns the store.
+ * - `mode: "new"`: name, email, password, both ticks (lib/legal-consent.ts) → a new account owns the
+ *   store; when it agreed, and to which versions, is recorded on the user.
  * - `mode: "signed_in"`: the signed-in account owns it (401 when signed out).
  *
  * 200 `{ data: { slug } }` and the `awz_vendor` cookie, so the first screen is this store's setup.

@@ -70,6 +70,7 @@ export async function registerVendor(
       email,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: `E2E ${label}`,
       stallName,
       stallType: "STREET_FOOD",
@@ -96,9 +97,6 @@ export async function signIn(
   callbackUrl = "/menu",
   { finishSetup = true }: { finishSetup?: boolean } = {},
 ): Promise<void> {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("awz_cookie_pref_v1", "accepted");
-  });
   await page.goto(`/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   await page.getByLabel(/email/i).fill(creds.email);
   await page.getByLabel("Password", { exact: true }).fill(creds.password);

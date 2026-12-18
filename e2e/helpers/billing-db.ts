@@ -289,3 +289,8 @@ export async function markDemoClaimedByRef(externalRef: string): Promise<void> {
   const res = await db().vendor.updateMany({ where: { demoExternalRef: externalRef }, data: { isDemo: false } });
   if (res.count !== 1) throw new Error(`markDemoClaimedByRef: expected 1 store, got ${res.count}`);
 }
+
+/** When the account with `email` agreed to the Terms and our use of its details, and to which versions. */
+export async function userLegalAcceptance(email: string): Promise<{ legalAcceptedAt: Date | null; legalVersion: string | null }> {
+  return db().user.findUniqueOrThrow({ where: { email }, select: { legalAcceptedAt: true, legalVersion: true } });
+}

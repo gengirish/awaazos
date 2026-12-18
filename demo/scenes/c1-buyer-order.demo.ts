@@ -19,10 +19,9 @@ test("C1 buyer orders from the Instagram bio link", async ({ page, browser, requ
   const [thali, curry] = store.everyday;
   const buyer = BUYERS[0];
 
-  // A buyer's phone: no cookie banner, no "add to Home Screen" card in the way of the menu.
+  // A buyer's phone: no "add to Home Screen" card in the way of the menu.
   await page.addInitScript((slug: string) => {
     try {
-      localStorage.setItem("awz_cookie_pref_v1", "accepted");
       localStorage.setItem("awz_install_hint_dismissed_v1", "1");
       // storeInstallDismissKey() in lib/store-app.ts
       localStorage.setItem(`awz_store_install_dismissed_v1:${slug}`, "1");

@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 17 December 2026</p>
+      <p>Last updated: 18 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -52,8 +52,9 @@ export default function PrivacyPage() {
           audio), error logs, and performance metrics. IP addresses are used to limit abuse and are not stored with your orders.
         </li>
         <li>
-          Cookies and device storage: sign-in cookies, and on your device only, your cart, recent orders and
-          preferences such as sound and cookie choice.
+          Cookies and device storage: only what the service needs to work. Sign-in cookies, and on your device
+          only, your cart, recent orders and preferences such as sound. We use no advertising, tracking or analytics
+          cookies, so there is nothing to choose.
         </li>
       </ul>
       <p>
@@ -72,6 +73,22 @@ export default function PrivacyPage() {
         <li>To secure accounts and prevent fraud and abuse.</li>
         <li>To improve speech recognition, order understanding, and product reliability.</li>
       </ul>
+
+      <h2 id="consent" className="scroll-mt-20">What sellers agree to</h2>
+      <p>
+        When you make a seller account, you agree to two things, each with its own tick: our{" "}
+        <Link href="/legal/terms">Terms</Link>, and our use of your name and contact details (email, and phone if you give
+        one) to run your account and store, bill you and get in touch about them, as this policy describes. We record when you
+        agreed and to which versions of the Terms and this policy. Nothing optional is tied to either: we send sellers
+        no marketing, and we quote a seller on our website only after they agree in writing. A partner who brings
+        sellers to {BRAND_NAME} agrees to the same two things when they open their partner account, which we use to
+        run that account and pay them.
+      </p>
+      <p>
+        You can withdraw your agreement as easily as you gave it: delete your account in Settings (Delete account,
+        under Account). We then stop using your details, and your account and the stores you alone own are deleted.
+        Withdrawing does not undo what was done before it.
+      </p>
 
       <h2 id="buyers" className="scroll-mt-20">If you order from a store</h2>
       <p>

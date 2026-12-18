@@ -17,6 +17,7 @@ export async function registerOwnerAndSignIn(page: Page, request: APIRequestCont
       email,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: "E2E Billing Vendor",
       stallName: `E2E Stall ${suffix}`,
       stallType: "STREET_FOOD",

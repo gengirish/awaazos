@@ -14,8 +14,8 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /**
  * Hide every one-time card that would sit between the camera and the flow:
- * cookie banner, install hints, the orders board's banner slot. Call before the
- * first navigation. Keys from lib/cookie-pref.ts, lib/install-prompt.ts,
+ * install hints, the orders board's banner slot. Call before the first
+ * navigation. Keys from lib/install-prompt.ts,
  * lib/store-app.ts, lib/orders-banner.ts and components/** (*_SNOOZE_KEY).
  */
 export async function quietPhone(page: Page, slug?: string): Promise<void> {
@@ -23,7 +23,6 @@ export async function quietPhone(page: Page, slug?: string): Promise<void> {
     try {
       const now = String(Date.now());
       const set = (k: string, v: string) => localStorage.setItem(k, v);
-      set("awz_cookie_pref_v1", "accepted");
       set("awz_install_hint_dismissed_v1", "1");
       if (storeSlug) set(`awz_store_install_dismissed_v1:${storeSlug}`, "1");
       set("awz_setup_reminder_snoozed", now);

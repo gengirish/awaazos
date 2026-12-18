@@ -11,6 +11,8 @@ import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { LEGAL_VERSION } from "@/lib/legal-version";
+
 const ENABLED = process.env.DROPS_DB_TEST === "1";
 
 vi.hoisted(() => {
@@ -354,10 +356,15 @@ describe.skipIf(!ENABLED)("internal demo-store API — DB integration", () => {
 
     const v = await prisma.vendor.findUniqueOrThrow({
       where: { id },
-      include: { staff: { include: { user: { select: { email: true, passwordHash: true } } } } },
+      include: {
+        staff: { include: { user: { select: { email: true, passwordHash: true, legalAcceptedAt: true, legalVersion: true } } } },
+      },
     });
     expect(v.isDemo).toBe(false);
     expect(v.upiId).toBeNull();
+    // The claim page's two lines are the agreement: recorded on the new account.
+    expect(v.staff[0]!.user.legalAcceptedAt).toBeInstanceOf(Date);
+    expect(v.staff[0]!.user.legalVersion).toBe(LEGAL_VERSION);
     // The new owner goes through setup.
     expect(v.onboardingDone).toBe(false);
     expect(v.onboardingStep).toBeNull();
@@ -474,6 +481,10 @@ describe.skipIf(!ENABLED)("internal demo-store API — DB integration", () => {
     // The password was only checked, never replaced.
     const after = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(after.passwordHash).toBe(user.passwordHash);
+    // Claiming is agreeing: an existing account's record is brought up to date.
+    expect(user.legalAcceptedAt).toBeNull();
+    expect(after.legalAcceptedAt).toBeInstanceOf(Date);
+    expect(after.legalVersion).toBe(LEGAL_VERSION);
   });
 
   it("a new account still needs a name and a policy-strength password", async () => {
@@ -526,6 +537,8 @@ describe.skipIf(!ENABLED)("internal demo-store API — DB integration", () => {
     expect(v.trialEndsAt!.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 3600_000);
     expect(v.staff).toHaveLength(1);
     expect(v.staff[0]).toMatchObject({ role: "OWNER", user: { email } });
+    // The admin chose the login, so the seller has agreed to nothing yet.
+    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).legalAcceptedAt).toBeNull();
     // Hashed, and the seller can sign in with it.
     expect(v.staff[0]!.user.passwordHash).not.toContain(pw);
     expect(await verifyPassword(pw, v.staff[0]!.user.passwordHash!)).toBe(true);

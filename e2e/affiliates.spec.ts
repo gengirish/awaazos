@@ -34,6 +34,7 @@ async function register(request: APIRequestContext, who: ReturnType<typeof uniqu
       email: who.email,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: "E2E Aff",
       stallName: who.stallName,
       storeHandle: who.handle,

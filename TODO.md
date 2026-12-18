@@ -367,6 +367,12 @@ No code risk; do alongside 6.1.
   - A `PAYMENT_KEYS_ENCRYPTION_KEY` rotation script (`lib/secret-box.ts` has one key, no key id).
   - A bulk notice sender and an admin "sign out this user"; the runbook uses SQL meanwhile.
   - Confirm the Data Protection Board's channel for breach intimations before 13 May 2027.
+- ~~Unbundled consent (DPDP s. 6).~~ Done 2026-12-18: two ticks (Terms with 18+; our use of the seller's
+  details) on sign-up and /try keep, two lines under the claim button, `User.legalAcceptedAt` /
+  `legalVersion` recorded; Privacy `#consent` says how to withdraw (Delete account). Cookie banner removed:
+  it asked about Sentry, which is off. Checkout's "Remember my details" stays ticked (device only, by
+  decision). Open: sellers whose login an admin set (`handOverWithLogin`) and everyone who signed up
+  before 2026-12-18 have no record; ask them on their next sign-in if a lawyer says we must.
 - ~~Children (DPDP s. 9).~~ Done 2026-12-17: accounts are 18+ (the sign-up box says so, the claim form
   has the same line, Terms "Account responsibilities"); the Privacy Policy's `#children` says buyers
   under 18 should have a parent or guardian order, and a parent asks the store to remove a child's

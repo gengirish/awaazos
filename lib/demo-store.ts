@@ -52,6 +52,7 @@ import { generateReceiptToken } from "@/lib/receipt-data";
 import { appBaseUrl } from "@/lib/storefront-razorpay";
 import { newVendorSlug } from "@/lib/store-slug";
 import { storeKind, storeVocabulary } from "@/lib/store-vocabulary";
+import { legalAcceptance } from "@/lib/legal-version";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Sample orders are back-dated this far apart, newest first, so the board looks lived in. */
@@ -509,7 +510,10 @@ export async function claimDemoStore(input: ClaimInput, now: Date = new Date()):
       });
       if (burned.count !== 1) throw new DemoStoreError(400, "invalid_or_expired");
 
-      const user = existing ?? (await tx.user.create({ data: { email: h.email, name, passwordHash, role: "USER" } }));
+      // The claim page's two lines are the agreement (components/legal/SellerConsent.tsx): record it.
+      const user = existing
+        ? await tx.user.update({ where: { id: existing.id }, data: legalAcceptance(now), select: { id: true } })
+        : await tx.user.create({ data: { email: h.email, name, passwordHash, role: "USER", ...legalAcceptance(now) } });
       const slug = await transferDemoStore(tx, {
         vendorId: h.vendorId,
         externalRef: h.vendor.demoExternalRef ?? "",
@@ -770,7 +774,13 @@ export async function keepSelfServeDemoStore(
       const userId =
         a.kind === "signed_in"
           ? a.userId
-          : (await tx.user.create({ data: { email, name, passwordHash, role: "USER" }, select: { id: true } })).id;
+          : (
+              await tx.user.create({
+                // The keep form's two ticks (KeepTryStoreForm); a signed-in keeper agreed at their own sign-up.
+                data: { email, name, passwordHash, role: "USER", ...legalAcceptance(now) },
+                select: { id: true },
+              })
+            ).id;
       const slug = await claimVerifiedDemoStore(tx, { vendorId: vendor.id, userId, name, email, actor: `try:${userId}`, now });
       return { slug, email };
     });

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useId, useState, type FormEvent } from "react";
 
+import { DetailsConsentText, TermsConsentText } from "@/components/legal/SellerConsent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +36,7 @@ export function KeepTryStoreForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   // A "Sign in" link next to the error: back to this page (email taken), or plain sign-in after a kept store.
@@ -77,7 +79,7 @@ export function KeepTryStoreForm({
   async function onNewAccount(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const normalisedEmail = email.trim().toLowerCase();
-    if (!(await keep({ mode: "new", name, email: normalisedEmail, password, acceptedTerms }))) return;
+    if (!(await keep({ mode: "new", name, email: normalisedEmail, password, acceptedTerms, acceptedPrivacy }))) return;
     try {
       const sign = await signIn("credentials", { email: normalisedEmail, password, redirect: false, callbackUrl: HOME_PATH });
       if (!sign || sign.error) throw new Error("sign-in failed");
@@ -184,15 +186,21 @@ export function KeepTryStoreForm({
             onChange={(e) => setAcceptedTerms(e.target.checked)}
           />
           <span>
-            I&apos;m 18 or older and agree to the{" "}
-            <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
-              Terms
-            </Link>{" "}
-            and{" "}
-            <Link href="/legal/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline">
-              Privacy Policy
-            </Link>
-            . I am responsible for what I sell.
+            <TermsConsentText />
+          </span>
+        </label>
+        <label htmlFor={`${ids}-privacy`} className="flex min-h-11 items-start gap-3 text-sm text-foreground">
+          <input
+            id={`${ids}-privacy`}
+            name="acceptedPrivacy"
+            type="checkbox"
+            required
+            className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+            checked={acceptedPrivacy}
+            onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+          />
+          <span>
+            <DetailsConsentText />
           </span>
         </label>
         <Button type="submit" size="lg" className="w-full" disabled={busy} aria-busy={busy}>

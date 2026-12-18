@@ -78,6 +78,7 @@ export async function seedStore(
       email,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: "Demo Owner",
       stallName: f.name,
       stallType: f.stallType,

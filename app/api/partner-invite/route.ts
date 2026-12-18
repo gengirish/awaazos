@@ -15,7 +15,9 @@ const bodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.email().max(254),
   password: z.string().min(8).max(128),
+  // The two ticks (lib/legal-consent.ts); when and to which versions is recorded on the user.
   acceptedTerms: z.literal(true),
+  acceptedPrivacy: z.literal(true),
 });
 
 /**

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 
 import { BrandLogo } from "@/components/brand/BrandLogo";
+import { DetailsConsentText, TermsConsentText } from "@/components/legal/SellerConsent";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,14 +39,13 @@ import {
 } from "@/lib/store-handle";
 import type { StallType } from "@prisma/client";
 import { BRAND_NAME } from "@/lib/brand";
+import { DETAILS_REQUIRED_MESSAGE, TERMS_REQUIRED_MESSAGE } from "@/lib/legal-consent";
 
 // In form order: the first one with an error takes focus. The ids are also the
 // keys of the register API's zod `details` (signUpSchema in lib/zod-auth.ts).
-const FIELDS = ["name", "email", "password", "stallName", "storeHandle", "stallType", "stallTypeOther", "phone", "acceptedTerms"] as const;
+const FIELDS = ["name", "email", "password", "stallName", "storeHandle", "stallType", "stallTypeOther", "phone", "acceptedTerms", "acceptedPrivacy"] as const;
 type Field = (typeof FIELDS)[number];
 type FieldErrors = Partial<Record<Field, string>>;
-
-const TERMS_MESSAGE = "Tick the box to confirm you’re 18 or older and agree to the Terms and Privacy Policy.";
 
 // Our own wording for a field the server's schema rejected (zod's is not for sellers).
 const SERVER_FIELD_MESSAGE: Record<Field, string> = {
@@ -57,7 +57,8 @@ const SERVER_FIELD_MESSAGE: Record<Field, string> = {
   stallType: "Choose what you sell.",
   stallTypeOther: STALL_TYPE_OTHER_MESSAGE,
   phone: "Enter a valid +91 Indian mobile number.",
-  acceptedTerms: TERMS_MESSAGE,
+  acceptedTerms: TERMS_REQUIRED_MESSAGE,
+  acceptedPrivacy: DETAILS_REQUIRED_MESSAGE,
 };
 
 const textLinkClass = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-1 font-medium text-primary hover:underline";
@@ -79,6 +80,7 @@ function validate(values: {
   stallType: StallType;
   stallTypeOther: string;
   acceptedTerms: boolean;
+  acceptedPrivacy: boolean;
 }): FieldErrors {
   const errors: FieldErrors = {};
   if (!values.name.trim()) errors.name = "Enter your name.";
@@ -91,7 +93,8 @@ function validate(values: {
   if (values.stallType === "OTHER" && !stallTypeOtherSchema.safeParse(values.stallTypeOther).success) {
     errors.stallTypeOther = STALL_TYPE_OTHER_MESSAGE;
   }
-  if (!values.acceptedTerms) errors.acceptedTerms = TERMS_MESSAGE;
+  if (!values.acceptedTerms) errors.acceptedTerms = TERMS_REQUIRED_MESSAGE;
+  if (!values.acceptedPrivacy) errors.acceptedPrivacy = DETAILS_REQUIRED_MESSAGE;
   return errors;
 }
 
@@ -153,6 +156,7 @@ export function SignUpForm({
   const [stallTypeOther, setStallTypeOther] = useState("");
   const [phone, setPhone] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [emailTaken, setEmailTaken] = useState(false);
@@ -215,7 +219,7 @@ export function SignUpForm({
 
     const handle = normaliseStoreHandle(storeHandle);
     setStoreHandle(handle);
-    const invalid = validate({ name, email, password, stallName, storeHandle: handle, stallType, stallTypeOther, acceptedTerms });
+    const invalid = validate({ name, email, password, stallName, storeHandle: handle, stallType, stallTypeOther, acceptedTerms, acceptedPrivacy });
     if (Object.keys(invalid).length > 0) {
       showFieldErrors(invalid);
       return;
@@ -237,6 +241,7 @@ export function SignUpForm({
           storeHandle: handle,
           stallType,
           acceptedTerms,
+          acceptedPrivacy,
           ...(stallType === "OTHER" ? { stallTypeOther } : {}),
           phone: phone.trim() || undefined,
           ...(referralCode ? { ref: referralCode } : {}),
@@ -482,18 +487,29 @@ export function SignUpForm({
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
               />
               <span>
-                I&apos;m 18 or older and agree to the{" "}
-                <Link href="/legal/terms" target="_blank" rel="noopener" className="font-medium text-primary underline">
-                  Terms
-                </Link>{" "}
-                and{" "}
-                <Link href="/legal/privacy" target="_blank" rel="noopener" className="font-medium text-primary underline">
-                  Privacy Policy
-                </Link>
-                . I am responsible for what I sell.
+                <TermsConsentText />
               </span>
             </label>
             {fieldError("acceptedTerms")}
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="acceptedPrivacy" className="flex min-h-11 items-start gap-3 text-sm text-foreground">
+              <input
+                id="acceptedPrivacy"
+                name="acceptedPrivacy"
+                type="checkbox"
+                required
+                className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                aria-invalid={fieldErrors.acceptedPrivacy ? true : undefined}
+                aria-describedby={describedBy("acceptedPrivacy")}
+                checked={acceptedPrivacy}
+                onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+              />
+              <span>
+                <DetailsConsentText />
+              </span>
+            </label>
+            {fieldError("acceptedPrivacy")}
           </div>
         </CardContent>
         <CardFooter className="flex flex-col items-stretch gap-2">

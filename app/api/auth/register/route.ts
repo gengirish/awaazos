@@ -15,6 +15,7 @@ import { resolveStallTypeOther } from "@/lib/stall-type";
 import { authRateLimit, getClientIp, tooManyRequests } from "@/lib/ratelimit";
 import { STORE_HANDLE_TAKEN_MESSAGE } from "@/lib/store-handle";
 import { newVendorSlug } from "@/lib/store-slug";
+import { legalAcceptance } from "@/lib/legal-version";
 import { signUpSchema } from "@/lib/zod-auth";
 
 export const runtime = "nodejs";
@@ -80,6 +81,8 @@ export async function POST(req: Request) {
             name,
             passwordHash,
             role: "USER",
+            // Both ticks are required by signUpSchema; record when and to which versions.
+            ...legalAcceptance(),
           },
         });
         // A bad, unknown or self-referring code is simply no referrer; it

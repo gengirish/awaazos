@@ -44,6 +44,7 @@ test.describe("account deletion", () => {
         email: creds.email,
         password: E2E_PASSWORD,
         acceptedTerms: true,
+        acceptedPrivacy: true,
         name: "E2E erase again",
         stallName: `${creds.stallName} again`,
         stallType: "STREET_FOOD",

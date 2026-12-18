@@ -9,6 +9,8 @@ import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { LEGAL_VERSION } from "@/lib/legal-version";
+
 const ENABLED = process.env.DROPS_DB_TEST === "1";
 const DAY_MS = 86_400_000;
 
@@ -90,9 +92,10 @@ describe.skipIf(!ENABLED)("partner login and page — DB integration", () => {
 
     const user = await prisma.user.findUniqueOrThrow({
       where: { email },
-      select: { id: true, role: true, staffMemberships: { select: { id: true } } },
+      select: { id: true, role: true, legalVersion: true, staffMemberships: { select: { id: true } } },
     });
     expect(user.role).toBe("USER");
+    expect(user.legalVersion).toBe(LEGAL_VERSION);
     expect(user.staffMemberships).toEqual([]);
     const linked = await prisma.affiliate.findUniqueOrThrow({ where: { id: partner.id } });
     expect(linked.userId).toBe(user.id);

@@ -186,15 +186,10 @@ async function seedVendor(page: Page): Promise<Seed> {
   };
 }
 
-/** Carry the seeded vendor's session (and a dismissed cookie banner) into this test's page. */
-async function prepare(page: Page, opts: { signedIn: boolean; cookieBanner?: boolean }): Promise<Seed> {
+/** Carry the seeded vendor's session into this test's page. */
+async function prepare(page: Page, opts: { signedIn: boolean }): Promise<Seed> {
   if (!seed) throw new Error("mobile sweep: vendor seeding did not finish");
   if (opts.signedIn) await page.context().addCookies(seed.cookies);
-  if (!opts.cookieBanner) {
-    await page.addInitScript(() => {
-      window.localStorage.setItem("awz_cookie_pref_v1", "accepted");
-    });
-  }
   await page.emulateMedia({ reducedMotion: "reduce" });
   return seed;
 }
@@ -395,17 +390,6 @@ test.describe("mobile baseline sweep", () => {
       await settle(page);
       await judge(page, testInfo, s, "/pos (collect payment sheet)", OVERLAY_VIEWPORT.width, {
         rootSelector: '[role="dialog"]',
-        fullPage: false,
-      });
-    });
-
-    test("home — first visit, cookie banner showing", async ({ page }, testInfo) => {
-      const s = await prepare(page, { signedIn: false, cookieBanner: true });
-      await page.goto("/", { timeout: 120_000 });
-      await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
-      await settle(page);
-      await judge(page, testInfo, s, "/ (cookie banner)", OVERLAY_VIEWPORT.width, {
-        rootSelector: "[data-cookie-banner]",
         fullPage: false,
       });
     });

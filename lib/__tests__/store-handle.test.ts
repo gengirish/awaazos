@@ -103,6 +103,7 @@ describe("signUpSchema.storeHandle", () => {
     name: "Owner",
     stallName: "Ravi's Bhel",
     acceptedTerms: true,
+    acceptedPrivacy: true,
     stallType: StallType.STREET_FOOD,
   };
 
