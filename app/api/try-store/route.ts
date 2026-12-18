@@ -13,6 +13,7 @@ import {
 } from "@/lib/try-store";
 import { countTryEvent } from "@/lib/try-funnel";
 import { generateDemoStore, tryStoreEnabled, tryStoreTtlDays } from "@/lib/try-store-server";
+import { TRY_TURNSTILE_ACTION } from "@/lib/try-store-shared";
 import { verifyTurnstile } from "@/lib/turnstile";
 
 export const dynamic = "force-dynamic";
@@ -51,10 +52,12 @@ export async function POST(req: NextRequest) {
   // A real attempt (inside the IP limit, a well-formed body): the funnel's "generate started".
   countTryEvent("generate_started");
 
-  const human = await verifyTurnstile(parsed.data.turnstileToken, ip);
+  const human = await verifyTurnstile(parsed.data.turnstileToken, ip, { action: TRY_TURNSTILE_ACTION });
   if (human === "failed") return NextResponse.json({ error: "turnstile_failed" }, { status: 403 });
   if (human !== "ok") {
-    logger.warn({ event: "try_store_turnstile", result: human });
+    // misconfigured = Cloudflare refused our secret: every visitor is turned away until it's fixed.
+    if (human === "misconfigured") logger.error({ event: "try_store_turnstile", result: human });
+    else logger.warn({ event: "try_store_turnstile", result: human });
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
 

@@ -3,6 +3,8 @@
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { TRY_TURNSTILE_ACTION } from "@/lib/try-store-shared";
+
 /** The slice of Cloudflare's `window.turnstile` this widget uses. */
 type TurnstileApi = {
   render: (
@@ -58,7 +60,7 @@ export function TurnstileWidget({
     if (!box.current || !window.turnstile || widgetId.current) return;
     widgetId.current = window.turnstile.render(box.current, {
       sitekey: siteKey,
-      action: "try_store",
+      action: TRY_TURNSTILE_ACTION,
       appearance: "interaction-only",
       callback: (token) => handlers.current.onToken(token),
       "expired-callback": () => handlers.current.onToken(null),
