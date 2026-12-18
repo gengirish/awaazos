@@ -178,6 +178,7 @@ npx -y @modelcontextprotocol/inspector --cli \
 | `request_store_approval` | Returns `approval_url` and the revision it is for. Approves nothing. |
 | `confirm_store_draft` | `{ draft_id, revision }` → `store_id`, `store_url`. Works only after the owner approved that revision on the approval screen. Safe to repeat: same draft → same store. |
 | `discard_store_draft` | Discard a draft and delete its images. |
+| `mark_outreach_sent` | `{ draft_id }`, after the store exists and the user says they messaged the prospect → records the invite (later calls: a follow-up) on `/admin/demo-stores`, the same as the admin's "Message on WhatsApp". Sends nothing. A repeat within 10 minutes is `already_recorded`. |
 
 Resources: `awaazdo://store-builder/schema` (JSON Schema of patches, items, images and the
 extraction, plus how draft fields map onto the store), `awaazdo://store-builder/examples`
