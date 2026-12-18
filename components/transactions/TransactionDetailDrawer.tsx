@@ -29,6 +29,8 @@ export type TransactionDetailModel = {
   totalPaise: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  /** `refundLeftToSeller`: the badge says "Refund from Razorpay", not "Refunded". */
+  refundFromRazorpay?: boolean;
   customerPhone: string | null;
   customerName: string | null;
   voiceTranscript: string | null;
@@ -82,7 +84,7 @@ export function TransactionDetailDrawer({ open, onOpenChange, transaction, vendo
         <ResponsiveDialogBody className="space-y-4">
           <div className="flex flex-wrap gap-2">
             <PaymentMethodBadge method={transaction.paymentMethod} />
-            <PaymentStatusBadge status={transaction.paymentStatus} />
+            <PaymentStatusBadge status={transaction.paymentStatus} refundFromRazorpay={transaction.refundFromRazorpay} />
           </div>
 
           <section aria-labelledby="tx-detail-items">
