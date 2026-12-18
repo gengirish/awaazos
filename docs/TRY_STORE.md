@@ -181,3 +181,9 @@ action and hostname checks are skipped for Cloudflare's test secrets only).
 - Vercel production: `TURNSTILE_SECRET_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (a widget for awaazdo.store) set before
   the build that turns the flag on: the site key is read at build time.
 - Gate from the PRD: 20 real prompts through the live model, p95 under 60 s, no contact detail or link in any store.
+  Run 2026-12-18 (`claude-haiku-4-5`, `generateDemoStore` on a local database, all four categories, Hinglish, prompts
+  carrying a phone, email, `wa.me`, handle and website): first 13/20 made (5 with no pre-order, 2 tiffin/plants read
+  as services), p95 13.3 s, no contact or link; after the fix below 20/20, p95 7.9 s, no contact or link.
+  Fix: the model may repeat everyday items as the pre-order or leave it out (`"null"`), so `planFromModel` moves the
+  repeats, else the first two everyday items, into the pre-order while 3 stay; the prompt says tiffins, meal plans,
+  plants and delivered goods are goods.
