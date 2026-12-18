@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  countTiles,
   fillTemplate,
+  filterTile,
   findDuplicates,
   isGoingQuiet,
   isOrdersWaiting,
@@ -129,6 +131,45 @@ describe("follow-up sequence", () => {
     expect(pipelineTile("invite_sent")).toBe("sent");
     expect(pipelineTile("followup_2")).toBe("sent");
     expect(pipelineTile("archived")).toBeNull();
+  });
+});
+
+describe("status filter", () => {
+  const archived = { archivedAt: daysAgo(1), archivedReason: "manual" as const };
+
+  it("a live store files under its own tile, follow-ups under sent", () => {
+    expect(filterTile(facts(), NOW)).toBe("built");
+    expect(filterTile(facts({ inviteSentAt: daysAgo(1) }), NOW)).toBe("sent");
+    expect(filterTile(facts({ inviteSentAt: daysAgo(3) }), NOW)).toBe("sent"); // follow-up 1 due
+    expect(filterTile(facts({ inviteSentAt: daysAgo(20), lastNudgeAt: daysAgo(6), nudgeCount: 2 }), NOW)).toBe("expired");
+    expect(filterTile(facts({ isDemo: false }), NOW)).toBe("claimed");
+  });
+
+  it("an archived store files under where it would stand without the archive", () => {
+    expect(filterTile(facts(archived), NOW)).toBe("built");
+    expect(filterTile(facts({ ...archived, inviteSentAt: daysAgo(1) }), NOW)).toBe("sent");
+    expect(filterTile(facts({ ...archived, inviteSentAt: daysAgo(20), lastNudgeAt: daysAgo(6), nudgeCount: 2 }), NOW)).toBe(
+      "expired",
+    );
+  });
+
+  it("a stale store was never sent, so it files under built", () => {
+    const stale = facts({ createdAt: daysAgo(30) });
+    expect(pipelineState(stale, NOW).status).toBe("archived");
+    expect(filterTile(stale, NOW)).toBe("built");
+  });
+
+  it("the tiles count live stores only", () => {
+    const all = [
+      facts(),
+      facts(),
+      facts({ inviteSentAt: daysAgo(1) }),
+      facts({ inviteSentAt: daysAgo(20), lastNudgeAt: daysAgo(6), nudgeCount: 2 }),
+      facts({ isDemo: false }),
+      facts(archived),
+      facts({ createdAt: daysAgo(30) }),
+    ];
+    expect(countTiles(all, NOW)).toEqual({ built: 2, sent: 1, expired: 1, claimed: 1 });
   });
 });
 

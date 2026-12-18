@@ -22,6 +22,7 @@ import {
   type EffectiveDropStatus,
 } from "@/lib/drops";
 import { BOARD_MAX_ORDERS, menuBoardWindowStart } from "@/lib/menu-orders-board";
+import { orderLineProduct } from "@/lib/order-line-product";
 import { parsePaymentIssue, refundLeftToSeller } from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
 import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/storefront-razorpay";
@@ -74,6 +75,17 @@ export const boardOrderSelect = {
       priceInPaise: true,
       totalPaise: true,
       isGift: true,
+      // Which product it is, for the card's photo (lib/order-line-product.ts).
+      menuItem: {
+        select: {
+          imageUrl: true,
+          emoji: true,
+          category: true,
+          description: true,
+          images: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { url: true } },
+        },
+      },
+      variant: { select: { label: true, imageUrl: true } },
     },
     orderBy: { id: "asc" },
   },
@@ -133,7 +145,10 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
       readyAt: row.readyAt,
       outForDeliveryAt: row.outForDeliveryAt,
     }),
-    items: row.orderItems,
+    items: row.orderItems.map(({ menuItem, variant, ...line }) => ({
+      ...line,
+      product: orderLineProduct(menuItem, variant),
+    })),
   };
 }
 

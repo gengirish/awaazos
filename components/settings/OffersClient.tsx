@@ -28,6 +28,7 @@ import {
   OFFER_DESCRIPTION_MAX,
   OFFER_MAX_BPS,
   OFFER_MAX_FREE_QTY,
+  OFFER_MAX_ORDER_PAISE,
   OFFER_MAX_QTY,
   OFFER_MIN_BPS,
   OFFER_NAME_MAX,
@@ -35,6 +36,7 @@ import {
   overlappingOffers,
   type OfferEligibilityKind,
 } from "@/lib/offers";
+import { paiseToRupeesInput, parseRupeesInput } from "@/lib/cash-tender";
 import type { OfferDto } from "@/lib/offers-server";
 import { fillVocabulary, vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
 import { parsePercentInput, percentInputFromBps, type OfferUpsertBody } from "@/lib/zod-offers";
@@ -68,6 +70,8 @@ type FormState = {
   eligibleTag: string;
   eligibleItemIds: string[];
   minQty: string;
+  /** Rupees as typed; blank = no minimum order value. */
+  minOrder: string;
   requiredTag: string;
   requiredTagQty: string;
   reward: Reward;
@@ -91,6 +95,7 @@ const EMPTY_FORM: FormState = {
   eligibleTag: "",
   eligibleItemIds: [],
   minQty: "",
+  minOrder: "",
   requiredTag: "",
   requiredTagQty: "",
   reward: "PERCENT",
@@ -113,6 +118,7 @@ function toForm(o: OfferDto): FormState {
     eligibleTag: o.eligibleTag ?? "",
     eligibleItemIds: o.eligibleItemIds,
     minQty: String(o.minQty),
+    minOrder: o.minOrderPaise > 0 ? paiseToRupeesInput(o.minOrderPaise) : "",
     requiredTag: o.requiredTag ?? "",
     requiredTagQty: o.requiredTagQty > 0 ? String(o.requiredTagQty) : "",
     reward: o.discountType === "FREE_ITEM" ? "FREE_ITEM" : "PERCENT",
@@ -141,7 +147,15 @@ function validate(f: FormState): { body: OfferUpsertBody } | { errors: FieldErro
   const name = f.name.trim();
   if (!name) errors.name = "Give the offer a name";
 
-  const minQty = parseQty(f.minQty);
+  let minOrderPaise = 0;
+  if (f.minOrder.trim()) {
+    const p = parseRupeesInput(f.minOrder);
+    if (p === null || p < 1 || p > OFFER_MAX_ORDER_PAISE) errors.minOrder = "Enter an amount in rupees, like 999";
+    else minOrderPaise = p;
+  }
+
+  // A spend-only offer ("₹999 or more") may leave the quantity blank: it means 1.
+  const minQty = !f.minQty.trim() && f.minOrder.trim() ? 1 : parseQty(f.minQty);
   if (minQty === null) errors.minQty = `Enter a number from 1 to ${OFFER_MAX_QTY}`;
 
   const free = f.reward === "FREE_ITEM";
@@ -184,6 +198,7 @@ function validate(f: FormState): { body: OfferUpsertBody } | { errors: FieldErro
       eligibleItemIds: f.eligibility === "ITEMS" ? f.eligibleItemIds : [],
       eligibleTag: f.eligibility === "TAG" ? f.eligibleTag : null,
       minQty,
+      minOrderPaise,
       requiredTag: requiredTag || null,
       requiredTagQty,
       discountType: f.reward,
@@ -205,6 +220,7 @@ const ERROR_DEPENDENTS: Partial<Record<keyof FormState, (keyof FieldErrors)[]>> 
   eligibility: ["eligibleTag", "eligibleItemIds"],
   reward: ["percent", "freeItemId", "freeItemQty", "where"],
   minQty: ["requiredTagQty"],
+  minOrder: ["minQty"],
   requiredTag: ["requiredTagQty"],
   requiredTagQty: ["requiredTag"],
   onMenuOrders: ["where"],
@@ -618,7 +634,8 @@ export function OffersClient({ initialOffers, menuItems, drops, canEdit, storeKi
                     {err("minQty")}
                     {form.reward === "PERCENT" ? (
                       <p className="text-xs text-muted-foreground">
-                        1 makes it a sale: your store shows each item&apos;s old price struck out next to the sale price.
+                        1 with no minimum order value makes it a sale: your store shows each item&apos;s old price
+                        struck out next to the sale price.
                       </p>
                     ) : null}
                   </div>
@@ -651,6 +668,24 @@ export function OffersClient({ initialOffers, menuItems, drops, canEdit, storeKi
                       {err("freeItemQty")}
                     </div>
                   )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor={fid("minOrder")}>Minimum order value (₹, optional)</Label>
+                  <Input
+                    id={fid("minOrder")}
+                    value={form.minOrder}
+                    inputMode="decimal"
+                    placeholder="999"
+                    autoComplete="off"
+                    onChange={(e) => set("minOrder", e.target.value)}
+                    {...errProps("minOrder")}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    For &ldquo;₹999 or more, get 10% off&rdquo;. Counted on the items that count, at their sale prices.
+                    With a minimum quantity too, the order needs both.
+                  </p>
+                  {err("minOrder")}
                 </div>
 
                 {form.reward === "FREE_ITEM" ? (

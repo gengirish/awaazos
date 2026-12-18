@@ -44,6 +44,7 @@ test.describe("account deletion", () => {
         email: creds.email,
         password: E2E_PASSWORD,
         acceptedTerms: true,
+        acceptedPrivacy: true,
         name: "E2E erase again",
         stallName: `${creds.stallName} again`,
         stallType: "STREET_FOOD",
@@ -52,5 +53,38 @@ test.describe("account deletion", () => {
       headers: { "Content-Type": "application/json" },
     });
     expect(reg.status()).toBe(201);
+  });
+
+  test("Settings → Delete account asks for the store name, deletes, and lands on sign-in", async ({
+    page,
+    request,
+  }) => {
+    const creds = await createVendorSession(page, request, "erase-ui", "/settings");
+    const store = await openStoreForMenuOrders(page);
+    await page.goto("/settings");
+
+    await page.getByRole("button", { name: "Delete account" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(creds.stallName);
+    // Cancel has the focus, so a stray Enter deletes nothing.
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+    const confirm = dialog.getByRole("button", { name: "Delete account" });
+    const field = dialog.getByLabel(/to confirm/);
+    await expect(confirm).toBeDisabled();
+    await field.fill("not the name");
+    await expect(confirm).toBeDisabled();
+    await field.fill(creds.stallName.toUpperCase());
+    await expect(confirm).toBeEnabled();
+
+    await confirm.click();
+    await page.waitForURL(/\/sign-in\?deleted=1/, { timeout: 30_000 });
+    await expect(page.getByRole("status").filter({ hasText: "Your account has been deleted." })).toBeVisible();
+
+    expect((await request.get(`/s/${store.slug}`)).status()).toBe(404);
+    // Signed out: the seller app sends the browser back to sign-in.
+    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/sign-in/);
   });
 });

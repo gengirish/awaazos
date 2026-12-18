@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Archive, ArchiveRestore, Check, Copy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { AFFILIATE_ERROR_TEXT } from "@/lib/affiliate";
+import { AFFILIATE_ERROR_TEXT, ARCHIVE_BLOCKED_TEXT } from "@/lib/affiliate";
 
 /** Copies a partner's link. */
 export function CopyAffiliateLink({ url }: { url: string }) {
@@ -79,6 +79,92 @@ export function AffiliateStopToggle({ partnerId, stopped }: { partnerId: string;
         description="Sellers who sign up through this partner's link from now on won't be theirs. Stores they already brought keep earning."
         confirmLabel="Stop new sign-ups"
         destructive
+        onConfirm={() => {
+          setOpen(false);
+          void send(true);
+        }}
+      />
+      {error ? (
+        <p role="alert" className="mt-1 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Archive a partner, or restore an archived one (lib/affiliate.ts rule 9). While
+ * money is due the button is disabled and says why; the server checks again.
+ */
+export function AffiliateArchiveButton({
+  partnerId,
+  name,
+  archived,
+  moneyDue,
+}: {
+  partnerId: string;
+  name: string;
+  archived: boolean;
+  moneyDue: boolean;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reasonId = `archive-${partnerId}-reason`;
+  const blocked = !archived && moneyDue;
+
+  async function send(archive: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/affiliates/${partnerId}/archive`, { method: archive ? "POST" : "DELETE" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(AFFILIATE_ERROR_TEXT[body?.error ?? ""] ?? "Could not save. Try again.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Could not save. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      {archived ? (
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => send(false)}>
+          <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
+          Restore partner
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy || blocked}
+          aria-describedby={blocked ? reasonId : undefined}
+          onClick={() => setOpen(true)}
+        >
+          <Archive className="h-4 w-4" aria-hidden="true" />
+          Archive partner
+        </Button>
+      )}
+      {blocked ? (
+        <p id={reasonId} className="mt-1 text-xs text-muted-foreground">
+          {ARCHIVE_BLOCKED_TEXT}
+        </p>
+      ) : null}
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Archive ${name}?`}
+        description="They leave this list and their link stops bringing new sign-ups. Stores they brought keep their terms, and their earnings and payouts are kept. You can restore them from Archived partners."
+        confirmLabel="Archive partner"
+        destructive={false}
         onConfirm={() => {
           setOpen(false);
           void send(true);

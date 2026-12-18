@@ -1,6 +1,6 @@
 ---
 description: Store builder — chat / image → demo store, served over MCP and the admin chat page
-paths: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**"]
+paths: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**","lib/try-store*.ts","app/api/try-store/**","app/api/admin/demo-stores/generate/**","components/admin/GenerateDemoStoreCard.tsx","app/(marketing)/try/**","components/try/**","lib/try-funnel.ts"]
 ---
 
 <!-- Generated from .cursor/rules/store-builder.mdc by scripts/sync-agent-rules.mjs. Edit the source, then re-run. -->
@@ -46,3 +46,35 @@ Code `lib/store-builder/oauth/`, plan `docs/STORE_BUILDER_MCP_OAUTH_PLAN.md`.
 - **Opaque, hashed, checked on read**: codes 60 s once, access 1 h, refresh 30 days rotated with family revoke on
   reuse. No timers; `runOAuthRetention` in the daily cron cleans up. Never log a token, code or verifier.
 - Discovery under `app/.well-known/` reads no database and stays outside the middleware matcher.
+
+## Instant demo store (one prompt → store, `docs/TRY_STORE.md`)
+
+A second creation path, separate from drafts: `generateDemoStore` (`lib/try-store-server.ts`; pure rules in
+`lib/try-store.ts`). Public `POST /api/try-store` (behind `TRY_STORE_ENABLED`, Turnstile, 5 per IP a day) and the admin
+card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+) both call it; neither holds rules.
+
+- **It skips approval on purpose, so it can only make a disposable demo**: `isDemo`, `demoExpiresAt` (public
+  `TRY_STORE_TTL_DAYS`, default 7), `demo@upi`, `lib/demo-guard.ts` blocks orders and payments. It never touches a
+  real store, a draft or an approval. Never widen it to that.
+- **Prices are invented, and labelled so** ("suggested prices"): whole rupees, re-validated in `planFromModel`;
+  model output never reaches the database unchecked. Pictures only from the fixed lists, else none.
+- **No contact details anywhere**: the prompt is stripped before the model sees it, and the plan is re-checked.
+  Never log the prompt or IP. A brand-named store is refused.
+- **Caps**: per IP (Upstash), daily stores (`TRY_STORE_DAILY_CAP`, `DemoAuditLog` actor `try`), daily model calls
+  (`TRY_STORE_DAILY_MODEL_CALLS`). Public stores have a `try-` ref and a `SelfServeDemo` row (hashed creator token,
+  `awz_try` cookie); they stay out of the outreach pipeline and the activation funnel.
+- **The `/try` page** (`app/(marketing)/try`, `components/try/`) only explains the server's rules; it holds none.
+  It 404s with the flag off, like the route, and stays its own route so `/` doesn't carry the form or Turnstile.
+  Turnstile needs `challenges.cloudflare.com` in the CSP's script-src and frame-src (`next.config.mjs`). The store
+  not-found page offers `/try` on every miss while the flag is on, never only on an expired demo.
+- **Funnel counts** (`lib/try-funnel.ts`): an Upstash hash per IST day, event names only, no IP, store or prompt.
+- **Keep this store** (`keepSelfServeDemoStore`, `lib/demo-store.ts`; page `/try/keep/<slug>`, `POST /api/try-store/keep`):
+  the creator token is the proof, so the store-builder merchant check is skipped for these stores only. Anything that
+  isn't the viewer's live /try store is 404. The token row is deleted inside the transaction (a second keep finds
+  nothing), then the verified-claim transfer runs (`claimVerifiedDemoStore`, audit actor `try:<userId>`). Never let
+  the keep path take a store without a matching token, and never widen it to outreach or store-builder demos.
+- **Edit name and prices** (`editTryStore`, `lib/try-store-edit-server.ts`; page `/try/edit/<slug>`,
+  `POST /api/try-store/edit`): the same token proof (`keepableTryStoreWhere`). A typed store name goes through
+  `checkTryStoreName` (no contact details, no brand, as for the model's); prices are whole rupees in the model's
+  range, written to the item and its open pre-order row together; the slug never changes. Its own page, never an
+  editor on `/s/[slug]` (the buyer's bundle).

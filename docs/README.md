@@ -13,6 +13,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 | [`NAMING.md`](NAMING.md) | Product name and domain: why rename from AwaazOS, the Ordaro recommendation, every candidate checked and why not |
 | [`INTERNAL_DEMO_STORES.md`](INTERNAL_DEMO_STORES.md) | Internal API that builds a demo store for a prospect and hands it over (founder outreach) |
 | [`STORE_BUILDER_MCP.md`](STORE_BUILDER_MCP.md) | Store builder: a demo store from a chat or an image, over MCP (stdio / HTTP) and the admin chat page; client configs, tools, approval rules |
+| [`TRY_STORE.md`](TRY_STORE.md) | Instant demo store: one description → a 7-day demo store, public (behind a flag) and on `/admin/demo-stores/new` |
 | [`RAZORPAY_SUBSCRIPTIONS_PLAN.md`](RAZORPAY_SUBSCRIPTIONS_PLAN.md) | The 30-day trial, the lock and Starter subscriptions: design and what shipped per phase |
 | [`REFERRALS.md`](REFERRALS.md) | "Refer a seller": store-to-store referrals paid in free months, attribution and redemption |
 
@@ -25,6 +26,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 | [`runbooks/INCIDENT_RESPONSE.md`](runbooks/INCIDENT_RESPONSE.md) | Severity levels, first 10 minutes, triage, mitigations |
 | [`runbooks/ON_CALL.md`](runbooks/ON_CALL.md) | Daily checks, alert routing, provider escalation contacts |
 | [`runbooks/ROLLBACK.md`](runbooks/ROLLBACK.md) | Rolling back Vercel, the Fly worker app and the Fly Whisper app |
+| [`runbooks/BREACH_NOTIFICATION.md`](runbooks/BREACH_NOTIFICATION.md) | Personal data breach: the 6 h CERT-In and 72 h Board clock, containment, who to tell, notice templates |
 | [`runbooks/DR_RESTORE.md`](runbooks/DR_RESTORE.md) | Restoring Neon from point-in-time and re-pointing the apps |
 | [`runbooks/INSTAGRAM_BROWSER_TEST.md`](runbooks/INSTAGRAM_BROWSER_TEST.md) | The storefront inside Instagram, tested by hand on real phones |
 | [`runbooks/LIVE_SUBSCRIPTION_CHECK.md`](runbooks/LIVE_SUBSCRIPTION_CHECK.md) | One real subscription and the trial alerts, checked by hand |
@@ -66,7 +68,7 @@ A map of the hardening already in the code, so you can find it rather than re-ad
 | Postgres `statement_timeout` on heavy reads | `lib/db-timeout.ts`, used by the transaction list and CSV export |
 | BullMQ retries/backoff and graceful worker shutdown | `lib/queues.ts`, `workers/index.ts` |
 | Legal pages | `app/legal/{privacy,terms,refund,dpdp-rights}` |
-| Cookie consent banner | `components/legal/CookieConsentBanner.tsx` |
+| Seller agreement (two ticks) | `components/legal/SellerConsent.tsx`, `lib/legal-consent.ts` |
 | Self-service account deletion (DSR) | `DELETE /api/me` |
 | Retention (voice logs 90 days, receipts 7 years) | `lib/retention-server.ts`, daily from the Vercel Cron `GET /api/cron/retention`; by hand via `POST /api/admin/retention/run` |
 | CI, Dependabot, pre-commit | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.husky/` + `lint-staged` |

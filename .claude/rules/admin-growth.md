@@ -127,9 +127,19 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   pays), copied onto the `AffiliateReferral` at sign-up so a change never rewrites past earnings.
 - Earnings are derived on read: `storeEarnings(charges, { shareBps, months })` (shared with interns) over
   `loadChargesByVendor` (referral refunds netted). Payable = earned on charges ≥ 30 days old − Σ `AffiliatePayout`.
-  Payouts are recorded by hand (gross, TDS, net, our UTR); nothing moves money, no timers.
-- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. Partners have no login and no PAN/bank
-  fields yet (phase 2).
+  Payouts are recorded by hand (gross, TDS, net, our UTR); nothing moves money, no timers. A payout needs payable
+  ≥ ₹500 and ≤ payable, rechecked under a row lock; one UTR per partner (rule 8).
+- Partners are archived, never deleted (rule 9, `archivedAt`, `POST`/`DELETE …/[id]/archive`): refused while anything
+  is payable or held; an archived partner owed money again shows on the main list until paid.
+- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. No PAN/bank fields yet.
+- **The partner's own page, `/partner`** (rule 10, `lib/partner-login-server.ts`): an ordinary account linked by
+  `Affiliate.userId` (one each way). Linked only through a single-use sign-in link a SUPER_ADMIN makes on the card
+  (`POST`/`DELETE /api/admin/affiliates/[id]/login`; SHA-256 on the row, 7 days, a new one voids the old). Redeemed on
+  `/partner-invite/<token>` (public; `POST /api/partner-invite` makes a store-less account, `…/accept` links the
+  signed-in one; a dead link never says whether an email has an account). `/partner` reads only the signed-in
+  account's partner (`loadPartnerDashboard`): links + QR + Reel links, balance, payouts, and per store only name,
+  dates and `partnerStoreStatus`, never contacts, orders, plan or amounts; no partner → 404. `/home` sends a store-less
+  partner there. No loading.tsx under `app/partner`.
 
 ## Internal demo stores (founder outreach)
 
@@ -152,10 +162,17 @@ only; unset → 401), not `requireVendorRole`. Rules live in `lib/demo-store.ts`
 - Every create, delete, handover and claim writes `DemoAuditLog`; its "create" rows are the 20/day limit.
 - **Admin GUI:** the same create / claim link / delete on `/admin/demo-stores` (+ `/new`), for any
   platform ADMIN through `/api/admin/demo-stores/**` (`lib/admin-api.ts`; audit actor `admin:<User.id>`,
-  so the limit is per admin). SUPER_ADMIN invites admins on `/admin/admins` with one-time links
+  so the limit is per admin). `/new` also builds a store from one description (`GenerateDemoStoreCard`,
+  `POST …/generate`, SALES+, rules in `store-builder.mdc`, "Instant demo store"); self-made public stores (`try-` refs,
+  actor `try`) never enter this pipeline or the activation funnel. SUPER_ADMIN invites admins on `/admin/admins` with one-time links
   (`lib/admin-invites.ts`, `/admin-invite/[token]`); an ADMIN sees only the demo-store and metrics pages.
   Each demo store and claim link has a "Message on WhatsApp" wa.me button with an editable pre-filled
   message (`lib/outreach-message.ts`) to the seller's saved business number; nothing is sent server-side.
+  The new store's page also has "Message on Instagram" when a handle was entered: Instagram takes no text in a
+  link, so it copies the message and opens `ig.me/m/<handle>` (`instagramDmUrl`, `lib/instagram.ts`) for the admin to paste.
+  The Today queue card has the same "Instagram" button (key I) when the store's handle is usable (`handlers.open(…, "instagram")`):
+  a claim link is made first if the message asks for one, the copy starts inside the tap (`copyTextLater`, `lib/clipboard.ts`),
+  and it records "sent" like Send.
   Every outreach message box (queue card, store list, bulk send, the new store's page) has "Add a video"
   (`ReelPicker`): a pain-point Reel's `/v/<id>` page link becomes the message's last line (`withReelLink`), the
   lead's row first (`painReelStoreFor`: food → kitchen, Clothing → clothing, else jewellery). Hidden while no Reel is published.
@@ -171,6 +188,9 @@ only; unset → 401), not `requireVendorRole`. Rules live in `lib/demo-store.ts`
   flips. Every action writes a `DemoAuditLog` row whose payload holds what it replaced (never contact details), which
   is what Undo restores. The page's delete is soft (`deletedAt` + `Vendor.isActive = false`); only the internal API
   deletes for real. A claim link needs the seller's saved email, so the first invite carries the store link only.
+  The four tiles filter the list (`?status=built|sent|expired|claimed`, `lib/demo-pipeline-filter.ts`, Zod, unknown = off) on the
+  server after the one read (status is derived, so not in SQL); tiles keep totals, an archived store files under its pre-archive tile
+  (`filterTile`). `?view=all` and `?show=archived` sit in the URL too but only change what the client shows.
 - **Sales interns:** platform role `SALES` (`USER < SALES < ADMIN < SUPER_ADMIN`), invited on `/admin/admins`.
   They see only the demo stores they built (`lib/sales-scope.ts`, ownership = the audit "create" row), can't
   delete, and everything at ADMIN or above stays 404. `/admin/earnings` reports their share

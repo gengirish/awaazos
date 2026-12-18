@@ -189,4 +189,44 @@ test.describe("offers: quantity plan discounts", () => {
     await expect(page.getByRole("region", { name: "Cart" })).toContainText("₹265.00");
     await expect(page.getByRole("region", { name: "Cart" })).not.toContainText("Discount");
   });
+
+  test("a minimum order value: blank quantity means 1, the cart says how much is short", async ({ page, request }) => {
+    test.setTimeout(180_000);
+
+    const suffix = Math.random().toString(36).slice(2, 7);
+    const saree = `Cotton Saree ${suffix}`;
+
+    await createVendorSession(page, request, "offers-spend", "/menu");
+    await createMenuItem(page, { name: saree, priceInRupees: 450, category: "Sarees" });
+
+    await page.goto("/settings/offers");
+    await page.getByRole("button", { name: "New offer" }).click();
+    const form = page.getByRole("dialog", { name: "New offer" });
+    await form.getByLabel("Name").fill("Big order");
+    await form.getByLabel("Minimum order value (₹, optional)").fill("999");
+    await form.getByLabel("Discount (%)").fill("10");
+    await form.getByRole("button", { name: "Create offer" }).click();
+    await expect(form).toBeHidden();
+    // A plan, not a sale, even with the quantity left at 1.
+    await expect(page.getByText("10% off orders of ₹999 or more")).toBeVisible();
+
+    const offers = (await (await page.request.get("/api/offers")).json()) as {
+      data: { name: string; minQty: number; minOrderPaise: number }[];
+    };
+    expect(offers.data.find((o) => o.name === "Big order")).toMatchObject({ minQty: 1, minOrderPaise: 99900 });
+
+    // ── Counter: ₹900 is ₹99 short; a third saree (₹1,350) gets 10% off ──
+    await page.goto("/pos");
+    const cart = page.getByRole("region", { name: "Cart" });
+    const tile = page.getByRole("button", { name: new RegExp(`^${saree}`) });
+    await tile.click();
+    await tile.click();
+    await expect(cart).toContainText("Add ₹99 more to unlock 10% off (Big order)");
+    await expect(cart).not.toContainText("Discount");
+
+    await tile.click();
+    await expect(cart).toContainText("Discount (Big order)");
+    await expect(cart).toContainText("−₹135.00");
+    await expect(cart).toContainText("₹1,215.00");
+  });
 });

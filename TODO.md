@@ -335,69 +335,78 @@ Singapore, (b) a customer contract asks for India residency, or (c) a lawyer say
 payment-data rule reaches us (we store a UPI reference only; buyers pay the vendor's own Razorpay
 account or UPI ID). Neon has no India region, so India residency means a different Postgres host.
 
-**Where things are today (read from `.env` hostnames on 2026-10-12; production env not checked):**
-Postgres on Neon `aws-us-east-1`; files in Vercel Blob, public for photos and private for payment
-screenshots (region not checked);
-Vercel function region not checked (default is `iad1`); Fly worker region `bom`, app not deployed
-(1.1 gate 3).
+**Where things are today (checked against production on 2026-12-17):** Vercel functions `iad1`
+(Washington, D.C.); Vercel Blob public photos `iad1`, private payment screenshots and store-builder
+uploads `bom1` (Mumbai); Postgres on Neon `aws-us-east-1`; Upstash Redis Mumbai; hello@ on Zoho
+India. Fly worker region `bom`, app not deployed (1.1 gate 3). The Privacy Policy names these
+(`#processors`).
 
-### 6.1 Account deletion has no button
+### 6.1 Account deletion button (done 2026-12-13)
 
-The DPDP page tells users to email support to delete their account. `DELETE /api/me`
-(`app/api/me/route.ts`) already deletes the user, and any vendor where they are the only active
-OWNER, in one transaction. Nothing in the UI calls it.
-
-- Add a "Delete account" section in Settings (OWNER), using `ConfirmDialog`
-  (`components/ui/confirm-dialog.tsx`). Say exactly what is removed. Require typing the store name.
-- **The route leaves files behind.** The cascade removes rows only; menu photos, banner and logo
-  stay in Vercel Blob. Delete them after the transaction commits (`deleteBlobQuietly` in
-  `lib/blob-image.ts`).
-- Update `app/(marketing)/legal/dpdp-rights/page.tsx` to point at the button; keep email as the
-  fallback.
-- **Verify:** e2e for a sole owner (vendor and files gone, session ended), for a vendor with a
-  second OWNER (vendor kept), and a cross-tenant case in `e2e/tenant-isolation.spec.ts`.
+Settings → Account → Delete account calls `DELETE /api/me`, which now cancels the deleted stores'
+platform subscriptions first and clears their Blob files after the commit (`lib/account-deletion.ts`).
+Still open: the "another OWNER keeps the store" branch has no e2e, because no API makes a second
+owner yet.
 
 ### 6.2 Privacy page and process documents
 
 No code risk; do alongside 6.1.
 
-- `app/(marketing)/legal/privacy/page.tsx`: list each processor with its country (Neon in the US
-  today). The list names the processors but no countries.
-- DPDP page: name a grievance contact (person or role) and a response time. It currently promises
-  acknowledgement in 72 hours and completion in 30 days with nobody assigned.
-- Add `docs/runbooks/BREACH_NOTIFICATION.md`: who decides, who is told, and by when.
+- ~~`app/(marketing)/legal/privacy/page.tsx`: list each processor with its country.~~ Done
+  2026-12-17 (`#processors`): only providers production uses (OpenAI, Groq, fal, Sentry and Fly
+  dropped until they go live), Zoho Mail added, and a line on Section 16 transfers.
+- ~~DPDP page: name a grievance contact.~~ Done 2026-12-15: a role, "Grievance Officer", at
+  hello@awaazdo.store and the support phone (`GrievanceContact`, constants in
+  `lib/business-contact.ts`); acknowledge in 72 hours, answer in 30 days. Someone has to read
+  hello@ for data requests (subject "Data request") within those times.
+- ~~Add `docs/runbooks/BREACH_NOTIFICATION.md`.~~ Done 2026-12-16: the 6 h CERT-In and 72 h Board clock,
+  containment per secret, who to tell (a store tells its buyers and we help, by decision) and notice
+  templates; the Privacy Policy says what we do (`#breach`). Its open items, left:
+  - CERT-In wants logs of every system kept 180 days in India; Vercel keeps hours to a day, abroad.
+  - Send CERT-In our Point of Contact (Annexure II of the 2022 Directions).
+  - A `PAYMENT_KEYS_ENCRYPTION_KEY` rotation script (`lib/secret-box.ts` has one key, no key id).
+  - A bulk notice sender and an admin "sign out this user"; the runbook uses SQL meanwhile.
+  - Confirm the Data Protection Board's channel for breach intimations before 13 May 2027.
+- ~~Unbundled consent (DPDP s. 6).~~ Done 2026-12-18: two ticks (Terms with 18+; our use of the seller's
+  details) on sign-up and /try keep, two lines under the claim button, `User.legalAcceptedAt` /
+  `legalVersion` recorded; Privacy `#consent` says how to withdraw (Delete account). Cookie banner removed:
+  it asked about Sentry, which is off. Checkout's "Remember my details" stays ticked (device only, by
+  decision). Open: sellers whose login an admin set (`handOverWithLogin`) and everyone who signed up
+  before 2026-12-18 have no record; ask them on their next sign-in if a lawyer says we must.
+- ~~Children (DPDP s. 9).~~ Done 2026-12-17: accounts are 18+ (the sign-up box says so, the claim form
+  has the same line, Terms "Account responsibilities"); the Privacy Policy's `#children` says buyers
+  under 18 should have a parent or guardian order, and a parent asks the store to remove a child's
+  details. Decided: no date of birth and no checkout tick or line. We run no ads or cross-site tracking,
+  so s. 9(3) is met; any ads, pixels or analytics need a review against it first.
 - **Verify:** every processor in the privacy page matches an integration that is actually enabled
   in production env.
 
-### 6.3 Data export does not exist
+### 6.3 Data export (done 2026-12-14)
 
-`/api/me` has no `GET`. The only bulk export is the STARTER-gated transactions CSV
-(`app/api/transactions/export/route.ts`). The privacy page says users can request an export.
+Settings → Account → Download my data → `GET /api/me/export`: a ZIP of spreadsheets with the
+login and every store the user owns. Rules, columns and what stays out in `lib/data-export.ts`.
+Buyers' full details are included (decided 2026-12-14, written down in `CLAUDE.md`).
 
-- Add `GET /api/me/export` (OWNER): one downloadable file with the account, vendor profile and
-  settings, menu, drops, transactions with items, receipts and staff list. Every query scoped by
-  `vendorId`.
-- Leave out: password hashes, encrypted Razorpay key and webhook secret, session, reset and push
-  tokens.
-- Rate-limit it. Do **not** put it behind `requireActiveBilling`; a locked vendor keeps access to
-  their records.
-- **Open decision:** include buyers' names and phone numbers from the vendor's order history
-  (leaning yes, the vendor collected them; say so in the privacy page). This is a deliberate
-  exception to the "CSV exports carry last-4 only" rule and needs writing down in `CLAUDE.md`.
-- **Verify:** e2e that the file contains vendor A's rows and none of vendor B's, and that none of
-  the excluded fields appear.
+- **Open:** a store whose ZIP passes 4.4 MB gets 413 and is asked to email us. Nothing sends it
+  another way yet; build a Blob-link download if one ever does (watch `dsr_export_too_large`).
+- **Open:** payment screenshots and photo files are not in the ZIP, only photo addresses.
 
-### 6.4 Buyers cannot delete their account
+### 6.4 Buyers: notice and account deletion (done 2026-12-15)
 
-- **Buyer erasure.** A storefront buyer (`Customer`, `/s/[slug]/account`) can read and edit their
-  profile (`app/api/s/customer/profile/route.ts`) but not delete it. Add a delete that removes the
-  `Customer`, its sessions and login tokens, and scrubs name, phone, address and email from their
-  past `Transaction` rows while keeping the bill for the vendor's accounts. IP rate-limited like
-  every other `/api/s/**` write.
+- **Notice.** Checkout names the store, says which details it gets and why, and links to the
+  Privacy Policy's buyers' section (`lib/buyer-privacy.ts`); the account page links there too. The
+  Terms now carry the processor clause ("Buyers' personal data"): the store is the Data Fiduciary,
+  we are its processor.
+- **Buyer erasure.** `/s/[slug]/account` → Delete my account → `DELETE /api/s/customer/profile`
+  deletes the `Customer`, its sessions and sign-in links. **Decided 2026-12-15: account only.** Past
+  orders keep the buyer's name, phone and address (they are the store's records); the buyer asks the
+  store to remove them.
+- **Open: sellers have no way to remove a buyer's details from an order.** The Privacy Policy tells
+  buyers to ask the store, and the Terms say we help; today that means a manual database edit by us.
+  Add a "Remove buyer details" action on a finished order on `/orders` (blank name, phone, address,
+  note, and the receipt's `deliveredTo`; keep the bill).
 - **Retention: built.** The daily Vercel Cron `GET /api/cron/retention` (09:05 IST) deletes in the
   request, with no worker (`lib/retention-server.ts`). Left: check one run in production logs.
-- **Verify:** e2e that a deleted buyer's past order still shows on the vendor's board with the
-  contact fields empty.
 
 ### 6.5 Move the database closer (speed, not compliance)
 

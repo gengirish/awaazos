@@ -204,6 +204,33 @@ export const supportAccessAskRateLimit = makeLimiter({
 });
 
 /**
+ * 5 data exports (Settings → Download my data) per user per hour. Each one
+ * reads every row of every store the user owns.
+ */
+export const dataExportRateLimit = makeLimiter({
+  name: "data-export",
+  windowMs: 60 * 60_000,
+  max: 5,
+});
+
+/**
+ * 5 instant demo stores (/try) per IP per day, counted on every attempt: each one
+ * can cost a model call, and a refused one costs it too (lib/try-store.ts).
+ */
+export const tryStoreRateLimit = makeLimiter({
+  name: "try-store",
+  windowMs: 24 * 60 * 60_000,
+  max: 5,
+});
+
+/** 30 prompt-built outreach demos per admin or sales user per day: model calls, before the 20-store cap. */
+export const adminGenerateRateLimit = makeLimiter({
+  name: "admin-demo-generate",
+  windowMs: 24 * 60 * 60_000,
+  max: 30,
+});
+
+/**
  * Best-effort client IP extraction from a Next.js request.
  * Vercel populates x-forwarded-for; falls back to x-real-ip; "unknown"
  * means the limiter buckets all anonymous traffic together (safe default).

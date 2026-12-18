@@ -23,7 +23,7 @@ export const requireSettingsContext = cache(async () => {
       isOwner: ctx.staff.role === "OWNER",
       /** MANAGER or OWNER: may edit offers (same floor as drops). */
       canManage: staffRoleAtLeast(ctx.staff.role, "MANAGER"),
-      user: { name: ctx.user.name, email: ctx.user.email },
+      user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email },
     };
   } catch (e) {
     if (e instanceof AuthError) redirect("/sign-in");

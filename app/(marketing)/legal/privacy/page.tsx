@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { BUSINESS_NAME, BusinessDetails } from "@/components/legal/BusinessDetails";
 import { BRAND_FORMER_NAME, BRAND_NAME } from "@/lib/brand";
+import { SUPPORT_EMAIL } from "@/lib/business-contact";
 
 export const metadata: Metadata = {
   title: `Privacy Policy — ${BRAND_NAME}`,
@@ -13,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 13 November 2026</p>
+      <p>Last updated: 18 December 2026</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -51,8 +52,9 @@ export default function PrivacyPage() {
           audio), error logs, and performance metrics. IP addresses are used to limit abuse and are not stored with your orders.
         </li>
         <li>
-          Cookies and device storage: sign-in cookies, and on your device only, your cart, recent orders and
-          preferences such as sound and cookie choice.
+          Cookies and device storage: only what the service needs to work. Sign-in cookies, and on your device
+          only, your cart, recent orders and preferences such as sound. We use no advertising, tracking or analytics
+          cookies, so there is nothing to choose.
         </li>
       </ul>
       <p>
@@ -72,12 +74,65 @@ export default function PrivacyPage() {
         <li>To improve speech recognition, order understanding, and product reliability.</li>
       </ul>
 
-      <h2>Buyers&apos; data and sellers</h2>
+      <h2 id="consent" className="scroll-mt-20">What sellers agree to</h2>
       <p>
-        When you order from a store, the seller sees the details you give at checkout so they can prepare, deliver,
-        and settle your order. They may contact you, for example on WhatsApp, about that order. How a seller uses
-        your details outside {BRAND_NAME} is up to that seller. A seller never sees another store&apos;s customers.
+        When you make a seller account, you agree to two things, each with its own tick: our{" "}
+        <Link href="/legal/terms">Terms</Link>, and our use of your name and contact details (email, and phone if you give
+        one) to run your account and store, bill you and get in touch about them, as this policy describes. We record when you
+        agreed and to which versions of the Terms and this policy. Nothing optional is tied to either: we send sellers
+        no marketing, and we quote a seller on our website only after they agree in writing. A partner who brings
+        sellers to {BRAND_NAME} agrees to the same two things when they open their partner account, which we use to
+        run that account and pay them.
       </p>
+      <p>
+        You can withdraw your agreement as easily as you gave it: delete your account in Settings (Delete account,
+        under Account). We then stop using your details, and your account and the stores you alone own are deleted.
+        Withdrawing does not undo what was done before it.
+      </p>
+
+      <h2 id="buyers" className="scroll-mt-20">If you order from a store</h2>
+      <p>
+        Each store on {BRAND_NAME} is its own business. When you order from one, that store decides how your details
+        are used for your order and is responsible for them: under India&apos;s DPDP Act it is the Data Fiduciary. We
+        run the store&apos;s checkout and keep your details for it, as its Data Processor, and use them only to run{" "}
+        {BRAND_NAME} for that store (our <Link href="/legal/terms">Terms</Link> bind us to this).
+      </p>
+      <ul>
+        <li>
+          <strong>What the store gets, and why:</strong> your name and phone number, and for a delivery your address, so
+          it can prepare, hand over or deliver your order, settle the payment, and contact you about the order, for
+          example on WhatsApp. A rider the store sends for a delivery sees your name, phone number and address until
+          the order is delivered.
+        </li>
+        <li>
+          <strong>Who sees it:</strong> that store&apos;s staff. A store never sees another store&apos;s customers, and
+          we never sell your details or use them to advertise to you. How a store uses your details outside{" "}
+          {BRAND_NAME} is up to that store.
+        </li>
+        <li>
+          <strong>How long:</strong> your order stays in the store&apos;s records while the store uses {BRAND_NAME}, and
+          is deleted with the store. Bills may be kept for up to 7 years for tax.
+        </li>
+        <li>
+          <strong>Your rights:</strong> to see, correct or delete the details on your orders, ask the store you ordered
+          from. If you signed in to a store, you can change your saved details or delete your account yourself on that
+          store&apos;s My orders page. Deleting your account removes your sign-in and saved details for every store; it
+          does not remove orders you have already placed, which stay with each store. If a store doesn&apos;t answer
+          you, write to us at the address below and we will take it up with the store.
+        </li>
+      </ul>
+
+      <h2 id="children" className="scroll-mt-20">Children</h2>
+      <p>
+        {BRAND_NAME} accounts are for adults: you must be 18 or older to sign up or run a store. We don&apos;t knowingly
+        keep the personal data of anyone under 18 in our own accounts, and if we learn that we do, we delete it.
+      </p>
+      <p>
+        Buyers under 18 should have a parent or guardian place the order. Each store decides whom it sells to and is
+        responsible for its buyers&apos; details, so a parent or guardian who wants a child&apos;s details removed asks
+        the store; if the store doesn&apos;t answer, write to us and we will take it up with the store.
+      </p>
+      <p>We show no ads and don&apos;t track anyone across other websites or apps, children included.</p>
 
       <h2>PII and model providers</h2>
       <p>
@@ -88,27 +143,45 @@ export default function PrivacyPage() {
         Phone alerts carry the bill number, amount, and item count, never the buyer&apos;s name or contact details.
       </p>
 
-      <h2>Data processors</h2>
+      <h2 id="processors" className="scroll-mt-20">Data processors and where they are</h2>
+      <p>
+        These companies process personal data for us, each only for the job named. The country is where the data is
+        stored or handled.
+      </p>
       <ul>
-        <li>Vercel (hosting, and storage for store and product photos and, privately, payment screenshots)</li>
-        <li>Neon (PostgreSQL database)</li>
-        <li>Upstash Redis / Fly.io (rate limits, queues, and workers)</li>
         <li>
-          Anthropic, Sarvam, OpenAI, and (when enabled) Groq for AI / speech-to-text
-          processing. For OpenAI, we operate under a Zero-Data-Retention agreement: voice
-          clips are processed in-memory and discarded immediately, not stored or used for
-          model training. Groq is invoked only as a fallback when the primary provider is
-          unavailable.
+          Vercel (hosting): United States. The app runs in Washington, D.C., and pages reach you through Vercel&apos;s
+          network, which has points worldwide, including Mumbai. Store and product photos are stored in the United
+          States; payment screenshots and photos sent to build a store are stored privately in India (Mumbai).
         </li>
-        <li>fal (AI images, when a seller asks for one; only the seller&apos;s description is sent)</li>
+        <li>Neon (the database that holds accounts, stores, menus and orders): United States.</li>
+        <li>Upstash Redis (rate limits and background jobs): India (Mumbai).</li>
+        <li>
+          Anthropic (AI that reads voice orders and builds menus and stores; it gets the words spoken and the menu,
+          never buyers&apos; details): United States.
+        </li>
+        <li>Sarvam (speech-to-text; it gets only the audio and its language): India.</li>
+        <li>
+          Cloudflare Turnstile (a bot check on the page that makes a free sample store; it gets your IP address and
+          details of your browser, never what you type): United States, through Cloudflare&apos;s network, which has
+          points worldwide, including India.
+        </li>
         <li>
           Razorpay ({BRAND_NAME} subscriptions; and, for sellers who connect their own Razorpay account, the buyer&apos;s
-          online payment to that seller)
+          online payment to that seller): India.
         </li>
-        <li>AgentMail (email delivery)</li>
-        <li>Browser push services from Google, Apple, and Mozilla (phone alerts, for devices that turn them on)</li>
-        <li>Sentry (error monitoring, if enabled)</li>
+        <li>AgentMail (sending email): United States.</li>
+        <li>Zoho Mail (our inbox, {SUPPORT_EMAIL}, including data requests): India.</li>
+        <li>
+          Browser push services from Google, Apple, and Mozilla (phone alerts, for devices that turn them on): United
+          States.
+        </li>
       </ul>
+      <p>
+        Some of these companies are outside India, mostly in the United States. Indian law allows this except to
+        countries the Government of India restricts; if it restricts one we use, we will move that data. We add a
+        company to this list before it gets any personal data.
+      </p>
 
       <h2>Retention</h2>
       <ul>
@@ -126,13 +199,36 @@ export default function PrivacyPage() {
         Every look is recorded and shown to the owner.
       </p>
 
+      <h2 id="breach" className="scroll-mt-20">If there is a data breach</h2>
+      <p>
+        If someone gets at personal data we hold without permission, or it is lost or changed by mistake, we act at
+        once to stop it, and we tell the people affected without delay: what happened, what it may mean for them,
+        what we are doing about it, what they can do to protect themselves, and who to contact. We also report it to
+        the Data Protection Board of India and to CERT-In, India&apos;s cyber security agency, as the law requires.
+      </p>
+      <p>
+        If it affects a store&apos;s buyers, we tell that store straight away and help it tell its buyers. If you
+        have an account with that store, you may hear from us by email on the store&apos;s behalf.
+      </p>
+
       <h2>Your rights</h2>
       <p>
-        You can request access, correction, export, or deletion of your personal data by contacting support. See{" "}
-        <Link href="/legal/dpdp-rights">DPDP Rights</Link> for how.
+        You can download a copy of your data yourself in Settings (Download my data, under Account), delete your
+        account there (Delete account), or request access, correction, export, or deletion of your personal data by
+        writing to our Grievance Officer. See <Link href="/legal/dpdp-rights#grievance-officer">DPDP Rights</Link> for
+        how, and how fast we answer.
+      </p>
+      <p>
+        A store owner&apos;s download includes their buyers&apos; names, phone numbers and delivery addresses from the
+        store&apos;s orders, because the seller collected them to fill those orders. It never includes passwords,
+        payment keys or the private links we send to buyers and riders.
       </p>
 
       <h2>Contact</h2>
+      <p>
+        Questions and complaints about your personal data go to our Grievance Officer: details on{" "}
+        <Link href="/legal/dpdp-rights#grievance-officer">DPDP Rights</Link>.
+      </p>
       <BusinessDetails />
     </>
   );

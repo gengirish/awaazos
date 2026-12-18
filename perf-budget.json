@@ -8,8 +8,8 @@
     "/s/[slug]/o/[token]": 212,
     "/": 194,
     "/sign-in": 197,
-    "/orders": 275,
-    "/pos": 273,
+    "/orders": 273,
+    "/pos": 274,
     "/menu": 304,
     "/transactions": 258,
     "/drops/[id]": 264

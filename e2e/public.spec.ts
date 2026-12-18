@@ -94,6 +94,61 @@ test.describe("public surfaces", () => {
     });
   }
 
+  test("the DPDP page names the Grievance Officer and how fast it answers", async ({ page }) => {
+    await page.goto("/legal/dpdp-rights");
+    const heading = page.getByRole("heading", { level: 2, name: "Grievance Officer" });
+    await expect(heading).toHaveAttribute("id", "grievance-officer");
+    // The block under the heading, not the site footer's email link.
+    await expect(page.locator('#grievance-officer ~ p a[href^="mailto:"]').first()).toHaveAttribute(
+      "href",
+      "mailto:hello@awaazdo.store?subject=Data%20request",
+    );
+    await expect(page.getByText(/within 72 hours and answer it within 30 days/)).toBeVisible();
+    // The Privacy Policy points people there.
+    await page.goto("/legal/privacy");
+    await expect(page.locator('a[href="/legal/dpdp-rights#grievance-officer"]').first()).toBeVisible();
+  });
+
+  test("the Privacy Policy says what happens after a data breach", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "If there is a data breach" });
+    await expect(heading).toHaveAttribute("id", "breach");
+    await expect(page.getByText(/Data Protection Board of India and to CERT-In/)).toBeVisible();
+    await expect(page.getByText(/we tell that store straight away and help it tell its buyers/)).toBeVisible();
+  });
+
+  test("the Privacy Policy names each processor's country", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "Data processors and where they are" });
+    await expect(heading).toHaveAttribute("id", "processors");
+    await expect(page.getByText(/^Neon \(the database .*\): United States\.$/)).toBeVisible();
+    await expect(page.getByText(/^Upstash Redis \(rate limits and background jobs\): India \(Mumbai\)\.$/)).toBeVisible();
+    await expect(page.getByText(/^Sarvam \(speech-to-text; .*\): India\.$/)).toBeVisible();
+    await expect(page.getByText(/^Cloudflare Turnstile \(a bot check .*\): United States, /)).toBeVisible();
+  });
+
+  test("the Privacy Policy and Terms say accounts are for adults", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "Children" });
+    await expect(heading).toHaveAttribute("id", "children");
+    await expect(page.getByText(/you must be 18 or older to sign up or run a store/)).toBeVisible();
+    await expect(page.getByText(/Buyers under 18 should have a parent or guardian place the order/)).toBeVisible();
+    await page.goto("/legal/terms");
+    await expect(page.getByText(/You must be 18 or older to create an account or run a store/)).toBeVisible();
+  });
+
+  test("the Privacy Policy says what sellers agree to, and there is no cookie banner", async ({ page }) => {
+    await page.goto("/legal/privacy");
+    const heading = page.getByRole("heading", { level: 2, name: "What sellers agree to" });
+    await expect(heading).toHaveAttribute("id", "consent");
+    await expect(page.getByText(/you agree to two things, each with its own tick/)).toBeVisible();
+    await expect(page.getByText(/You can withdraw your agreement as easily as you gave it/)).toBeVisible();
+    await expect(page.getByText(/We use no advertising, tracking or analytics/)).toBeVisible();
+    // Only cookies the service needs, so nothing asks a first-time visitor to choose.
+    await expect(page.getByRole("region", { name: "Cookie consent" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Decline optional" })).toHaveCount(0);
+  });
+
   test("contact page shows how to reach us and sends the form", async ({ page }) => {
     // The real route emails our inbox: answer it here so the test sends nothing.
     let posted: Record<string, string> | null = null;

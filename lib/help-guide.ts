@@ -177,7 +177,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     id: "see-orders",
     group: "orders",
     title: "See new online orders",
-    steps: "Every online order is listed here, newest first, whether it came from your everyday {catalogue} or from a pre-order. If you take both, the picker at the top narrows the list to {lower:catalogueOrders} or to one pre-order. While the list shows both, each order says where it came from on its first line: purple for a pre-order (with its name), blue for {lower:catalogueOrders}, with a stripe of the same colour down its side. The tabs say what you do next: To accept, {toMakeTab}, To hand over, Done. Each open order shows how far it has got (Accepted, Ready or On the way, then Picked up or Delivered). Each order has one big button for its next step; anything else, like Cancel order, is in its ⋯ menu. With Razorpay connected, an order paid online reaches you already accepted, under {toMakeTab}. One not paid yet waits at the end of To accept, under Waiting for online payment, with nothing for you to do; it is not in the count.",
+    steps: "Every online order is listed here, newest first, whether it came from your everyday {catalogue} or from a pre-order. If you take both, the picker at the top narrows the list to {lower:catalogueOrders} or to one pre-order. While the list shows both, each order says where it came from on its first line: purple for a pre-order (with its name), blue for {lower:catalogueOrders}, with a stripe of the same colour down its side. The tabs say what you do next: To accept, {toMakeTab}, To hand over, Done. Each open order shows how far it has got (Accepted, Ready or On the way, then Picked up or Delivered). Each order has one big button for its next step; anything else, like Cancel order, is in its ⋯ menu. Tap an {item} in an order to see its photo big, so you send the right one when several share a name. With Razorpay connected, an order paid online reaches you already accepted, under {toMakeTab}. One not paid yet waits at the end of To accept, under Waiting for online payment, with nothing for you to do; it is not in the count.",
     nav: "orders",
     keywords: "storefront board incoming razorpay paid online new preparing ready done tabs stage accept",
   },
@@ -517,7 +517,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     group: "setup",
     title: "Give a discount on bigger orders",
     steps:
-      "Create an offer with a minimum quantity and a percentage off. A minimum of 1 makes it a sale: your store shows each item's old price struck out next to the sale price. Tag items on the {catalogueTitle} page to choose which ones count. The discount is applied for you in your online store, in pre-orders and at the counter. To give something away instead, pick A free item: once an order has enough items, the item you chose is added to it at no charge (online orders only).",
+      "Create an offer with a minimum quantity and a percentage off. A minimum of 1 makes it a sale: your store shows each item's old price struck out next to the sale price. For \"₹999 or more, get 10% off\", fill in Minimum order value; it is counted at sale prices, and with a minimum quantity too the order needs both. Tag items on the {catalogueTitle} page to choose which ones count. The discount is applied for you in your online store, in pre-orders and at the counter. To give something away instead, pick A free item: once an order has enough items, the item you chose is added to it at no charge (online orders only).",
     nav: "settings",
     href: "/settings/offers",
     trail: ["Offers"],
@@ -622,6 +622,28 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     trail: ["Help from support"],
     ownerOnly: true,
     keywords: "support help access look see store problem admin team",
+  },
+  {
+    id: "delete-account",
+    group: "setup",
+    title: "Delete your account",
+    steps:
+      "Tap Delete account at the bottom of Settings, under Account, and type what it asks to confirm. If you are your store's only owner, the store goes too, with its {catalogue}, orders, bills and photos, and its plan is cancelled. This can't be undone, so tap Download my data first.",
+    nav: "settings",
+    href: "/settings",
+    trail: ["Account"],
+    keywords: "delete remove close erase account store data privacy dpdp leave quit",
+  },
+  {
+    id: "download-my-data",
+    group: "setup",
+    title: "Download a copy of your data",
+    steps:
+      "Tap Download my data at the bottom of Settings, under Account. You get a ZIP file: for each store you own, its orders (with your buyers' names, phones and addresses), {catalogue}, pre-orders, bills, expenses and settings, as spreadsheets that open in Excel or Google Sheets. README.txt inside explains each file. Keep it safe: it has your buyers' details.",
+    nav: "settings",
+    href: "/settings",
+    trail: ["Account"],
+    keywords: "download export copy backup data spreadsheet excel csv zip orders bills privacy dpdp",
   },
 ];
 

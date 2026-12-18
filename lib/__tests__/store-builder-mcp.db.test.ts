@@ -414,6 +414,44 @@ describe.skipIf(!ENABLED)("store-builder MCP — end to end and the approval gap
     expect(still.data.revision).toBe(d.revision);
   });
 
+  it("mark_outreach_sent: only the owner, only once it is a store; invite, repeat ignored, later a follow-up", async () => {
+    const d = await newDraft();
+    await expectErr(call(k1, "mark_outreach_sent", { draft_id: d.id }), "invalid_input");
+
+    await requestAndApprove(k1, d.id);
+    const confirmed = await call(k1, "confirm_store_draft", { draft_id: d.id, revision: d.revision });
+    expect(confirmed.ok, confirmed.raw).toBe(true);
+    const vendorId = confirmed.data.store_id as string;
+
+    await expectErr(call(kb, "mark_outreach_sent", { draft_id: d.id }), "not_found");
+    await expectErr(call(k1, "mark_outreach_sent", { draft_id: "no-such-draft" }), "not_found");
+    expect(await prisma.demoPipeline.findUnique({ where: { vendorId } })).toBeNull();
+
+    const first = await call(k1, "mark_outreach_sent", { draft_id: d.id });
+    expect(first.ok, first.raw).toBe(true);
+    expect(first.data.recorded).toBe("invite_sent");
+    const p1 = await prisma.demoPipeline.findUniqueOrThrow({ where: { vendorId } });
+    expect(p1.inviteSentAt).not.toBeNull();
+    expect(p1.nudgeCount).toBe(0);
+    const audit = await prisma.demoAuditLog.findFirst({
+      where: { externalRef: `sb-${d.id.toLowerCase()}`, action: "invite_sent" },
+      select: { actor: true },
+    });
+    expect(audit?.actor).toMatch(/^mcp:/);
+
+    const repeat = await call(k1, "mark_outreach_sent", { draft_id: d.id });
+    expect(repeat.ok, repeat.raw).toBe(true);
+    expect(repeat.data.recorded).toBe("already_recorded");
+    expect((await prisma.demoPipeline.findUniqueOrThrow({ where: { vendorId } })).nudgeCount).toBe(0);
+
+    // A message reported after the repeat window is a follow-up.
+    await prisma.demoPipeline.update({ where: { vendorId }, data: { inviteSentAt: new Date(Date.now() - 3 * 86_400_000) } });
+    const later = await call(k1, "mark_outreach_sent", { draft_id: d.id });
+    expect(later.ok, later.raw).toBe(true);
+    expect(later.data.recorded).toBe("follow_up_sent");
+    expect((await prisma.demoPipeline.findUniqueOrThrow({ where: { vendorId } })).nudgeCount).toBe(1);
+  });
+
   it("the owner can discard; a discarded draft cannot be confirmed", async () => {
     const d = await newDraft();
     await requestAndApprove(k1, d.id);

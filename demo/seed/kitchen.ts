@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 
-import { buildDemoFixture, type DemoFixture, type DemoFixtureCategory } from "@/lib/demo-fixture";
+import { buildDemoFixture, type DemoFixtureCategory, type PresetFixture } from "@/lib/demo-fixture";
 import type { MenuSlotRule } from "@/lib/menu-slots";
 
 import { CAN_SET_BILLING, seedItemPhotos } from "../../e2e/helpers/billing-db";
@@ -78,6 +78,7 @@ export async function seedStore(
       email,
       password: E2E_PASSWORD,
       acceptedTerms: true,
+      acceptedPrivacy: true,
       name: "Demo Owner",
       stallName: f.name,
       stallType: f.stallType,
@@ -168,7 +169,7 @@ export async function seedStore(
 }
 
 /** The fixture's "2+ → free <gift>" plan, on menu orders. */
-async function createFixtureOffer(page: Page, f: DemoFixture, ids: Map<string, string>): Promise<void> {
+async function createFixtureOffer(page: Page, f: PresetFixture, ids: Map<string, string>): Promise<void> {
   const res = await page.request.post("/api/offers", {
     data: {
       name: f.offer.name,

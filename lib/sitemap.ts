@@ -43,10 +43,10 @@ export const STATIC_SITEMAP_PATHS: readonly string[] = [
  * `lib/__tests__/sitemap.test.ts` reads the pages and fails when one changes without this.
  */
 export const LEGAL_LAST_UPDATED: Readonly<Record<string, string>> = {
-  "/legal/privacy": "2026-11-13",
-  "/legal/terms": "2026-11-22",
+  "/legal/privacy": "2026-12-18",
+  "/legal/terms": "2026-12-17",
   "/legal/refund": "2026-11-08",
-  "/legal/dpdp-rights": "2026-04-23",
+  "/legal/dpdp-rights": "2026-12-15",
 };
 
 /** Below the protocol's 50,000, so a warning comes before Google refuses the file. */

@@ -10,7 +10,6 @@ import { bulkArchive, postPipelineAction } from "@/components/admin/pipeline/pip
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { RadioOption } from "@/components/ui/radio-option";
 import { formatIstDate } from "@/lib/datetime";
 import type { PipelineItem } from "@/lib/demo-pipeline-server";
 import { PIPELINE_STATUS_LABEL, pipelineState, templateKindFor } from "@/lib/demo-pipeline";
@@ -39,7 +38,13 @@ function statusDetail(item: PipelineItem, now: Date): string | null {
 }
 
 type Props = {
+  /** The stores to list: already narrowed to Active or Archived, and by the status filter. */
   items: PipelineItem[];
+  /** Every store on the page, for the duplicate chips. */
+  stores: PipelineItem[];
+  archived: boolean;
+  /** The status filter's tile label, when one is on. */
+  filterLabel: string | null;
   now: Date;
   canDelete: boolean;
   sender: MessageContext;
@@ -50,16 +55,28 @@ type Props = {
 };
 
 /** Every store as a card (the page's fallback view), with bulk selection and the archive. */
-export function StoreList({ items, now, canDelete, sender, handlers, healthLines, isSales, onBulkSend }: Props) {
+export function StoreList({
+  items: shown,
+  stores,
+  archived: showArchived,
+  filterLabel,
+  now,
+  canDelete,
+  sender,
+  handlers,
+  healthLines,
+  isSales,
+  onBulkSend,
+}: Props) {
   const router = useRouter();
-  const [filter, setFilter] = useState<"active" | "archived">("active");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [archiving, setArchiving] = useState(false);
 
   const isArchived = (item: PipelineItem) => pipelineState(item.facts, now).status === "archived";
-  const shown = items.filter((item) => (filter === "archived" ? isArchived(item) : !isArchived(item)));
   const selectable = shown.filter((i) => i.facts.isDemo && i.ref && !isArchived(i));
-  const unsent = selectable.filter((i) => pipelineState(i.facts, now).status === "built");
+  // Select all takes what the status filter shows; with none on, the unsent stores (the bulk invite).
+  const selectAll = filterLabel ? selectable : selectable.filter((i) => pipelineState(i.facts, now).status === "built");
+  const selectAllLabel = filterLabel ?? "Built, not sent";
   const chosen = selectable.filter((i) => selected.has(i.id));
 
   const toggle = (id: string, on: boolean) =>
@@ -104,51 +121,33 @@ export function StoreList({ items, now, canDelete, sender, handlers, healthLines
 
   return (
     <div>
-      <fieldset className="mb-4">
-        <legend className="sr-only">Show stores</legend>
-        <div className="flex flex-wrap gap-2">
-          <RadioOption
-            size="compact"
-            name="pipeline-filter"
-            className="min-w-24"
-            label="Active"
-            checked={filter === "active"}
-            onChange={() => setFilter("active")}
-          />
-          <RadioOption
-            size="compact"
-            name="pipeline-filter"
-            className="min-w-24"
-            label="Archived"
-            checked={filter === "archived"}
-            onChange={() => setFilter("archived")}
-          />
-        </div>
-      </fieldset>
-
-      {filter === "active" && unsent.length > 0 ? (
+      {!showArchived && selectAll.length > 0 ? (
         <Button
           type="button"
           size="sm"
           variant="outline"
           className="mb-4"
-          onClick={() => setSelected(new Set(unsent.map((i) => i.id)))}
+          onClick={() => setSelected(new Set(selectAll.map((i) => i.id)))}
         >
-          Select all Built, not sent ({unsent.length})
+          Select all {selectAllLabel} ({selectAll.length})
         </Button>
       ) : null}
 
       {shown.length === 0 ? (
-        <EmptyState
-          title={filter === "archived" ? "Nothing archived" : "No demo stores yet"}
-          description={
-            filter === "archived"
-              ? "Stores you archive, and unsent ones past 21 days with no orders, appear here."
-              : isSales
-                ? "Stores you build appear here."
-                : "Stores built here or with the internal demo-store API appear here."
-          }
-        />
+        filterLabel ? (
+          <EmptyState title="No stores in this status." description="Clear the filter to see every store." />
+        ) : (
+          <EmptyState
+            title={showArchived ? "Nothing archived" : "No demo stores yet"}
+            description={
+              showArchived
+                ? "Stores you archive, and unsent ones past 21 days with no orders, appear here."
+                : isSales
+                  ? "Stores you build appear here."
+                  : "Stores built here or with the internal demo-store API appear here."
+            }
+          />
+        )
       ) : (
         <ul className="space-y-4">
           {shown.map((item) => {
@@ -190,7 +189,7 @@ export function StoreList({ items, now, canDelete, sender, handlers, healthLines
                     Restore
                   </Button>
                 ) : (
-                  <HygieneChips item={item} handlers={handlers} stores={items} />
+                  <HygieneChips item={item} handlers={handlers} stores={stores} />
                 )}
                 {item.facts.isDemo && item.ref && !archived ? (
                   <DemoStoreActions

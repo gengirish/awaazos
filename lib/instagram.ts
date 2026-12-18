@@ -29,3 +29,13 @@ export function instagramProfileUrl(handle: string | null | undefined): string |
   if (!handle || !HANDLE.test(handle)) return null;
   return `https://www.instagram.com/${handle}/`;
 }
+
+/**
+ * Opens a DM thread with the handle in the Instagram app (or instagram.com on a
+ * computer). Instagram takes no message text in the link, so whoever opens it
+ * pastes the message themselves. null when the handle is not usable.
+ */
+export function instagramDmUrl(handle: string | null | undefined): string | null {
+  if (!handle || !HANDLE.test(handle)) return null;
+  return `https://ig.me/m/${handle}`;
+}

@@ -8,6 +8,7 @@ import {
   supportWhatsappUrl,
   type SupportTopic,
 } from "@/lib/support-contact";
+import { DETAILS_REQUIRED_MESSAGE } from "@/lib/legal-consent";
 import { signUpSchema } from "@/lib/zod-auth";
 
 const TOPICS: SupportTopic[] = ["about", "question", "store", "payment", "online-payments", "sign-in"];
@@ -51,11 +52,20 @@ describe("supportContacts", () => {
   });
 });
 
-describe("signUpSchema.acceptedTerms", () => {
+describe("signUpSchema: the two ticks", () => {
   const base = { email: "a@b.co", password: "password123", name: "A", stallName: "S", stallType: "STREET_FOOD" };
-  it("requires the box to be ticked", () => {
+  it("requires both, each on its own", () => {
     expect(signUpSchema.safeParse(base).success).toBe(false);
-    expect(signUpSchema.safeParse({ ...base, acceptedTerms: false }).success).toBe(false);
-    expect(signUpSchema.safeParse({ ...base, acceptedTerms: true }).success).toBe(true);
+    expect(signUpSchema.safeParse({ ...base, acceptedTerms: true }).success).toBe(false);
+    expect(signUpSchema.safeParse({ ...base, acceptedPrivacy: true }).success).toBe(false);
+    expect(signUpSchema.safeParse({ ...base, acceptedTerms: false, acceptedPrivacy: true }).success).toBe(false);
+    expect(signUpSchema.safeParse({ ...base, acceptedTerms: true, acceptedPrivacy: true }).success).toBe(true);
+  });
+
+  it("names the missing tick in its error", () => {
+    const r = signUpSchema.safeParse({ ...base, acceptedTerms: true, acceptedPrivacy: false });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.path.join("."))).toEqual(["acceptedPrivacy"]);
+    expect(r.error?.issues[0]?.message).toBe(DETAILS_REQUIRED_MESSAGE);
   });
 });

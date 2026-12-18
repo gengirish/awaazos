@@ -17,7 +17,7 @@ storefront surface** — unauthenticated, and no longer read-only (buyers place 
 | `/s/[slug]/p/[itemId]` | Product link: the store page with that item's detail sheet open, its own title and preview image (`lib/storefront-product.ts`); an item not on sale shows the store with a notice, never a 404 |
 | `/s/[slug]/preorder/[dropId]` | Pre-order link: the store page showing that drop only (no other drops, no everyday menu), its own title and preview image of that drop's items (`lib/storefront-drop.ts`, `docs/DROP_LINK_PLAN.md`); a drop the page wouldn't list shows the store with a notice, never a 404; `noindex` |
 | `/s/[slug]/o/[token]` | Buyer's order page (status, UPI pay, "I've paid" claim) |
-| `/s/[slug]/account` | Signed-in buyer's own orders/profile |
+| `/s/[slug]/account` | Signed-in buyer's own orders/profile, and Delete my account (`DELETE /api/s/customer/profile`: the `Customer`, its sessions and sign-in links; orders keep their details, `customerId` set null — decided 2026-12-15) |
 | `/r/[token]` | Customer receipt page (see "Receipt module"; not gated on `publishStorefront`) |
 | `/d/[token]` + `POST /api/d/[token]` | Rider's "Delivered" link (see "Delivery handoff"; not gated on `publishStorefront`) |
 | `/survey` + `POST /api/survey` | Public seller survey: collects answers; shows back only the visitor's own top pain, with its pain-point Reel (see "Owner survey"; no store involved) |
@@ -38,6 +38,9 @@ Rules every one of them follows:
 - Gated on `VendorSettings.publishStorefront` (default `false`); not opted in → **404, not 403**.
   A store-builder demo store past `Vendor.demoExpiresAt` is gone the same way: every public lookup spreads
   `notExpiredDemoWhere()` (`lib/demo-guard.ts`) beside the publish gate, computed per read (null = never expires).
+  A store made at `/try` (`Vendor.selfServeDemo` set) gets `TryStoreBanner` instead of the claim link: its maker
+  (their httpOnly `awz_try` cookie, compared on the server with `selfServeDemo.creatorTokenHash`, never rendered)
+  sees Edit name and prices, Keep and Share, everyone sees Report (`docs/TRY_STORE.md`).
 - Prisma `select` is a hand-written allowlist. `Vendor.phone` / `Vendor.email` never appear.
 - Store banner and logo (`Vendor.bannerUrl` / `logoUrl`): OWNER-only `POST`/`DELETE /api/vendor/banner`
   and `/api/vendor/logo` (`lib/store-image.ts`), edited in Settings → Online store. Upload rules (4 MB,
@@ -92,10 +95,16 @@ Rules every one of them follows:
 - **List polish** (step 5 of `docs/PRODUCT_PAGE_PLAN.md`): rows and tiles show a sale discount first (`ItemPrice`,
   "↓20% ~~₹399~~ ₹319"); a clothing store's gallery tiles are 3:4 (`ItemPhoto portrait`). Past 12 menu items the menu
   gets a sort (`lib/catalogue-sort.ts`, `CatalogueSort.tsx`): our order, price both ways (what the card shows), newest;
-  any but "Our order" is one list without headings (the jump bar's category links hide via `<html data-catalogue-sorted>`);
+  any but "Our order" is one list without headings (the jump bar's category links and the category rail hide);
   remembered per store in localStorage. "Ordered 25+ times" (`lib/item-ordered-count.ts`, one `groupBy` per render in
   `loadOrderedCounts`, last 30 days, stock-taking orders, no samples or gifts) shows in steps 10+ / 25+ / 50+ / 100+,
   never the number, never on demo stores, never sets `isPopular`.
+- **Category rail** (`components/storefront/StoreCategoryRail.tsx`): with 2+ menu categories they leave the sticky
+  bar (which keeps search, Top, Pre-order, Share) for a rail fixed on the left of the everyday items, phones included
+  (76 px, each category's first photo or emoji over its name; `md:max-w-4xl` page from there). A tap is a plain
+  `#anchor` link to the `CategoryHeading`; the entry being read is `aria-current="location"` plus a bar, from a scroll
+  listener (no timer). It shows only headings that are on the page, so search hides emptied categories and a sort hides
+  the rail. One category keeps the pills in the bar. Pre-orders stay full width above the rail.
 - The vendor's WhatsApp number reaches a public page only through `buyerWhatsappNumber()`
   (`lib/storefront-order.ts`): `VendorSettings.whatsappNumber`, and only once the vendor opts in
   with `acceptWhatsappOrders` (default `false`; Settings → Online orders). A saved number is not
@@ -164,7 +173,8 @@ stores nothing, 503 `not_sent` when AgentMail didn't send.
 Instagram @awaazdo.store. Every support link goes through `supportWhatsappUrl(topic, storeSlug?)`, whose first message names
 the screen and, for a signed-in seller, the public store link (never buyer details): the landing button and footer, `/contact`,
 Help and Settings, and the "contact us" lines on billing, Razorpay keys and forgot password. Buyer pages never link to us (a
-buyer's contact is the store). Seller emails carry the same line and Reply-To hello@; buyer sign-in emails don't.
+buyer's contact is the store), except the privacy notice: checkout and the account page link to `/legal/privacy#buyers`
+(`lib/buyer-privacy.ts`, the DPDP notice: the store is the Data Fiduciary, we are its processor, Terms "Buyers' personal data"). Seller emails carry the same line and Reply-To hello@; buyer sign-in emails don't.
 
 **Pain-point Reels** (`lib/pain-reels.ts`, data in `content/pain-reels/reels.ts`, plan `docs/PAIN_REELS_APP_PLAN.md`): the
 "Sound familiar?" row on `/` (`components/marketing/PainReels.tsx`) and one static page per Reel at `/v/<id>`

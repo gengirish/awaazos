@@ -20,6 +20,8 @@ export const ROBOTS_DISALLOW: readonly string[] = [
   "/api/",
   "/admin",
   "/home",
+  // The partner page, and its sign-in links below. A prefix: a public /partners page would need "/partner$".
+  "/partner",
   "/onboarding",
   "/pos",
   "/orders",
@@ -36,6 +38,7 @@ export const ROBOTS_DISALLOW: readonly string[] = [
   "/d/",
   "/claim/",
   "/admin-invite/",
+  "/partner-invite/",
   "/go/",
   "/reset-password",
   "/oauth/",

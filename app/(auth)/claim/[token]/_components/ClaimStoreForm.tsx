@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 
+import { ClaimConsentLines } from "@/components/legal/SellerConsent";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -181,6 +182,7 @@ export function ClaimStoreForm({
           <Button type="submit" className="w-full" disabled={submitting || !password || (!hasAccount && (!name.trim() || !confirm))}>
             {submitting ? "Claiming…" : "Claim my store"}
           </Button>
+          <ClaimConsentLines />
         </form>
       </CardContent>
     </Card>

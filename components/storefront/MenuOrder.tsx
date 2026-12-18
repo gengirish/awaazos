@@ -525,7 +525,10 @@ export function MenuOrder(props: MenuOrderProps) {
                   <li
                     key={item.id}
                     id={menuItemAnchor(item.id)}
-                    className="flex scroll-mt-20 items-center gap-3 px-3 py-3 target:bg-primary/8 sm:gap-4 sm:px-4"
+                    // Beside the category rail on a phone the row is too narrow for name and stepper
+                    // side by side: under 20rem of list (`@container` in storefront-view) the stepper
+                    // takes its own line under the name, lined up with it (80 px photo + 12 px gap).
+                    className="flex scroll-mt-20 items-center gap-3 px-3 py-3 target:bg-primary/8 @max-xs:flex-wrap sm:gap-4 sm:px-4"
                   >
                     <ItemPhoto
                       src={v.photo ?? item.imageUrl}
@@ -542,7 +545,7 @@ export function MenuOrder(props: MenuOrderProps) {
                       {v.sizes}
                     </span>
 
-                    {v.stepper}
+                    {v.stepper ? <div className="shrink-0 @max-xs:basis-full @max-xs:pl-23">{v.stepper}</div> : null}
                   </li>
                 );
               })}

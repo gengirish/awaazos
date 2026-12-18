@@ -2,13 +2,6 @@
   "minTapPx": 44,
   "projects": {
     "mobile": {
-      "/ (cookie banner)@390": {
-        "overflow": false,
-        "tapTargets": {
-          "button \"Accept\"": { "count": 1, "size": "175x44" },
-          "button \"Decline optional\"": { "count": 1, "size": "175x44" }
-        }
-      },
       "/@360": {
         "overflow": false,
         "tapTargets": {

@@ -28,6 +28,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { ItemPhoto } from "@/components/storefront/ItemPhoto";
+import { TryStoreBanner } from "@/components/try/TryStoreBanner";
 import { CartHubProvider } from "@/components/storefront/CartHub";
 import { DropOrder, type BuyerPrefill, type DropOrderItem } from "@/components/storefront/DropOrder";
 import { MenuOrder, type MenuOrderCategory } from "@/components/storefront/MenuOrder";
@@ -42,6 +43,7 @@ import { SoldByNotice } from "@/components/storefront/SoldByNotice";
 import { RecentOrderLink } from "@/components/storefront/RecentOrderLink";
 import { ShareStoreButton } from "@/components/storefront/ShareStoreButton";
 import { StoreBackButton } from "@/components/storefront/StoreBackButton";
+import { StoreCategoryRail, type CategoryRailEntry } from "@/components/storefront/StoreCategoryRail";
 import { StoreInstall } from "@/components/storefront/StoreInstall";
 import { StorePageRefresh } from "@/components/storefront/StorePageRefresh";
 import {
@@ -106,6 +108,8 @@ import { dropDetailFacts, menuDetailFacts } from "@/lib/item-detail";
 import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
 import { dropItemStock, stockBadgeText, storefrontStock, type StorefrontStock } from "@/lib/storefront-stock";
 import { viewerIsStoreStaff } from "@/lib/storefront-viewer";
+import { viewerMadeTryStore } from "@/lib/try-store-creator";
+import { tryStoreEnabled } from "@/lib/try-store-server";
 import { buildUpiCollectLink } from "@/lib/upi";
 import { storeBackgroundStyle } from "@/lib/store-background";
 import { storeThemeAttribute } from "@/lib/store-theme";
@@ -255,6 +259,9 @@ export const loadStorefront = cache(async (slug: string) => {
       name: true,
       isDemo: true,
       demoExpiresAt: true, // set = a store-builder demo store, which the merchant can claim (/claim-store)
+      // Set = made by a visitor at /try (docs/TRY_STORE.md). The hash is compared with the
+      // viewer's own cookie on the server to offer "Keep this store"; it is never rendered.
+      selfServeDemo: { select: { creatorTokenHash: true } },
       city: true,
       state: true,
       stallType: true,
@@ -996,7 +1003,7 @@ export async function StorefrontView(props: {
         },
       )
     : [];
-  const [dropViews, customer, isStaff, ratings, orderedCounts] = await Promise.all([
+  const [dropViews, customer, isStaff, ratings, orderedCounts, tryCreator] = await Promise.all([
     buildDropViews(
       pageDrops,
       now,
@@ -1017,6 +1024,10 @@ export async function StorefrontView(props: {
           menuItems.map((i) => i.id),
           now,
         ),
+    // A /try store's maker (their own cookie) gets "Keep this store"; while /try is on only.
+    vendor.isDemo && vendor.selfServeDemo && tryStoreEnabled()
+      ? viewerMadeTryStore(vendor.selfServeDemo.creatorTokenHash)
+      : false,
   ]);
   const orderedTextOf = (menuItemId: string) => orderedBadgeText(orderedCounts.get(menuItemId));
   // A buyer arriving, for the order leak map on /admin/metrics (lib/store-views.ts):
@@ -1045,6 +1056,17 @@ export async function StorefrontView(props: {
   // The drop a buyer has least time left to order from drives the header CTA.
   // The sticky category bar (Top, Pre-order, categories, search, Share).
   const hasJumpBar = categories.length + dropViews.length > 0;
+  // Two or more categories: they move out of the bar into the left rail, fixed
+  // beside the items (StoreCategoryRail). One category has nothing to jump between.
+  const railEntries: CategoryRailEntry[] | null =
+    categories.length >= 2
+      ? categories.map(([category, items], i) => ({
+          anchor: categoryAnchor(category, i),
+          label: category,
+          imageUrl: items.find((item) => item.imageUrl)?.imageUrl ?? null,
+          emoji: items.find((item) => item.emoji)?.emoji ?? null,
+        }))
+      : null;
   const nextClosing = dropViews
     .filter((d) => d.visibility === "open" && !d.soldOut)
     .reduce<Date | null>((min, d) => (!min || d.drop.closesAt < min ? d.drop.closesAt : min), null);
@@ -1135,7 +1157,9 @@ export async function StorefrontView(props: {
         Skip to items
       </a>
 
-      {vendor.isDemo ? (
+      {vendor.isDemo && vendor.selfServeDemo ? (
+        <TryStoreBanner slug={vendor.slug} isCreator={tryCreator} canKeep={tryStoreEnabled()} />
+      ) : vendor.isDemo ? (
         <p className="relative z-10 bg-awaaz-charcoal px-4 py-2 text-center text-xs font-medium text-white">
           This is a demo store. Ordering is off and no payment is taken.
           {/* Store-builder demo stores (demoExpiresAt set) can be claimed by the real merchant after a check. */}
@@ -1349,10 +1373,11 @@ export async function StorefrontView(props: {
             Its search button swaps the pills for a search field (StoreSearch). */}
         {hasJumpBar ? (
           <nav
-            aria-label="Categories"
+            // With the rail, "Categories" is the rail's name; this bar keeps search, Top, Pre-order, Share.
+            aria-label={railEntries ? "Store" : "Categories"}
             className="sticky top-0 z-20 border-b border-border/50 bg-background/85 backdrop-blur-sm supports-backdrop-filter:bg-background/70"
           >
-            <StoreSearchBar trailing={<ShareStoreButton vendorName={vendor.name} slug={vendor.slug} compact qrCard theme={theme} />}>
+            <StoreSearchBar wide={!!railEntries} trailing={<ShareStoreButton vendorName={vendor.name} slug={vendor.slug} compact qrCard theme={theme} />}>
               <ul className="flex gap-2 overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden">
                 {/* "Home": back to the store's header from anywhere down the menu. */}
                 <li className="shrink-0">
@@ -1377,7 +1402,7 @@ export async function StorefrontView(props: {
                   </li>
                 ) : null}
                 {/* Hidden while a sort is on (CatalogueSort.tsx): the sorted list has no category headings. */}
-                {categories.map(([category], i) => (
+                {(railEntries ? [] : categories).map(([category], i) => (
                   <li key={category} className="shrink-0 [[data-catalogue-sorted]_&]:hidden">
                     <a
                       href={`#${categoryAnchor(category, i)}`}
@@ -1393,7 +1418,7 @@ export async function StorefrontView(props: {
         ) : null}
 
         <CartHubProvider>
-          <main id="menu" className="mx-auto max-w-2xl px-4 py-7 sm:px-6 sm:py-9">
+          <main id="menu" className={`mx-auto px-4 py-7 sm:px-6 sm:py-9 ${railEntries ? "max-w-2xl md:max-w-4xl" : "max-w-2xl"}`}>
             {props.openItemId && !openTarget ? (
               <p role="status" className="mb-6 rounded-xl border border-border/60 bg-background px-3 py-2 text-sm text-muted-foreground">
                 That item isn&apos;t on sale right now. Here is everything else.
@@ -1471,119 +1496,122 @@ export async function StorefrontView(props: {
                 />
               )
             ) : (
-              <div className="space-y-8">
-                {/* With menu ordering on, rows carry their own "Popular" badge and a
-                    stepper; a second, non-orderable grid would only confuse. */}
-                {popular.length > 1 && !menuOrdering ? (
-                  <HideWhileSearching>
-                    <section aria-labelledby="popular-heading">
-                      <h3
-                        id="popular-heading"
-                        className="mb-3 flex items-center gap-2 font-display text-base font-bold text-awaaz-charcoal"
-                      >
-                        <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-                        Most loved
-                      </h3>
-                      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        {popular.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex flex-col gap-2 rounded-2xl border border-primary/20 bg-linear-to-b from-primary/10 to-background p-3 shadow-xs"
-                          >
-                            {item.imageUrl ? (
-                              <Image
-                                src={item.imageUrl}
-                                alt=""
-                                width={64}
-                                height={64}
-                                className="h-16 w-16 rounded-xl object-cover ring-1 ring-border/60"
-                              />
-                            ) : (
-                              <span aria-hidden="true" className="text-2xl leading-none">
-                                {item.emoji}
+              <div className="flex">
+                {railEntries ? <StoreCategoryRail entries={railEntries} /> : null}
+                <div className="@container min-w-0 flex-1 space-y-8">
+                  {/* With menu ordering on, rows carry their own "Popular" badge and a
+                      stepper; a second, non-orderable grid would only confuse. */}
+                  {popular.length > 1 && !menuOrdering ? (
+                    <HideWhileSearching>
+                      <section aria-labelledby="popular-heading">
+                        <h3
+                          id="popular-heading"
+                          className="mb-3 flex items-center gap-2 font-display text-base font-bold text-awaaz-charcoal"
+                        >
+                          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                          Most loved
+                        </h3>
+                        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                          {popular.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex flex-col gap-2 rounded-2xl border border-primary/20 bg-linear-to-b from-primary/10 to-background p-3 shadow-xs"
+                            >
+                              {item.imageUrl ? (
+                                <Image
+                                  src={item.imageUrl}
+                                  alt=""
+                                  width={64}
+                                  height={64}
+                                  className="h-16 w-16 rounded-xl object-cover ring-1 ring-border/60"
+                                />
+                              ) : (
+                                <span aria-hidden="true" className="text-2xl leading-none">
+                                  {item.emoji}
+                                </span>
+                              )}
+                              <span className="text-sm font-semibold leading-snug text-foreground">
+                                {item.name}
                               </span>
-                            )}
-                            <span className="text-sm font-semibold leading-snug text-foreground">
-                              {item.name}
-                            </span>
-                            <span className="mt-auto font-mono text-sm font-bold tabular-nums text-primary">
-                              {formatINRCompact(item.priceInPaise)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  </HideWhileSearching>
-                ) : null}
+                              <span className="mt-auto font-mono text-sm font-bold tabular-nums text-primary">
+                                {formatINRCompact(item.priceInPaise)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    </HideWhileSearching>
+                  ) : null}
 
-                {menuOrdering ? (
-                  <MenuOrder
-                    slug={vendor.slug}
-                    vendorName={vendor.name}
-                    categories={menuCategories}
-                    layout={layout}
-                    portraitTiles={portraitTiles}
-                    fulfilmentTypes={menuTypes}
-                    deliveryFeePaise={vendor.settings?.menuDeliveryFeePaise ?? 0}
-                    deliveryAreas={deliveryAreas}
-                    pickupNote={vendor.settings?.menuPickupNote ?? null}
-                    slotRules={menuSlotRules}
-                    nextSlotLabel={nextMenuSlot ? menuSlotLabel(nextMenuSlot, now) : null}
-                    payment={payment}
-                    whatsapp={whatsapp}
-                    prefill={prefill}
-                    theme={theme}
-                    notesExample={orderNoteExample}
-                    offers={menuOffers}
-                    initialDetailId={openTarget?.kind === "menu" ? openTarget.menuItemId : null}
-                    demo={vendor.isDemo}
-                    facts={menuDetailFacts({
-                      pickup: menuTypes.includes("PICKUP"),
-                      delivery: menuTypes.includes("DELIVERY"),
-                      pickupNote: vendor.settings?.menuPickupNote ?? null,
-                      deliveryAreas,
-                      deliveryFeePaise: vendor.settings?.menuDeliveryFeePaise ?? 0,
-                      nextSlotLabel: nextMenuSlot ? menuSlotLabel(nextMenuSlot, now) : null,
-                      paymentText: vendor.isDemo ? DEMO_PAYMENT_TEXT : paymentFactText(payment),
-                    })}
-                  />
-                ) : null}
+                  {menuOrdering ? (
+                    <MenuOrder
+                      slug={vendor.slug}
+                      vendorName={vendor.name}
+                      categories={menuCategories}
+                      layout={layout}
+                      portraitTiles={portraitTiles}
+                      fulfilmentTypes={menuTypes}
+                      deliveryFeePaise={vendor.settings?.menuDeliveryFeePaise ?? 0}
+                      deliveryAreas={deliveryAreas}
+                      pickupNote={vendor.settings?.menuPickupNote ?? null}
+                      slotRules={menuSlotRules}
+                      nextSlotLabel={nextMenuSlot ? menuSlotLabel(nextMenuSlot, now) : null}
+                      payment={payment}
+                      whatsapp={whatsapp}
+                      prefill={prefill}
+                      theme={theme}
+                      notesExample={orderNoteExample}
+                      offers={menuOffers}
+                      initialDetailId={openTarget?.kind === "menu" ? openTarget.menuItemId : null}
+                      demo={vendor.isDemo}
+                      facts={menuDetailFacts({
+                        pickup: menuTypes.includes("PICKUP"),
+                        delivery: menuTypes.includes("DELIVERY"),
+                        pickupNote: vendor.settings?.menuPickupNote ?? null,
+                        deliveryAreas,
+                        deliveryFeePaise: vendor.settings?.menuDeliveryFeePaise ?? 0,
+                        nextSlotLabel: nextMenuSlot ? menuSlotLabel(nextMenuSlot, now) : null,
+                        paymentText: vendor.isDemo ? DEMO_PAYMENT_TEXT : paymentFactText(payment),
+                      })}
+                    />
+                  ) : null}
 
-                {menuOrdering ? null : (
-                  <SortableReadOnlyMenu
-                    slug={vendor.slug}
-                    listClassName={CATEGORY_LIST_CLASS[layout]}
-                    sortable={showsCatalogueSort(menuItems.length)}
-                    categories={categories.map(([category, items], i) => ({
-                      category,
-                      anchor: categoryAnchor(category, i),
-                      rows: items.map(({ createdAt, ...item }) => {
-                        const sizes = storeSizes.get(item.id);
-                        return {
-                          id: item.id,
-                          text: menuItemSearchText(item, category),
-                          key: {
-                            pricePaise: sizes && sizes.length > 0 ? Math.min(...sizes.map((v) => v.priceInPaise)) : item.priceInPaise,
-                            createdAtMs: createdAt.getTime(),
-                          },
-                          node: (
-                            <ReadOnlyMenuRow
-                              item={{ ...item, orderedText: orderedTextOf(item.id) }}
-                              layout={layout}
-                              portrait={portraitTiles}
-                              theme={theme}
-                              stock={stockOf(item.id)}
-                              sizes={sizes}
-                              slug={vendor.slug}
-                              storeName={vendor.name}
-                              initialOpen={openTarget?.kind === "menu" && openTarget.menuItemId === item.id}
-                            />
-                          ),
-                        };
-                      }),
-                    }))}
-                  />
-                )}
+                  {menuOrdering ? null : (
+                    <SortableReadOnlyMenu
+                      slug={vendor.slug}
+                      listClassName={CATEGORY_LIST_CLASS[layout]}
+                      sortable={showsCatalogueSort(menuItems.length)}
+                      categories={categories.map(([category, items], i) => ({
+                        category,
+                        anchor: categoryAnchor(category, i),
+                        rows: items.map(({ createdAt, ...item }) => {
+                          const sizes = storeSizes.get(item.id);
+                          return {
+                            id: item.id,
+                            text: menuItemSearchText(item, category),
+                            key: {
+                              pricePaise: sizes && sizes.length > 0 ? Math.min(...sizes.map((v) => v.priceInPaise)) : item.priceInPaise,
+                              createdAtMs: createdAt.getTime(),
+                            },
+                            node: (
+                              <ReadOnlyMenuRow
+                                item={{ ...item, orderedText: orderedTextOf(item.id) }}
+                                layout={layout}
+                                portrait={portraitTiles}
+                                theme={theme}
+                                stock={stockOf(item.id)}
+                                sizes={sizes}
+                                slug={vendor.slug}
+                                storeName={vendor.name}
+                                initialOpen={openTarget?.kind === "menu" && openTarget.menuItemId === item.id}
+                              />
+                            ),
+                          };
+                        }),
+                      }))}
+                    />
+                  )}
+                </div>
               </div>
             )}
 

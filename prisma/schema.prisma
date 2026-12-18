@@ -94,6 +94,7 @@ model Vendor {
   ownerSurveyResponse    OwnerSurveyResponse?
   supportAccessGrants    SupportAccessGrant[]
   affiliateReferral      AffiliateReferral?
+  selfServeDemo          SelfServeDemo?
 
   @@index([slug])
   @@index([referredByVendorId])
@@ -344,6 +345,7 @@ model Offer {
   eligibleItemIds String[]          @default([]) // MenuItem ids, when eligibility = ITEMS
   eligibleTag     String? // MenuItem tag, when eligibility = TAG
   minQty          Int // Units of eligible items in one order
+  minOrderPaise   Int               @default(0) // Eligible lines at sale prices must reach this; 0 = none (lib/offers.ts rule 7)
   requiredTag     String? // Optional: at least requiredTagQty of the eligible units carry this tag
   requiredTagQty  Int               @default(0)
   discountType    OfferDiscountType @default(PERCENT)
@@ -777,6 +779,11 @@ model User {
   image             String?
   passwordHash      String? // null for OAuth-only users
   passwordChangedAt DateTime? // set on password reset; sessions issued before it are rejected in lib/rbac.ts
+  // When this person last agreed to the Terms and to our use of their details, and to which
+  // versions (lib/legal-consent.ts). Null = never asked here: signed up before 2026-12-18, or an
+  // admin set up the login for them.
+  legalAcceptedAt   DateTime?
+  legalVersion      String?
   role              UserRole  @default(USER)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -788,6 +795,8 @@ model User {
   passwordResetTokens PasswordResetToken[]
   mcpApiKeys          McpApiKey[]
   storeDrafts         StoreDraft[]
+  // The partner record this account signs in to /partner as (lib/affiliate.ts rule 10).
+  affiliate           Affiliate?
 
   @@index([email])
   @@map("users")
@@ -909,7 +918,8 @@ model DemoHandover {
 model DemoAuditLog {
   id          String   @id @default(cuid())
   // create | delete | handover | claim, plus the pipeline's (lib/demo-pipeline-server.ts):
-  // invite_sent | nudge_sent | snoozed | archived | restored | contact_saved | undo
+  // invite_sent | nudge_sent | snoozed | archived | restored | contact_saved | undo,
+  // and try_edit (a /try store's maker changed its name or prices, lib/try-store-edit-server.ts)
   action      String
   externalRef String
   vendorId    String?
@@ -929,6 +939,21 @@ enum DemoArchiveReason {
   stale
   duplicate
   test
+}
+
+// A demo store a member of the public made at /try (lib/try-store.ts). No account owns it: the
+// creator holds a random token (httpOnly cookie), and only its SHA-256 is kept here, so the store can
+// be kept by whoever made it. Its prices are suggestions until the seller edits them. The row goes
+// with the store (expiry and retention delete the store); claiming the store keeps it.
+model SelfServeDemo {
+  vendorId         String   @id
+  vendor           Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  creatorTokenHash String   @unique @db.Char(64)
+  // The /try picker choice: kitchen | jewellery | clothing | other
+  category         String   @db.VarChar(20)
+  createdAt        DateTime @default(now())
+
+  @@map("self_serve_demos")
 }
 
 // The outreach facts for one demo store on /admin/demo-stores. No row = nothing
@@ -1168,11 +1193,23 @@ model Affiliate {
   note        String?             @db.VarChar(280)
   // Set = no new sign-ups are attributed. Stores already brought keep earning.
   stoppedAt   DateTime?
+  // Set = archived (lib/affiliate.ts rule 9): off the main list, no new sign-ups.
+  // Never deleted: stores and payouts keep pointing here.
+  archivedAt  DateTime?
   createdById String // platform admin User.id; no FK so the row outlives the admin
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   referrals   AffiliateReferral[]
   payouts     AffiliatePayout[]
+
+  // Rule 10: the account that signs in to /partner. Set only by redeeming a sign-in
+  // link; deleting that account frees the partner (SetNull), never the reverse.
+  userId         String?   @unique
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userLinkedAt   DateTime?
+  // The one live sign-in link: SHA-256 of its token, single use, AFFILIATE_LOGIN_LINK_DAYS.
+  loginTokenHash String?   @unique
+  loginTokenExp  DateTime?
 
   @@map("affiliates")
 }
@@ -1209,6 +1246,8 @@ model AffiliatePayout {
   createdAt    DateTime  @default(now())
 
   @@index([affiliateId, paidAt])
+  // One transfer reference per partner (stored uppercase), so a double submit can't record it twice.
+  @@unique([affiliateId, reference])
   @@map("affiliate_payouts")
 }
 

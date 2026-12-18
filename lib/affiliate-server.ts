@@ -1,22 +1,28 @@
 /**
  * Database side of lib/affiliate.ts (partners). Cross-tenant by nature: every
  * caller must already be a platform SUPER_ADMIN (the admin routes and page), or
- * be the sign-up transaction. Never imported by client code.
+ * be the sign-up transaction, except `loadPartnerDashboard`, which reads only the
+ * partner linked to the signed-in account (rule 10). Never imported by client code.
  */
 import { Prisma } from "@prisma/client";
 
 import {
   affiliateBalance,
+  archiveBlock,
   decodeViaCookie,
   isSelfReferral,
+  partnerStoreStatus,
+  payoutBlock,
   type AffiliateBalance,
   type AffiliateCreateInput,
   type AffiliatePayoutInput,
   type AffiliateTerms,
   type AffiliateUpdateInput,
+  type PartnerStoreStatus,
 } from "@/lib/affiliate";
+import { billingAccess } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
-import { storeEarnings, type StoreEarnings } from "@/lib/sales-earnings";
+import { storeEarnings, type SalesCharge, type StoreEarnings } from "@/lib/sales-earnings";
 import { loadChargesByVendor } from "@/lib/sales-earnings-server";
 
 type Tx = Prisma.TransactionClient;
@@ -25,6 +31,8 @@ export class AffiliateError extends Error {
   constructor(
     public readonly code: string,
     public readonly status: number,
+    /** Extra fields for the JSON body (no PII), e.g. the recomputed `payablePaise`. */
+    public readonly details: Record<string, number | string> = {},
   ) {
     super(code);
   }
@@ -38,8 +46,8 @@ export type SignUpPartner = AffiliateTerms & { id: string; openedAt: number };
 
 /**
  * Rule 2: the partner behind an `awz_via` cookie value, or null when the cookie is
- * missing, malformed or expired, the code is unknown, the partner is stopped, or
- * the person signing up is the partner. Never throws for a bad cookie.
+ * missing, malformed or expired, the code is unknown, the partner is stopped or
+ * archived (rule 9), or the person signing up is the partner. Never throws for a bad cookie.
  */
 export async function resolvePartnerForSignUp(
   cookieValue: string | null | undefined,
@@ -51,9 +59,9 @@ export async function resolvePartnerForSignUp(
   if (!via) return null;
   const partner = await db.affiliate.findUnique({
     where: { code: via.code },
-    select: { id: true, email: true, phone: true, shareBps: true, shareMonths: true, stoppedAt: true },
+    select: { id: true, email: true, phone: true, shareBps: true, shareMonths: true, stoppedAt: true, archivedAt: true },
   });
-  if (!partner || partner.stoppedAt) return null;
+  if (!partner || partner.stoppedAt || partner.archivedAt) return null;
   if (isSelfReferral(partner, signUp)) return null;
   return { id: partner.id, shareBps: partner.shareBps, shareMonths: partner.shareMonths, openedAt: via.at };
 }
@@ -118,6 +126,19 @@ export function istNoon(day: string): Date | null {
   return at;
 }
 
+/**
+ * Records a payout (rule 8), all inside one transaction:
+ *
+ * 1. lock the partner row (`FOR UPDATE`), so a second payout for them waits here
+ *    and then sees this one in its balance;
+ * 2. refuse a transfer reference this partner already has (any case);
+ * 3. recompute payable now from the database, the same way the page does
+ *    (`partnerStores` + `affiliateBalance`), never from the request;
+ * 4. refuse when it is under the minimum or the amount is over it (409, with
+ *    the recomputed `payablePaise` so the form can say how much).
+ *
+ * The unique index on (affiliateId, reference) backs up step 2.
+ */
 export async function recordAffiliatePayout(
   affiliateId: string,
   input: AffiliatePayoutInput,
@@ -129,21 +150,80 @@ export async function recordAffiliatePayout(
   if (!paidAt || paidAt.getTime() > now.getTime() + 24 * 60 * 60 * 1000) {
     throw new AffiliateError("bad_paid_on", 400);
   }
-  const exists = await prisma.affiliate.findUnique({ where: { id: affiliateId }, select: { id: true } });
-  if (!exists) throw notFound();
-  return prisma.affiliatePayout.create({
-    data: {
-      affiliateId,
-      grossPaise: input.grossRupees,
-      tdsPaise: input.tdsRupees,
-      netPaise: input.grossRupees - input.tdsRupees,
-      method: input.method,
-      reference: input.reference,
-      paidAt,
-      note: input.note,
-      recordedById,
-    },
-    select: { id: true },
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM affiliates WHERE id = ${affiliateId} FOR UPDATE`;
+      if (locked.length === 0) throw notFound();
+
+      const sameReference = await tx.affiliatePayout.findFirst({
+        where: { affiliateId, reference: { equals: input.reference, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (sameReference) throw new AffiliateError("payout_reference_taken", 409);
+
+      const { payablePaise } = await partnerBalance(tx, affiliateId, now);
+      const block = payoutBlock(input.grossRupees, payablePaise);
+      if (block) throw new AffiliateError(block, 409, { payablePaise });
+
+      return tx.affiliatePayout.create({
+        data: {
+          affiliateId,
+          grossPaise: input.grossRupees,
+          tdsPaise: input.tdsRupees,
+          netPaise: input.grossRupees - input.tdsRupees,
+          method: input.method,
+          reference: input.reference,
+          paidAt,
+          note: input.note,
+          recordedById,
+        },
+        select: { id: true },
+      });
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      throw new AffiliateError("payout_reference_taken", 409);
+    }
+    throw err;
+  }
+}
+
+/** One partner's balance, recomputed from the database the same way the page does. */
+async function partnerBalance(tx: Tx, affiliateId: string, now: Date): Promise<AffiliateBalance> {
+  const referrals = await tx.affiliateReferral.findMany({
+    where: { affiliateId },
+    select: { vendorId: true, shareBps: true, shareMonths: true },
+  });
+  const payouts = await tx.affiliatePayout.findMany({ where: { affiliateId }, select: { grossPaise: true } });
+  const chargesByVendor = await loadChargesByVendor(
+    referrals.map((r) => r.vendorId),
+    tx,
+  );
+  const lines = partnerStores(referrals, chargesByVendor).flatMap((s) => s.earnings?.lines ?? []);
+  return affiliateBalance(lines, payouts, now);
+}
+
+/**
+ * Archives a partner (rule 9), or restores one with `archived: false`. Archiving
+ * locks the row, recomputes the balance and refuses (409 `affiliate_has_balance`,
+ * with the amounts) while anything is payable or held. Archiving twice keeps the
+ * first date. Nothing is deleted.
+ */
+export async function setAffiliateArchived(affiliateId: string, archived: boolean, now: Date = new Date()) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string; archivedAt: Date | null }[]>`
+      SELECT id, "archivedAt" FROM affiliates WHERE id = ${affiliateId} FOR UPDATE`;
+    const row = locked[0];
+    if (!row) throw notFound();
+    if (!archived) {
+      return tx.affiliate.update({ where: { id: affiliateId }, data: { archivedAt: null }, select: { id: true, archivedAt: true } });
+    }
+    if (row.archivedAt) return { id: row.id, archivedAt: row.archivedAt };
+
+    const balance = await partnerBalance(tx, affiliateId, now);
+    const block = archiveBlock(balance);
+    if (block) throw new AffiliateError(block, 409, { payablePaise: balance.payablePaise, heldPaise: balance.heldPaise });
+    return tx.affiliate.update({ where: { id: affiliateId }, data: { archivedAt: now }, select: { id: true, archivedAt: true } });
   });
 }
 
@@ -154,6 +234,26 @@ export async function deleteAffiliatePayout(affiliateId: string, payoutId: strin
 }
 
 // ─── Report ────────────────────────────────────────────────────────────
+
+type StoreTerms = { vendorId: string; shareBps: number; shareMonths: number | null };
+
+/**
+ * Each referral's earnings on its own snapshotted terms (rule 4), in the same
+ * order. The page's balance and the payout guard's both come from here.
+ */
+function partnerStores(
+  referrals: readonly StoreTerms[],
+  chargesByVendor: Map<string, SalesCharge[]>,
+): Pick<PartnerStore, "terms" | "earnings" | "earnedPaise">[] {
+  return referrals.map((r) => {
+    const earnings = storeEarnings(chargesByVendor.get(r.vendorId) ?? [], { shareBps: r.shareBps, months: r.shareMonths });
+    return {
+      terms: { shareBps: r.shareBps, shareMonths: r.shareMonths },
+      earnings,
+      earnedPaise: earnings?.lines.reduce((sum, l) => sum + l.sharePaise, 0) ?? 0,
+    };
+  });
+}
 
 export type PartnerStore = {
   vendorId: string;
@@ -186,11 +286,16 @@ export type PartnerReport = {
   note: string | null;
   terms: AffiliateTerms;
   stoppedAt: Date | null;
+  archivedAt: Date | null;
   createdAt: Date;
   stores: PartnerStore[];
   payingStores: number;
   balance: AffiliateBalance;
   payouts: PartnerPayoutRow[];
+  /** The account that opens /partner (rule 10), or null. */
+  login: { email: string; linkedAt: Date | null } | null;
+  /** When the unused sign-in link stops working; null when there is none (or it has expired). */
+  loginLinkExpiresAt: Date | null;
 };
 
 /** Every partner with their stores, earnings and payouts, for /admin/affiliates. Read on render only. */
@@ -207,7 +312,11 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       shareBps: true,
       shareMonths: true,
       stoppedAt: true,
+      archivedAt: true,
       createdAt: true,
+      userLinkedAt: true,
+      loginTokenExp: true,
+      user: { select: { email: true } },
       referrals: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -237,22 +346,14 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
   const chargesByVendor = await loadChargesByVendor(partners.flatMap((p) => p.referrals.map((r) => r.vendorId)));
 
   return partners.map((p) => {
-    const stores = p.referrals.map((r): PartnerStore => {
-      const terms = { shareBps: r.shareBps, shareMonths: r.shareMonths };
-      const earnings = storeEarnings(chargesByVendor.get(r.vendorId) ?? [], {
-        shareBps: r.shareBps,
-        months: r.shareMonths,
-      });
-      return {
-        vendorId: r.vendorId,
-        name: r.vendor.name,
-        slug: r.vendor.slug,
-        signedUpAt: r.createdAt,
-        terms,
-        earnings,
-        earnedPaise: earnings?.lines.reduce((sum, l) => sum + l.sharePaise, 0) ?? 0,
-      };
-    });
+    const earned = partnerStores(p.referrals, chargesByVendor);
+    const stores = p.referrals.map((r, i): PartnerStore => ({
+      vendorId: r.vendorId,
+      name: r.vendor.name,
+      slug: r.vendor.slug,
+      signedUpAt: r.createdAt,
+      ...earned[i]!,
+    }));
     const lines = stores.flatMap((s) => s.earnings?.lines ?? []);
     return {
       id: p.id,
@@ -263,11 +364,99 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       note: p.note,
       terms: { shareBps: p.shareBps, shareMonths: p.shareMonths },
       stoppedAt: p.stoppedAt,
+      archivedAt: p.archivedAt,
       createdAt: p.createdAt,
       stores,
       payingStores: stores.filter((s) => s.earnings !== null).length,
       balance: affiliateBalance(lines, p.payouts, now),
       payouts: p.payouts,
+      login: p.user ? { email: p.user.email, linkedAt: p.userLinkedAt } : null,
+      loginLinkExpiresAt: p.loginTokenExp && p.loginTokenExp > now ? p.loginTokenExp : null,
     };
   });
+}
+
+// ─── The partner's own page (rule 10) ──────────────────────────────────
+
+/** One store as its partner sees it: no contacts, orders, plan or amounts. */
+export type PartnerDashboardStore = {
+  name: string;
+  signedUpAt: Date;
+  status: PartnerStoreStatus;
+  terms: AffiliateTerms;
+  /** Null until the store's first charge. */
+  firstPaidAt: Date | null;
+  /** When the share ends; null with no end or before the first charge. */
+  shareEndsAt: Date | null;
+};
+
+export type PartnerDashboard = {
+  code: string;
+  name: string;
+  terms: AffiliateTerms;
+  /** New sign-ups no longer count (stopped or archived). */
+  linkPaused: boolean;
+  stores: PartnerDashboardStore[];
+  payingStores: number;
+  balance: AffiliateBalance;
+  payouts: Omit<PartnerPayoutRow, "id" | "note">[];
+};
+
+/**
+ * The partner linked to `userId`, or null when the account opens no partner
+ * page. Keyed on the account only: a partner can't name another's id. Every
+ * vendor field is an explicit allowlist, read for the billing state alone.
+ */
+export async function loadPartnerDashboard(userId: string, now: Date = new Date()): Promise<PartnerDashboard | null> {
+  const p = await prisma.affiliate.findUnique({
+    where: { userId },
+    select: {
+      code: true,
+      name: true,
+      shareBps: true,
+      shareMonths: true,
+      stoppedAt: true,
+      archivedAt: true,
+      referrals: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          vendorId: true,
+          shareBps: true,
+          shareMonths: true,
+          createdAt: true,
+          vendor: { select: { name: true, plan: true, planExpiresAt: true, trialEndsAt: true } },
+        },
+      },
+      payouts: {
+        orderBy: { paidAt: "desc" },
+        select: { grossPaise: true, tdsPaise: true, netPaise: true, method: true, reference: true, paidAt: true },
+      },
+    },
+  });
+  if (!p) return null;
+
+  const chargesByVendor = await loadChargesByVendor(p.referrals.map((r) => r.vendorId));
+  const earned = partnerStores(p.referrals, chargesByVendor);
+  const stores = p.referrals.map((r, i): PartnerDashboardStore => {
+    const e = earned[i]!;
+    return {
+      name: r.vendor.name,
+      signedUpAt: r.createdAt,
+      status: partnerStoreStatus(billingAccess(r.vendor, now)),
+      terms: e.terms,
+      firstPaidAt: e.earnings?.firstChargeAt ?? null,
+      shareEndsAt: e.earnings?.shareEndsAt ?? null,
+    };
+  });
+  const lines = earned.flatMap((s) => s.earnings?.lines ?? []);
+  return {
+    code: p.code,
+    name: p.name,
+    terms: { shareBps: p.shareBps, shareMonths: p.shareMonths },
+    linkPaused: p.stoppedAt !== null || p.archivedAt !== null,
+    stores,
+    payingStores: earned.filter((s) => s.earnings !== null).length,
+    balance: affiliateBalance(lines, p.payouts, now),
+    payouts: p.payouts,
+  };
 }

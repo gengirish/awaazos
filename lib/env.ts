@@ -87,6 +87,17 @@ const envSchema = z.object({
   DEMO_CLAIM_OTP_TEMPLATE: z.string().optional(),
   // Our Instagram account that receives claim-code DMs (without @); unset = Instagram claim not offered.
   DEMO_CLAIM_INSTAGRAM_HANDLE: z.string().optional(),
+  // Instant demo store (/try, lib/try-store*.ts). "1" turns the public route on; anything else = 404.
+  TRY_STORE_ENABLED: z.string().optional(),
+  // Cloudflare Turnstile secret for /api/try-store; unset = the route refuses (503). The site key is public.
+  TURNSTILE_SECRET_KEY: z.string().optional(),
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().optional(),
+  // Model for /try (unset = ANTHROPIC_PRIMARY_MODEL), stores a day across everyone (default 200),
+  // model calls a day across everyone (default 400), days before an unkept store lapses (default 7).
+  TRY_STORE_MODEL: z.string().optional(),
+  TRY_STORE_DAILY_CAP: z.string().optional(),
+  TRY_STORE_DAILY_MODEL_CALLS: z.string().optional(),
+  TRY_STORE_TTL_DAYS: z.string().optional(),
   // Store-builder MCP route (app/api/mcp): exact browser origins allowed, comma-separated.
   // Unset = any request carrying an Origin header is refused (MCP clients send none).
   MCP_ALLOWED_ORIGINS: z.string().optional(),

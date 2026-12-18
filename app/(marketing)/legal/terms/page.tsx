@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { BUSINESS_NAME, BusinessDetails } from "@/components/legal/BusinessDetails";
 import { TRIAL_DAYS } from "@/lib/constants";
@@ -17,7 +18,7 @@ export default function TermsPage() {
   return (
     <>
       <h1>Terms of Service</h1>
-      <p>Last updated: 22 November 2026</p>
+      <p>Last updated: 17 December 2026</p>
 
       <h2>Acceptance</h2>
       <p>By using {BRAND_NAME}, you agree to these Terms.</p>
@@ -26,8 +27,9 @@ export default function TermsPage() {
       <p>{BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is provided by:</p>
       <BusinessDetails />
 
-      <h2>Account responsibilities</h2>
+      <h2 id="age" className="scroll-mt-20">Account responsibilities</h2>
       <ul>
+        <li>You must be 18 or older to create an account or run a store on {BRAND_NAME}.</li>
         <li>You are responsible for all activity under your account.</li>
         <li>You must keep login credentials secure and notify us of unauthorized access.</li>
       </ul>
@@ -86,6 +88,41 @@ export default function TermsPage() {
         (for food businesses, FSSAI registration or licence), GST and other taxes, accurate descriptions, photos and
         prices, and delivering what the buyer ordered. {BRAND_NAME} is software only. We are not a seller, a
         marketplace or a payment aggregator, and we are not a party to the sale between you and your buyer.
+      </p>
+
+      <h2 id="buyers-data">Buyers&apos; personal data</h2>
+      <p>
+        When buyers order from your store, you decide why and how their details are used. Under India&apos;s Digital
+        Personal Data Protection Act, 2023, you are the Data Fiduciary for your buyers&apos; personal data and{" "}
+        {BUSINESS_NAME} is your Data Processor. For that data, we:
+      </p>
+      <ul>
+        <li>
+          process it only to run {BRAND_NAME} for you: taking, showing, delivering and settling your orders, your
+          receipts, and the other tools you use. We never sell it, use it to advertise to your buyers, or show it to
+          another store;
+        </li>
+        <li>
+          let only the people who need it to run the service reach it, and keep it confidential. Our support sees your
+          store only when you turn on Help from support, and then never your buyers&apos; full details, as the{" "}
+          <Link href="/legal/privacy">Privacy Policy</Link> describes;
+        </li>
+        <li>
+          protect it with reasonable security safeguards, and use only the service providers listed in the Privacy
+          Policy to process it;
+        </li>
+        <li>
+          tell you without undue delay if a breach affects your buyers&apos; data, with what we know, and help you tell
+          your buyers and the Data Protection Board of India;
+        </li>
+        <li>help you answer a buyer who asks to see, correct or delete their details;</li>
+        <li>delete it when your store is deleted.</li>
+      </ul>
+      <p>
+        In turn, you use your buyers&apos; details only for their orders and as the law allows, ask for their consent
+        before sending them offers or other marketing, get a parent&apos;s or guardian&apos;s consent where the law
+        requires it before you take a child&apos;s details, answer their requests about their data, and keep safe any
+        download of your store&apos;s data, which includes your buyers&apos; names, phone numbers and addresses.
       </p>
 
       <h2>Service availability</h2>

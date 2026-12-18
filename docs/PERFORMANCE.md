@@ -52,8 +52,8 @@ PERF_AUTH_PATHS=/orders,/pos,/menu,/transactions PERF_COOKIE="authjs.session-tok
 It runs each page `PERF_RUNS` times (default 3) with Lighthouse's mobile emulation and simulated
 slow-4G throttling and prints the median. Read the numbers as a trend, not a measurement:
 
-- a fresh Lighthouse profile always shows the cookie banner, which is the largest text block on most
-  screens, so LCP is "when the banner painted";
+- until 2026-12-18 a fresh Lighthouse profile always showed the cookie banner, the largest text
+  block on most screens, so older LCP figures read "when the banner painted"; the banner is gone;
 - simulated LCP is a model that charges script execution to LCP. After the banner moved into the
   server HTML, the *observed* LCP equals FCP on every page, while the simulated figure only fell
   by about a quarter.
@@ -87,8 +87,8 @@ improvement. TBT did not move beyond noise: it is hydration plus the Sentry and 
 Before this pass it was 200 kB: Session Replay (37 kB) sat in the same chunk group. It now loads on
 idle in its own 33 kB chunk (see `OBSERVABILITY.md` §1).
 
-On top of that the root layout adds ~13 kB to every page (`tailwind-merge` 7 kB via `Button`, the
-cookie banner, `next/link`).
+On top of that the root layout adds ~13 kB to every page (`tailwind-merge` 7 kB via `Button`,
+`next/link`; the cookie banner was removed 2026-12-18).
 
 ## Keeping it small
 
@@ -105,9 +105,8 @@ cookie banner, `next/link`).
   `components/menu/MenuScreen.tsx`; react-hook-form, its zod resolver and the photo upload):
   303.6 → 281.6 kB (2026-11-11). Don't import from `MenuItemForm.tsx` elsewhere on the page, or it
   comes back in the first load; shared bits live in `lib/` (the emoji grids: `lib/menu-emoji.ts`).
-- **The cookie banner is server-rendered.** It must stay in the first HTML: rendering it after
-  hydration made it the LCP element at ~4.5 s. Returning visitors are handled by the inline script
-  in `lib/cookie-pref.ts` + the `html[data-cookie-pref]` rule in `app/globals.css`.
+- **Anything a first-time visitor must see goes in the server HTML.** The old cookie banner (removed
+  2026-12-18), rendered after hydration, was the LCP element at ~4.5 s.
 - **Fonts.** Only Nunito's `latin` and `latin-ext` files are downloaded (the rupee sign lives in
   `latin-ext`). Baloo 2 is declared but never requested, because nothing renders in it
   (see the note in `app/globals.css`); if that is ever fixed it adds two font files per page.

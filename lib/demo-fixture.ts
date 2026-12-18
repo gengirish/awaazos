@@ -26,6 +26,7 @@ export type DemoFixtureItem = {
   category: string;
   description: string;
   emoji: string;
+  /** A file under /public. "" = no picture (an instant demo item no drawing fits, lib/try-store.ts). */
   imageUrl: string;
   unit?: string;
   /** Stock counted now (lib/inventory.ts). Absent = not tracked. Ignored when the item has colours. */
@@ -42,7 +43,8 @@ export type DemoFixtureDropItem = DemoFixtureItem & {
 export type DemoFixture = {
   name: string;
   slug: string;
-  city: string;
+  /** Null when the seller named none (an instant demo store never guesses one). */
+  city: string | null;
   stallType: "HOME_BAKERY" | "HOME_KITCHEN" | "CLOTHING" | "OTHER";
   /** Shown as the store type when stallType is OTHER. */
   stallTypeOther: string | null;
@@ -52,8 +54,8 @@ export type DemoFixture = {
   deliveryFeePaise: number;
   pickupNote: string;
   everyday: DemoFixtureItem[];
-  /** The free item of the plan: an everyday item, cheaper than everything that qualifies. */
-  gift: DemoFixtureItem;
+  /** The free item of the plan: an everyday item, cheaper than everything that qualifies. Null = no plan. */
+  gift: DemoFixtureItem | null;
   drop: {
     title: string;
     note: string;
@@ -64,14 +66,20 @@ export type DemoFixture = {
     windowEnd: string;
     items: DemoFixtureDropItem[];
   };
-  offer: { name: string; description: string; minQty: number };
+  /** Null exactly when `gift` is. */
+  offer: DemoFixtureOffer | null;
   slots: MenuSlotRule[];
 };
+
+export type DemoFixtureOffer = { name: string; description: string; minQty: number };
+
+/** What every preset category builds: always a city, a gift and a plan. */
+export type PresetFixture = DemoFixture & { city: string; gift: DemoFixtureItem; offer: DemoFixtureOffer };
 
 const food = (slug: string) => `/food/${slug}.webp`;
 const art = (slug: string) => `/demo/${slug}.svg`;
 
-type Preset = Omit<DemoFixture, "name" | "slug" | "city" | "tagline"> & {
+type Preset = Omit<PresetFixture, "name" | "slug" | "city" | "tagline"> & {
   defaultName: string;
   tagline: (city: string) => string;
 };
@@ -324,7 +332,7 @@ export function isDemoFixtureCategory(v: string): v is DemoFixtureCategory {
 }
 
 /** The whole store for one category, with the name and city filled in. */
-export function buildDemoFixture(opts: { category: DemoFixtureCategory; name?: string; city: string }): DemoFixture {
+export function buildDemoFixture(opts: { category: DemoFixtureCategory; name?: string; city: string }): PresetFixture {
   const preset = PRESETS[opts.category];
   const name = opts.name?.trim() || preset.defaultName;
   const city = opts.city.trim();
@@ -337,7 +345,7 @@ export function buildDemoFixture(opts: { category: DemoFixtureCategory; name?: s
 export function fixtureMenuItems(f: DemoFixture): (DemoFixtureItem & { showOnline: boolean })[] {
   return [
     ...f.everyday.map((i) => ({ ...i, showOnline: true })),
-    { ...f.gift, showOnline: true },
+    ...(f.gift ? [{ ...f.gift, showOnline: true }] : []),
     // Drop specials are sold through the drop only, not the everyday list.
     ...f.drop.items.map((d) => ({
       name: d.name,

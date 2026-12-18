@@ -33,6 +33,8 @@ export type PipelineItem = {
   /** Which pain-point Reels the message's "Add a video" lists first. */
   reelStore: PainReelStore;
   phone: string | null;
+  /** The seller's Instagram handle, for the queue card's Instagram button. */
+  instagram: string | null;
   contactName: string | null;
   contactEmail: string | null;
   health: StoreHealth;
@@ -111,6 +113,7 @@ export async function loadPipelineItems(onlyVendorIds?: string[], now: Date = ne
       storeUrl: publicStoreUrl(row.slug),
       reelStore: painReelStoreFor(row.stallType),
       phone: row.settings?.whatsappNumber ?? null,
+      instagram: row.settings?.instagramHandle ?? null,
       contactName: row.demoPipeline?.contactName ?? null,
       contactEmail: row.demoPipeline?.contactEmail ?? null,
       health: storeHealth,

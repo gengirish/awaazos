@@ -22,6 +22,8 @@ import {
   extractStoreDetailsOp,
   getStoreDraftOp,
   listStoreDraftsOp,
+  markOutreachSentInputSchema,
+  markOutreachSentOp,
   requestStoreApprovalOp,
   updateDraftInputSchema,
   updateStoreDraftOp,
@@ -196,6 +198,20 @@ export const STORE_BUILDER_TOOLS: readonly StoreBuilderTool[] = [
     fieldHelp: { draft_id: "The draft to discard." },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: (caller, args) => discardStoreDraftOp(caller, args),
+  },
+  {
+    name: "mark_outreach_sent",
+    title: "Record a message sent to the prospect",
+    description:
+      `Record in the ${BRAND_NAME} outreach pipeline that a person messaged the prospect about the store made from this ` +
+      `draft. The first record is the invite; later ones are follow-ups. It sends nothing. Call it only after ` +
+      `confirm_store_draft has created the store AND the user tells you they sent the message themselves; never because ` +
+      `you posted a message or a wa.me link. One call per message sent; a repeat within 10 minutes returns ` +
+      `already_recorded and changes nothing.`,
+    input: markOutreachSentInputSchema,
+    fieldHelp: { draft_id: "The draft whose store the user messaged the prospect about." },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: (caller, args) => markOutreachSentOp(caller, args),
   },
 ];
 

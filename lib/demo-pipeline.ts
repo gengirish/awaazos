@@ -195,6 +195,30 @@ export function pipelineTile(status: PipelineStatus): PipelineTile | null {
   }
 }
 
+/**
+ * The tile a status filter (`?status=`) files a store under. A live store files
+ * under its own tile. An archived one files under the status it would have without
+ * the archive, so Archived + "Invite sent" lists the invited stores that were put
+ * away. A stale store was never sent, so it files under "built".
+ */
+export function filterTile(f: PipelineFacts, now: Date = new Date()): PipelineTile {
+  const own = pipelineTile(pipelineState(f, now).status);
+  if (own) return own;
+  return pipelineTile(pipelineState({ ...f, archivedAt: null, archivedReason: null }, now).status) ?? "built";
+}
+
+export type PipelineTileCounts = Record<PipelineTile, number>;
+
+/** The summary tiles: live stores only, archived ones count nowhere. */
+export function countTiles(facts: readonly PipelineFacts[], now: Date = new Date()): PipelineTileCounts {
+  const counts: PipelineTileCounts = { built: 0, sent: 0, expired: 0, claimed: 0 };
+  for (const f of facts) {
+    const tile = pipelineTile(pipelineState(f, now).status);
+    if (tile) counts[tile] += 1;
+  }
+  return counts;
+}
+
 export const PIPELINE_STATUS_LABEL: Record<PipelineStatus, string> = {
   built: "Built, not sent",
   invite_sent: "Invite sent",

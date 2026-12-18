@@ -39,7 +39,10 @@ test.describe("admin demo-store pipeline", () => {
     });
 
     await page.goto("/admin/demo-stores");
-    const sentTile = page.locator("dl > div").filter({ hasText: "Invite sent" }).locator("dd");
+    const sentTile = page
+      .getByRole("group", { name: "Filter by status" })
+      .getByRole("button", { name: /^Invite sent/ })
+      .locator("[data-count]");
     const before = Number(await sentTile.innerText());
     const left = page.getByText(/actions? left today/);
     const startLeft = Number((await left.innerText()).split(" ")[0]);

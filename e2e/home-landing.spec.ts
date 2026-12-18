@@ -30,9 +30,6 @@ async function patchVendor(page: Page, data: Record<string, unknown>): Promise<v
 async function signInWithNoCallback(browser: Browser, creds: VendorCreds, path = "/sign-in"): Promise<Page> {
   const context = await browser.newContext(CONTEXT_OPTIONS);
   const page = await context.newPage();
-  await page.addInitScript(() => {
-    window.localStorage.setItem("awz_cookie_pref_v1", "accepted");
-  });
   await page.goto(path);
   await page.getByLabel(/email/i).fill(creds.email);
   await page.getByLabel("Password", { exact: true }).fill(creds.password);

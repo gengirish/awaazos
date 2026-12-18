@@ -103,7 +103,16 @@ const ICON_BUTTON =
  * The sticky bar's row: a search button, then `children` (the Top link and
  * category pills). Open, the row is the search field and a close button.
  */
-export function StoreSearchBar({ children, trailing }: { children: ReactNode; trailing?: ReactNode }) {
+export function StoreSearchBar({
+  children,
+  trailing,
+  wide = false,
+}: {
+  children: ReactNode;
+  trailing?: ReactNode;
+  /** Match the page's wider column (with the category rail, from `md`). */
+  wide?: boolean;
+}) {
   const ctx = useContext(StoreSearchContext);
   const rowRef = useRef<HTMLDivElement>(null);
   if (!ctx) return <>{children}</>;
@@ -118,7 +127,7 @@ export function StoreSearchBar({ children, trailing }: { children: ReactNode; tr
   }
 
   return (
-    <div ref={rowRef} className="mx-auto flex max-w-2xl items-center gap-2 px-4 py-2 sm:px-6">
+    <div ref={rowRef} className={`mx-auto flex items-center gap-2 px-4 py-2 sm:px-6 ${wide ? "max-w-2xl md:max-w-4xl" : "max-w-2xl"}`}>
       {open ? (
         <>
           <div className="relative min-w-0 flex-1">

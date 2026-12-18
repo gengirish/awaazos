@@ -148,6 +148,9 @@ export function workflowResource(): string {
    The approval is for that exact revision and is good for ${APPROVAL_TTL_MINUTES} minutes; any edit needs a new one.
 6. **Confirm**: \`confirm_store_draft\` with \`draft_id\` and the approved \`revision\`. You get the demo store's
    link. Repeating the call returns the same store. Use \`get_store_draft\` to see \`approval_status\`.
+7. **Record the outreach** (optional): after the user says they messaged the prospect about the store
+   themselves, \`mark_outreach_sent\` with \`draft_id\`. It records the invite (later calls: follow-ups) in the
+   outreach pipeline and sends nothing. Never call it just because you drafted a message or a link.
 
 Limits: up to ${MAX_IMAGES_PER_CALL} images per call (${Math.round(IMAGE_MAX_BYTES / (1024 * 1024))} MB each); over HTTP the whole
 request must stay under ${mb} MB, so send images as https URLs or one small base64 image per call.

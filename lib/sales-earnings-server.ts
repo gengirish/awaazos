@@ -9,6 +9,8 @@
  * not on a share. An intern who has been removed is a USER again and stays in,
  * because their stores keep paying them.
  */
+import type { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
 import {
   earningsByMonth,
@@ -87,19 +89,23 @@ export async function loadSalesEarnings(onlyUserId?: string): Promise<RepEarning
 /**
  * Each store's subscription charges, oldest first per store, with referral
  * free-month refunds (`ReferralCredit`) taken off the charge they refunded.
- * Shared by the intern and partner reports.
+ * Shared by the intern and partner reports, and by the partner payout guard,
+ * which passes its transaction (`db`) so the balance is read under its lock.
  */
-export async function loadChargesByVendor(vendorIds: readonly string[]): Promise<Map<string, SalesCharge[]>> {
+export async function loadChargesByVendor(
+  vendorIds: readonly string[],
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<Map<string, SalesCharge[]>> {
   const chargesByVendor = new Map<string, SalesCharge[]>();
   if (vendorIds.length === 0) return chargesByVendor;
   const [events, credits] = await Promise.all([
-    prisma.subscriptionEvent.findMany({
+    db.subscriptionEvent.findMany({
       where: { vendorId: { in: [...vendorIds] }, event: "subscription.charged", amountPaise: { gt: 0 } },
       select: { vendorId: true, paymentId: true, amountPaise: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }),
     // Referral free months are refunds of a charge: what was paid back is not revenue.
-    prisma.referralCredit.findMany({
+    db.referralCredit.findMany({
       where: { vendorId: { in: [...vendorIds] } },
       select: { paymentId: true, refundPaise: true },
     }),
