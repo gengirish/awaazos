@@ -27,9 +27,15 @@ test.describe("instant demo store, switched off", () => {
     await expect(page.getByRole("link", { name: /make your own store/i })).toHaveCount(0);
   });
 
-  test("keeping and sharing are not there either", async ({ page, request }) => {
+  test("editing, keeping and sharing are not there either", async ({ page, request }) => {
     test.skip(process.env.TRY_STORE_ENABLED === "1", "the routes are on in this environment");
     expect((await page.goto("/try/keep/zz-no-such-store-e2e"))?.status()).toBe(404);
+    expect((await page.goto("/try/edit/zz-no-such-store-e2e"))?.status()).toBe(404);
+    const edit = await request.post("/api/try-store/edit", {
+      data: { slug: "zz-no-such-store-e2e", name: "x", prices: [] },
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(edit.status()).toBe(404);
     const share = await request.get("/try/share/zz-no-such-store-e2e", { maxRedirects: 0 });
     expect(share.status()).toBe(404);
     const keep = await request.post("/api/try-store/keep", {

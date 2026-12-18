@@ -691,8 +691,11 @@ export async function claimVerifiedDemoStore(
 }
 
 
-/** A live demo store made at /try that one of these creator-token hashes proves is the viewer's. */
-function keepableTryStoreWhere(slug: string, hashes: string[], now: Date) {
+/**
+ * A live demo store made at /try that one of these creator-token hashes proves is the viewer's.
+ * Keeping (below) and editing (lib/try-store-edit-server.ts) both start from it.
+ */
+export function keepableTryStoreWhere(slug: string, hashes: string[], now: Date) {
   return {
     slug,
     isDemo: true,

@@ -41,7 +41,7 @@ Rules every one of them follows:
   `notExpiredDemoWhere()` (`lib/demo-guard.ts`) beside the publish gate, computed per read (null = never expires).
   A store made at `/try` (`Vendor.selfServeDemo` set) gets `TryStoreBanner` instead of the claim link: its maker
   (their httpOnly `awz_try` cookie, compared on the server with `selfServeDemo.creatorTokenHash`, never rendered)
-  sees Keep and Share, everyone sees Report (`docs/TRY_STORE.md`).
+  sees Edit name and prices, Keep and Share, everyone sees Report (`docs/TRY_STORE.md`).
 - Prisma `select` is a hand-written allowlist. `Vendor.phone` / `Vendor.email` never appear.
 - Store banner and logo (`Vendor.bannerUrl` / `logoUrl`): OWNER-only `POST`/`DELETE /api/vendor/banner`
   and `/api/vendor/logo` (`lib/store-image.ts`), edited in Settings → Online store. Upload rules (4 MB,

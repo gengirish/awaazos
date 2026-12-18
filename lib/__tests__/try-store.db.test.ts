@@ -69,6 +69,8 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
   let route: typeof import("@/app/api/try-store/route");
   let demoStore: typeof import("@/lib/demo-store");
   let keepRoute: typeof import("@/app/api/try-store/keep/route");
+  let edit: typeof import("@/lib/try-store-edit-server");
+  let editRoute: typeof import("@/app/api/try-store/edit/route");
   const ownerEmail = `try-owner-${Date.now()}@example.test`;
 
   beforeAll(async () => {
@@ -84,6 +86,8 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
     route = await import("@/app/api/try-store/route");
     demoStore = await import("@/lib/demo-store");
     keepRoute = await import("@/app/api/try-store/keep/route");
+    edit = await import("@/lib/try-store-edit-server");
+    editRoute = await import("@/app/api/try-store/edit/route");
   });
 
   beforeEach(() => {
@@ -388,6 +392,130 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ data: { slug: s.slug } });
       expect(res.headers.get("set-cookie") ?? "").toContain(`awz_vendor=${s.slug}`);
+    });
+  });
+
+  describe("Edit name and prices (lib/try-store-edit-server.ts, POST /api/try-store/edit)", () => {
+    const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+    const EDIT_NOW = new Date(NOW.getTime() + 30 * 60 * 1000);
+
+    async function made(name: string, now = NOW) {
+      fake.outputs.push(goodOutput(name));
+      const r = await server.generateDemoStore({ category: "kitchen", prompt: PROMPT }, { kind: "public" }, { now });
+      return { slug: r.slug, ref: r.externalRef, token: r.creatorToken! };
+    }
+    const priceOf = async (slug: string, name: string) =>
+      (await prisma.menuItem.findFirstOrThrow({ where: { vendor: { slug }, name }, select: { priceInPaise: true } })).priceInPaise;
+
+    it("lists the maker's items, everyday first, the pre-order's marked", async () => {
+      const s = await made("Listed Bakes");
+      const store = await edit.findEditableTryStore(s.slug, [sha(s.token)], EDIT_NOW);
+      expect(store?.name).toBe("Listed Bakes");
+      expect(store?.items.map((i) => [i.name, i.priceInPaise, i.preorder])).toEqual(
+        expect.arrayContaining([
+          ["Eggless Chocolate Cake", 65_000, false],
+          ["Chocolate Cookie", 6_000, false],
+          ["Red Velvet Cake", 75_000, true],
+        ]),
+      );
+      expect(store?.items).toHaveLength(5);
+      expect(store?.items.at(-1)?.name).toBe("Red Velvet Cake");
+      expect(await edit.findEditableTryStore(s.slug, [sha("d".repeat(43))], EDIT_NOW)).toBeNull();
+      expect(await edit.findEditableTryStore(s.slug, [], EDIT_NOW)).toBeNull();
+    });
+
+    it("renames the store and reprices an item and its pre-order row; the link stays", async () => {
+      const s = await made("Before Rename Bakes");
+      const store = (await edit.findEditableTryStore(s.slug, [sha(s.token)], EDIT_NOW))!;
+      const id = (name: string) => store.items.find((i) => i.name === name)!.id;
+
+      const saved = await edit.editTryStore(
+        {
+          slug: s.slug,
+          creatorTokenHashes: [sha(s.token)],
+          name: "  Asha's   Home Bakes ",
+          prices: [
+            { id: id("Red Velvet Cake"), rupees: 899 },
+            { id: id("Fudge Brownies"), rupees: 300 },
+          ],
+        },
+        EDIT_NOW,
+      );
+      expect(saved).toEqual({ slug: s.slug });
+
+      const v = await prisma.vendor.findUniqueOrThrow({ where: { slug: s.slug }, select: { name: true, upiName: true, isDemo: true } });
+      expect(v).toEqual({ name: "Asha's Home Bakes", upiName: "Asha's Home Bakes", isDemo: true });
+      expect(await priceOf(s.slug, "Red Velvet Cake")).toBe(89_900);
+      expect(await priceOf(s.slug, "Fudge Brownies")).toBe(30_000);
+      expect(await priceOf(s.slug, "Tea Cake")).toBe(25_000);
+      const dropRow = await prisma.dropItem.findFirstOrThrow({
+        where: { menuItem: { name: "Red Velvet Cake" }, drop: { vendor: { slug: s.slug }, status: "OPEN" } },
+        select: { priceInPaise: true },
+      });
+      expect(dropRow.priceInPaise).toBe(89_900);
+      const audit = await prisma.demoAuditLog.findMany({ where: { externalRef: s.ref, action: "try_edit" }, select: { actor: true, payload: true } });
+      expect(audit).toEqual([{ actor: "try", payload: null }]);
+    });
+
+    it("refuses another maker, no cookie, an expired or kept store, a bad name or price, and changes nothing", async () => {
+      const s = await made("Untouched Bakes");
+      const other = await made("Other Edit Bakes");
+      const store = (await edit.findEditableTryStore(s.slug, [sha(s.token)], EDIT_NOW))!;
+      const otherStore = (await edit.findEditableTryStore(other.slug, [sha(other.token)], EDIT_NOW))!;
+      const cake = store.items[0]!.id;
+      const run = (over: Partial<import("@/lib/try-store-edit-server").TryStoreEdit>, now = EDIT_NOW) =>
+        edit.editTryStore({ slug: s.slug, creatorTokenHashes: [sha(s.token)], name: "Changed Bakes", prices: [{ id: cake, rupees: 1 }], ...over }, now);
+
+      await expect(run({ creatorTokenHashes: [sha(other.token)] })).rejects.toMatchObject({ status: 404, code: "not_found" });
+      await expect(run({ creatorTokenHashes: [] })).rejects.toMatchObject({ status: 404, code: "not_found" });
+      await expect(run({}, new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000))).rejects.toMatchObject({ status: 404 });
+      await expect(run({ name: "Call 98765 43210" })).rejects.toMatchObject({ status: 400, code: "name_contact" });
+      await expect(run({ name: "Theobroma Kondapur" })).rejects.toMatchObject({ status: 400, code: "name_brand" });
+      await expect(run({ name: " " })).rejects.toMatchObject({ status: 400, code: "name_required" });
+      for (const rupees of [0, 49.5, 100_001]) {
+        await expect(run({ prices: [{ id: cake, rupees }] })).rejects.toMatchObject({ status: 400, code: "bad_price" });
+      }
+      await expect(run({ prices: [{ id: cake, rupees: 5 }, { id: cake, rupees: 6 }] })).rejects.toMatchObject({ code: "bad_price" });
+      await expect(run({ prices: [{ id: otherStore.items[0]!.id, rupees: 5 }] })).rejects.toMatchObject({ status: 400, code: "unknown_item" });
+
+      expect((await prisma.vendor.findUniqueOrThrow({ where: { slug: s.slug } })).name).toBe("Untouched Bakes");
+      expect(await priceOf(s.slug, store.items[0]!.name)).toBe(store.items[0]!.priceInPaise);
+      expect(await priceOf(other.slug, otherStore.items[0]!.name)).toBe(otherStore.items[0]!.priceInPaise);
+      expect(await prisma.demoAuditLog.count({ where: { externalRef: s.ref, action: "try_edit" } })).toBe(0);
+
+      await demoStore.keepSelfServeDemoStore(
+        { slug: s.slug, creatorTokenHashes: [sha(s.token)], account: { kind: "new", name: "K", email: `try-keep-edit-${Date.now()}@example.test`, password: "Brownie-batch-42" } },
+        EDIT_NOW,
+      );
+      await expect(run({})).rejects.toMatchObject({ status: 404, code: "not_found" });
+    });
+
+    it("the route: 404 while off or without the maker's cookie, 400 on a bad body, 200 with it", async () => {
+      const s = await made("Route Edit Bakes", new Date());
+      const store = (await edit.findEditableTryStore(s.slug, [sha(s.token)]))!;
+      const post = (cookie: string | undefined, body: unknown) =>
+        editRoute.POST(
+          new NextRequest("http://localhost:3000/api/try-store/edit", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.11", ...(cookie ? { cookie } : {}) },
+            body: JSON.stringify(body),
+          }),
+        );
+      const body = { slug: s.slug, name: "Route Edited Bakes", prices: [{ id: store.items[0]!.id, rupees: 777 }] };
+
+      expect((await post(`awz_try=${s.token}`, body)).status).toBe(404);
+      process.env.TRY_STORE_ENABLED = "1";
+      expect((await post(undefined, body)).status).toBe(404);
+      expect((await post(`awz_try=${s.token}`, { slug: s.slug })).status).toBe(400);
+      const bad = await post(`awz_try=${s.token}`, { ...body, name: "hello@example.com" });
+      expect(bad.status).toBe(400);
+      expect(await bad.json()).toEqual({ error: "name_contact" });
+
+      const res = await post(`awz_try=${s.token}`, body);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ data: { slug: s.slug } });
+      expect((await prisma.vendor.findUniqueOrThrow({ where: { slug: s.slug } })).name).toBe("Route Edited Bakes");
+      expect(await priceOf(s.slug, store.items[0]!.name)).toBe(77_700);
     });
   });
 });

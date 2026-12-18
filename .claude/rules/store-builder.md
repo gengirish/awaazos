@@ -73,3 +73,8 @@ card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+
   isn't the viewer's live /try store is 404. The token row is deleted inside the transaction (a second keep finds
   nothing), then the verified-claim transfer runs (`claimVerifiedDemoStore`, audit actor `try:<userId>`). Never let
   the keep path take a store without a matching token, and never widen it to outreach or store-builder demos.
+- **Edit name and prices** (`editTryStore`, `lib/try-store-edit-server.ts`; page `/try/edit/<slug>`,
+  `POST /api/try-store/edit`): the same token proof (`keepableTryStoreWhere`). A typed store name goes through
+  `checkTryStoreName` (no contact details, no brand, as for the model's); prices are whole rupees in the model's
+  range, written to the item and its open pre-order row together; the slug never changes. Its own page, never an
+  editor on `/s/[slug]` (the buyer's bundle).

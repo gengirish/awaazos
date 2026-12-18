@@ -10,7 +10,7 @@ Rules for agents: `.cursor/rules/store-builder.mdc`, "Instant demo store".
 | 1. Generator and API | `generateDemoStore`, `POST /api/try-store` (behind a flag), admin card, creator token, limits, Turnstile, content screen | Built |
 | 2a. Page | `/try` page, Turnstile widget, progress steps, refusal messages, not-found button, funnel counts | Built |
 | 2b. Keep | Creator bar on the demo store, Keep this store (sign up or sign in, then the transfer), Share, Report | Built |
-| 2c. Edit | Inline edit of the store name and the sample prices before keeping | Not started |
+| 2c. Edit | The maker changes the store name and the sample prices before keeping (`/try/edit/<slug>`) | Built |
 | 3. Pilot | Flag on, `/try` unlinked, 10 known bakers | Not started |
 
 ## How a store is made
@@ -86,7 +86,7 @@ store is made in one request. `tryErrorMessage` maps every non-201 answer to a s
   miss while the flag is on: an expired demo and an unknown slug look the same.
 - Funnel counts (`lib/try-funnel.ts`): `try_page_view` (each `/try` render) and `generate_started` (a well-formed POST
   inside the IP limit), one Upstash hash per IST day, kept 60 days, no IP or store. `share_tapped` and `claim_started`
-  are defined for 2b. No admin page reads them yet (`readTryFunnel`).
+  are defined for 2b, `edit_saved` for 2c. No admin page reads them yet (`readTryFunnel`).
 - Not built: the PRD's fallback to "the category's example store" after a failed generation; the page asks to try again.
 
 ## Keep this store (Phase 2b)
@@ -98,7 +98,8 @@ store-builder check (WhatsApp code, Instagram code) for these stores.
 **On the store** (`components/try/TryStoreBanner.tsx`, a server component, so `/s/[slug]` gains no JavaScript), for a
 store with a `SelfServeDemo` row, in place of the demo line:
 
-- the maker, while the flag is on: "This is your demo store", **Keep this store** (`/try/keep/<slug>`), **Share on
+- the maker, while the flag is on: "This is your demo store", **Edit name and prices** (`/try/edit/<slug>`, Phase 2c),
+  **Keep this store** (`/try/keep/<slug>`), **Share on
   WhatsApp** (`/try/share/<slug>`: counts `share_tapped`, then 302 to `wa.me` with the store link; the slug is only
   shape-checked, no database read);
 - anyone else: the demo line, "Made it? Keep it from the phone you made it on" while the flag is on;
@@ -125,6 +126,38 @@ get a sign-up referral or partner credit.
 
 DB tests: `lib/__tests__/try-store.db.test.ts` (keep, someone else's token / no token / expired = 404, taken email,
 weak password, the demo account, signed-in keep, the route with and without the cookie).
+
+## Edit name and prices (Phase 2c)
+
+PRD R12. The maker changes the store name and the sample prices before keeping. The same proof as keeping: the
+`awz_try` cookie's tokens, hashed, must match the `SelfServeDemo` row of a live demo (`keepableTryStoreWhere`,
+`lib/demo-store.ts`). Anything else is 404.
+
+**Its own page, not edits on the store.** The PRD sketched tapping a price on the store itself. That would put a client
+editor on `/s/[slug]`, every buyer's page, which has about 3.6 kB of its bundle budget left. So the creator bar and the
+keep page link to `/try/edit/<slug>` (`app/(marketing)/try/edit/[slug]`, `components/try/EditTryStoreForm.tsx`):
+the store name, then every item buyers can see with its price in whole rupees (pre-order items marked), Save →
+back to the store.
+
+**`POST /api/try-store/edit`**: `{ slug, name, prices: [{ id, rupees }] }`. `writeRateLimit` per IP. 200
+`{ data: { slug } }`, counts `edit_saved`. 400 (issues, `name_required`, `name_contact`, `name_brand`, `bad_price`,
+`unknown_item`), 404 `not_found`, 429. The log line carries the number of prices only.
+
+**`editTryStore`** (`lib/try-store-edit-server.ts`), in one transaction:
+
+- the name goes through `checkTryStoreName` (`lib/try-store.ts`), the model's screen: tidied, at most
+  `TRY_STORE_NAME_MAX`, no contact details, no brand. It is published on a public page. `upiName` follows it.
+  The slug never changes: the link may already be out on WhatsApp.
+- a price is whole rupees, ₹1 to `TRY_MAX_RUPEES` (the model's range), stored as paise on the item and on its row in
+  the open pre-order, so the two never disagree. An id that isn't a live item of this store is `unknown_item`.
+- one `DemoAuditLog` row, action `try_edit`, actor `try`, no payload (when a reported store changed). Every reader of
+  the log filters by action, so it never counts as a store made.
+- the rename is written `where: { id, isDemo: true }`: a store kept a moment earlier is not renamed (404).
+
+Item names, descriptions, the tagline and photos are not editable here: once kept, the menu screens do all of it.
+
+DB tests: `lib/__tests__/try-store.db.test.ts` (list, rename + reprice incl. the pre-order row, another maker / no
+token / expired / kept = 404, bad name and price, another store's item, the route).
 
 ## Phase 2 notes
 

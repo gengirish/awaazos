@@ -13,7 +13,7 @@ import { waitUntil } from "@vercel/functions";
 import { formatBillDateYYYYMMDD } from "@/lib/billing-period";
 import { getKv } from "@/lib/kv";
 
-export const TRY_FUNNEL_EVENTS = ["try_page_view", "generate_started", "share_tapped", "claim_started"] as const;
+export const TRY_FUNNEL_EVENTS = ["try_page_view", "generate_started", "edit_saved", "share_tapped", "claim_started"] as const;
 export type TryFunnelEvent = (typeof TRY_FUNNEL_EVENTS)[number];
 
 const TTL_SECONDS = 60 * 24 * 60 * 60;
