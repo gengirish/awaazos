@@ -9,9 +9,9 @@ const pill =
  * The demo bar on a store a visitor made at /try (docs/TRY_STORE.md). A server
  * component: no JavaScript is added to the store page.
  *
- * - Its maker (their `awz_try` cookie, checked on the server) sees "Keep this store"
- *   (/try/keep/<slug>) and "Share on WhatsApp" (/try/share/<slug>, which counts the tap
- *   and goes on to wa.me).
+ * - Its maker (their `awz_try` cookie, checked on the server) sees "Edit name and prices"
+ *   (/try/edit/<slug>), "Keep this store" (/try/keep/<slug>) and "Share on WhatsApp"
+ *   (/try/share/<slug>, which counts the tap and goes on to wa.me).
  * - Anyone else sees the usual demo line; while keeping is possible, a hint for a maker
  *   on another phone ("Keep it from the phone you made it on").
  * - Everyone sees "Report this store" (PRD R9): anyone can publish a demo here.
@@ -29,9 +29,12 @@ export function TryStoreBanner({ slug, isCreator, canKeep }: { slug: string; isC
       <section aria-label="Your demo store" className="relative z-10 bg-awaaz-charcoal px-4 py-3 text-center text-white">
         <p className="text-sm font-semibold">This is your demo store</p>
         <p className="mt-0.5 text-xs">
-          Orders are off and the prices are samples. Keep it to set your own prices and take real orders.
+          Orders are off and the prices are samples. Change them to yours, then keep the store to take real orders.
         </p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
+          <Link href={`/try/edit/${encodeURIComponent(slug)}`} className={`${pill} border border-white/70 text-white`}>
+            Edit name and prices
+          </Link>
           <Link href={`/try/keep/${encodeURIComponent(slug)}`} className={`${pill} bg-white text-awaaz-charcoal`}>
             Keep this store
           </Link>

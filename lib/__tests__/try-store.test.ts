@@ -7,10 +7,12 @@ import {
   addCreatorToken,
   adminGenerateRequestSchema,
   brandNamed,
+  checkTryStoreName,
   creatorTokensFromCookie,
   daysAheadFor,
   FOOD_PICTURES,
   hasContactDetails,
+  isTryPrice,
   pictureUrl,
   planFromModel,
   PRODUCT_PICTURES,
@@ -21,12 +23,20 @@ import {
   TRY_REFUSAL_CODES,
   TRY_REFUSAL_MESSAGE,
   TRY_REFUSAL_STATUS,
+  TRY_STORE_NAME_MAX,
   tryStoreRequestSchema,
   TryStoreRefusal,
   tryTool,
   tryUserMessage,
 } from "@/lib/try-store";
-import { keepErrorMessage, TRY_CATEGORIES, TRY_EXAMPLES, tryErrorMessage } from "@/lib/try-store-shared";
+import {
+  editErrorMessage,
+  keepErrorMessage,
+  TRY_CATEGORIES,
+  TRY_EXAMPLES,
+  TRY_MAX_RUPEES,
+  tryErrorMessage,
+} from "@/lib/try-store-shared";
 
 /** Wednesday 16/12/2026, 10:00 IST. */
 const NOW = new Date("2026-12-16T04:30:00.000Z");
@@ -354,5 +364,44 @@ describe("keepErrorMessage (/try/keep)", () => {
     expect(keepErrorMessage(400, { error: "Invalid input" })).toMatch(/18 or older/);
     expect(keepErrorMessage(429, { error: "rate_limited" })).toMatch(/Too many tries/);
     expect(keepErrorMessage(500, {})).toMatch(/Something went wrong/);
+  });
+});
+
+describe("the seller's edits (/try/edit)", () => {
+  it("takes a plain store name, tidied", () => {
+    expect(checkTryStoreName("  Meera's   Bakes \n")).toEqual({ ok: true, name: "Meera's Bakes" });
+    expect(checkTryStoreName("मीरा की रसोई")).toEqual({ ok: true, name: "मीरा की रसोई" });
+  });
+
+  it("refuses an empty name, contact details and brands, like the model's", () => {
+    expect(checkTryStoreName("   ")).toEqual({ ok: false, code: "name_required" });
+    expect(checkTryStoreName(42)).toEqual({ ok: false, code: "name_required" });
+    expect(checkTryStoreName("Bakes 98765 43210")).toEqual({ ok: false, code: "name_contact" });
+    expect(checkTryStoreName("meera@example.com")).toEqual({ ok: false, code: "name_contact" });
+    expect(checkTryStoreName("Bakes on @meera.bakes")).toEqual({ ok: false, code: "name_contact" });
+    expect(checkTryStoreName("Theobroma Kondapur")).toEqual({ ok: false, code: "name_brand" });
+  });
+
+  it("cuts a long name to the demo limit", () => {
+    const r = checkTryStoreName("x".repeat(TRY_STORE_NAME_MAX + 10));
+    expect(r.ok && r.name.length).toBe(TRY_STORE_NAME_MAX);
+  });
+
+  it("takes whole rupees in the model's range only", () => {
+    for (const ok of [1, 650, TRY_MAX_RUPEES]) expect(isTryPrice(ok)).toBe(true);
+    for (const bad of [0, -5, 49.5, TRY_MAX_RUPEES + 1, "650", NaN, null]) expect(isTryPrice(bad)).toBe(false);
+  });
+
+  it("says what to fix", () => {
+    expect(editErrorMessage(400, { error: "name_required" })).toBe("Give your store a name.");
+    expect(editErrorMessage(400, { error: "name_contact" })).toMatch(/phone numbers, emails and links/);
+    expect(editErrorMessage(400, { error: "name_brand" })).toMatch(/not another brand/);
+    expect(editErrorMessage(400, { error: "bad_price" })).toBe("Prices are whole rupees, from ₹1 to ₹1,00,000.");
+    expect(editErrorMessage(400, { error: "unknown_item" })).toMatch(/Reload the page/);
+    expect(editErrorMessage(404, { error: "not_found" })).toMatch(/made on another phone/);
+    expect(editErrorMessage(404, { error: "Not found" })).toMatch(/isn't available right now/);
+    expect(editErrorMessage(400, { error: "Invalid input" })).toMatch(/store name and prices/);
+    expect(editErrorMessage(429, {})).toMatch(/Too many changes/);
+    expect(editErrorMessage(500, {})).toMatch(/Something went wrong/);
   });
 });

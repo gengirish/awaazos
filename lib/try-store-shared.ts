@@ -19,6 +19,9 @@ export const TRY_PROMPT_MAX = 600;
 /** Stores one IP may make in 24 h (PRD R9); lib/ratelimit.ts tryStoreRateLimit enforces it. */
 export const TRY_PER_IP_PER_DAY = 5;
 
+/** The highest price on a /try store, in whole rupees: the model's suggestions and the seller's own edits. */
+export const TRY_MAX_RUPEES = 100_000;
+
 /** The example descriptions /try offers under the box, per category: tap one to fill it in. */
 export const TRY_EXAMPLES: Record<TryCategory, readonly string[]> = {
   kitchen: [
@@ -74,4 +77,26 @@ export function keepErrorMessage(status: number, body: { error?: string; reason?
   if (status === 429) return "Too many tries from this connection. Please wait a few minutes and try again.";
   if (status === 404) return "Keeping stores isn't available right now. Please try again later.";
   return "Something went wrong keeping your store. Please try again.";
+}
+
+/** What /try/edit shows when POST /api/try-store/edit didn't save the changes. */
+export function editErrorMessage(status: number, body: { error?: string }): string {
+  switch (body.error) {
+    case "name_required":
+      return "Give your store a name.";
+    case "name_contact":
+      return "Leave phone numbers, emails and links out of the store name. Buyers reach you through the store.";
+    case "name_brand":
+      return "Use your own store's name, not another brand's.";
+    case "bad_price":
+      return `Prices are whole rupees, from ₹1 to ₹${TRY_MAX_RUPEES.toLocaleString("en-IN")}.`;
+    case "unknown_item":
+      return "Your store changed while you were editing. Reload the page and try again.";
+    case "not_found":
+      return "This store can't be changed from here. It may have expired, been kept already, or been made on another phone.";
+  }
+  if (status === 400) return "Check the store name and prices, and try again.";
+  if (status === 429) return "Too many changes from this connection. Please wait a minute and try again.";
+  if (status === 404) return "Changing stores isn't available right now. Please try again later.";
+  return "Something went wrong saving your changes. Please try again.";
 }

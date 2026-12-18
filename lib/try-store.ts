@@ -44,6 +44,7 @@ import { storeKind, storeVocabulary } from "@/lib/store-vocabulary";
 
 import {
   TRY_CATEGORIES,
+  TRY_MAX_RUPEES,
   TRY_PER_IP_PER_DAY,
   TRY_PROMPT_MAX,
   TRY_PROMPT_MIN,
@@ -338,11 +339,13 @@ export function tryUserMessage(category: TryCategory, strippedPrompt: string): s
 // ─── Model output → a fixture ───────────────────────────────────────
 
 const STORE_NAME_LIMIT = Math.min(40, STORE_NAME_MAX - DEMO_NAME_SUFFIX.length);
+/** The longest name a /try store may have, the model's or the seller's own (/try/edit). */
+export const TRY_STORE_NAME_MAX = STORE_NAME_LIMIT;
 const ITEM_NAME_MAX = 80;
 const SECTION_MAX = 40;
 const DROP_TITLE_MAX = 80;
 const DROP_NOTE_MAX = 280;
-const MAX_RUPEES = 100_000;
+const MAX_RUPEES = TRY_MAX_RUPEES;
 const MAX_BATCH = 50;
 const MIN_EVERYDAY = 3;
 const MAX_EVERYDAY = 6;
@@ -492,4 +495,27 @@ export function screenPrompt(prompt: string): string {
     throw new TryStoreRefusal("too_vague", "input_short");
   }
   return stripped;
+}
+
+// ─── The seller's own edits (/try/edit, Phase 2c) ───────────────────
+
+export type TryNameCheck =
+  | { ok: true; name: string }
+  | { ok: false; code: "name_required" | "name_contact" | "name_brand" };
+
+/**
+ * A store name the seller typed on /try/edit. The same screen as the model's name: it is
+ * published on a public page, so no phone, email, link, handle or UPI id, and no brand.
+ */
+export function checkTryStoreName(raw: unknown): TryNameCheck {
+  const name = cleanText(raw, STORE_NAME_LIMIT);
+  if (!name) return { ok: false, code: "name_required" };
+  if (hasContactDetails(name)) return { ok: false, code: "name_contact" };
+  if (brandNamed(name)) return { ok: false, code: "name_brand" };
+  return { ok: true, name };
+}
+
+/** A price the seller typed on /try/edit: whole rupees, the same range as the model's. */
+export function isTryPrice(rupees: unknown): rupees is number {
+  return wholeRupees(rupees) !== null;
 }

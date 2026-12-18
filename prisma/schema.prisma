@@ -911,7 +911,8 @@ model DemoHandover {
 model DemoAuditLog {
   id          String   @id @default(cuid())
   // create | delete | handover | claim, plus the pipeline's (lib/demo-pipeline-server.ts):
-  // invite_sent | nudge_sent | snoozed | archived | restored | contact_saved | undo
+  // invite_sent | nudge_sent | snoozed | archived | restored | contact_saved | undo,
+  // and try_edit (a /try store's maker changed its name or prices, lib/try-store-edit-server.ts)
   action      String
   externalRef String
   vendorId    String?

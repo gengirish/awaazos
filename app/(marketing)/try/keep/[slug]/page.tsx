@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { KeepTryStoreForm } from "@/components/try/KeepTryStoreForm";
@@ -44,7 +45,13 @@ export default async function KeepTryStorePage({ params }: { params: Promise<{ s
         <p className="mt-2 text-muted-foreground">
           It becomes your own store on {BRAND_NAME}, at the same link, and your {TRIAL_DAYS}-day free trial starts today.
           Then a few setup steps, like how buyers pay you. The sample prices in your {vocab.catalogue} stay until you
-          change them.
+          change them.{" "}
+          <Link
+            href={`/try/edit/${encodeURIComponent(store.slug)}`}
+            className="font-semibold text-primary underline underline-offset-4"
+          >
+            Change the name or prices first
+          </Link>
         </p>
         <section aria-label="Keep your store" className="mt-8 rounded-lg border bg-card p-5 shadow-xs">
           <KeepTryStoreForm
