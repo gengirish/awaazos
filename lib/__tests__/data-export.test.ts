@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCOUNT_MODEL,
+  NOMINEE_MODEL,
   ALWAYS_LEFT_OUT,
   MODELS_NOT_EXPORTED,
   SETTINGS_MODEL,
@@ -31,6 +32,7 @@ const columnsOf = (model: string) =>
 
 const ALL_MODELS: { label: string; model: ExportModel; implied: Readonly<Record<string, string>> }[] = [
   { label: "account.json", model: ACCOUNT_MODEL, implied: {} },
+  { label: "account.json (nominees)", model: NOMINEE_MODEL, implied: {} },
   { label: "store.json (store)", model: STORE_MODEL, implied: {} },
   { label: "store.json (settings)", model: SETTINGS_MODEL, implied: {} },
   ...STORE_TABLES.map((t) => ({ label: t.file, model: t as ExportModel, implied: ALWAYS_LEFT_OUT })),

@@ -213,6 +213,13 @@ export const dataExportRateLimit = makeLimiter({
   max: 5,
 });
 
+/** 20 saves of Settings → Nominee per user per hour (lib/data-nominee.ts). */
+export const nomineeSaveRateLimit = makeLimiter({
+  name: "data-nominees",
+  windowMs: 60 * 60_000,
+  max: 20,
+});
+
 /**
  * 5 instant demo stores (/try) per IP per day, counted on every attempt: each one
  * can cost a model call, and a refused one costs it too (lib/try-store.ts).

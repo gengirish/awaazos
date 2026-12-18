@@ -46,7 +46,7 @@ export const LEGAL_LAST_UPDATED: Readonly<Record<string, string>> = {
   "/legal/privacy": "2026-12-18",
   "/legal/terms": "2026-12-17",
   "/legal/refund": "2026-11-08",
-  "/legal/dpdp-rights": "2026-12-15",
+  "/legal/dpdp-rights": "2026-12-18",
 };
 
 /** Below the protocol's 50,000, so a warning comes before Google refuses the file. */

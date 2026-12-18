@@ -645,6 +645,17 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     trail: ["Account"],
     keywords: "download export copy backup data spreadsheet excel csv zip orders bills privacy dpdp",
   },
+  {
+    id: "data-nominee",
+    group: "setup",
+    title: "Name someone to act for you if you can't",
+    steps:
+      "Tap Nominee at the bottom of Settings, under Account, and enter up to 3 people's names with their email or mobile number, then tap Save. If you die or can no longer act for yourself, they can write to us for a copy of your data, to correct it or to delete your account. They can't sign in as you or run your store. We don't contact them, so tell them.",
+    nav: "settings",
+    href: "/settings",
+    trail: ["Account"],
+    keywords: "nominee nominate death family trust heir data rights privacy dpdp",
+  },
 ];
 
 export type ResolvedHelpTopic = HelpTopic & {

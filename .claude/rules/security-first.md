@@ -121,6 +121,12 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   or guardian orders; the store is the Fiduciary). No date of birth, no checkout tick (decided 2026-12-17).
   We run no ads and no cross-site tracking: s. 9(3) bans tracking and targeted ads aimed at children, so
   any ad, pixel or analytics script needs that review, and `#children` changed with it.
+- Nominees (DPDP s. 14, Rules r. 14(4)), decided 2026-12-18: a signed-in person names up to 3 people in
+  Settings → Account → Nominee (`/settings/nominee`, `PUT /api/me/nominees`, `DataNominee` per `User`; rules in
+  `lib/data-nominee.ts`). Data rights only, never the store, its money or a login; we never contact them. A
+  nominee's name and contact are PII: never in a log, Sentry or an error body. In Download my data, gone with the
+  login. A nominee's request: `docs/runbooks/NOMINEE_REQUEST.md`. The DPDP page's `#board` says a complaint goes
+  to the Data Protection Board after our Grievance Officer's answer.
 - Buyers: a signed-in buyer deletes their own account on `/s/[slug]/account`
   (`DELETE /api/s/customer/profile`). Orders keep the buyer's details, which are
   the store's records (the store is the Data Fiduciary for them, we are its

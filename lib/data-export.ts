@@ -54,6 +54,17 @@ export const ACCOUNT_MODEL: ExportModel = {
   notExported: { passwordHash: "secret: a one-way scramble of your password" },
 };
 
+/** The people you named to use your data rights (Settings → Nominee): account.json, "nominees". */
+export const NOMINEE_MODEL: ExportModel = {
+  model: "DataNominee",
+  fields: ["name", "email", "phone", "createdAt", "updatedAt"],
+  notExported: {
+    id: "our internal id for the row",
+    userId: "always you",
+    position: "the order on the form; the list keeps it",
+  },
+};
+
 /** The store's profile: `store` in store.json. */
 export const STORE_MODEL: ExportModel = {
   model: "Vendor",
@@ -362,7 +373,7 @@ export function readmeText(input: { email: string; now: Date; stores: readonly E
     `Your ${BRAND_NAME} data`,
     `Downloaded ${formatIstDateTime(input.now)} IST for ${input.email}.`,
     "",
-    "account.json: your login (name, email, when you joined) and the stores you belong to.",
+    "account.json: your login (name, email, when you joined), the stores you belong to, and the nominees you named.",
     "",
   ];
   if (input.stores.length === 0) {

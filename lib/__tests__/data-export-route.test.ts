@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 type Row = Record<string, unknown>;
-type FindArgs = { where: Row; select: Record<string, true>; take: number; cursor?: { id: string } };
+type FindArgs = { where: Row; select: Record<string, true>; take?: number; cursor?: { id: string } };
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock("@/lib/prisma", () => {
       mocks.calls.push({ model, args });
       const all = mocks.rows[model] ?? [];
       const start = args.cursor ? all.findIndex((r) => r.id === args.cursor!.id) + 1 : 0;
-      return all.slice(start, start + args.take).map((r) => pick(r, args.select));
+      return all.slice(start, args.take === undefined ? undefined : start + args.take).map((r) => pick(r, args.select));
     }),
     findUnique: vi.fn(async (args: { where: Row; select: Record<string, true> }) => {
       mocks.calls.push({ model, args });
@@ -56,7 +56,7 @@ vi.mock("@/lib/prisma", () => {
     "user", "vendor", "vendorSettings", "menuItem", "itemVariant", "menuItemImage", "stockPurchase",
     "offer", "drop", "dropItem", "transaction", "orderItem", "receipt", "orderFeedback", "dailySummary",
     "expense", "subscriptionEvent", "referralCredit", "supportAccessGrant", "supportAccessLog",
-    "voiceParseLog", "ownerSurveyResponse", "pushSubscription",
+    "voiceParseLog", "ownerSurveyResponse", "pushSubscription", "dataNominee",
   ];
   const client: Record<string, unknown> = Object.fromEntries(names.map((n) => [n, delegate(n)]));
   client.staffMember = {
@@ -99,6 +99,7 @@ beforeEach(() => {
     ],
     staffMember: [{ id: "st1", vendorId: "v1", userId: "u1", name: "Sam", role: "OWNER", isActive: true }],
     pushSubscription: [{ id: "p1", vendorId: "v1", label: "Phone", endpoint: "https://push.example/SECRET", p256dh: "KEY", auth: "AUTH" }],
+    dataNominee: [{ id: "n1", userId: "u1", position: 0, name: "Ravi", email: "ravi@example.in", phone: null }],
   };
 });
 
@@ -115,8 +116,14 @@ describe("buildDataExport", () => {
 
   it("scopes every store query to that store", async () => {
     await buildDataExport("u1");
+    const nomineeCall = mocks.calls.find((c) => c.model === "dataNominee");
+    expect(JSON.stringify(nomineeCall?.args)).toContain('"userId":"u1"');
     const storeCalls = mocks.calls.filter(
-      (c) => c.model !== "user" && !(c.model === "staffMember" && !JSON.stringify(c.args).includes("vendorId")),
+      // The login and its nominees are the person's, not a store's.
+      (c) =>
+        c.model !== "user" &&
+        c.model !== "dataNominee" &&
+        !(c.model === "staffMember" && !JSON.stringify(c.args).includes("vendorId")),
     );
     expect(storeCalls.length).toBe(STORE_TABLES.length + 2);
     for (const c of storeCalls) expect(JSON.stringify(c.args), c.model).toContain('"v1"');
@@ -137,6 +144,7 @@ describe("buildDataExport", () => {
     const account = JSON.parse(files["account.json"]!);
     expect(account.account.email).toBe("sam@example.in");
     expect(account.stores[0]).toMatchObject({ store: "Sam Store", role: "OWNER" });
+    expect(account.nominees).toEqual([{ name: "Ravi", email: "ravi@example.in", phone: null }]);
     expect(JSON.parse(files["stores/sam-store/store.json"]!).settings.theme).toBe("green");
   });
 
