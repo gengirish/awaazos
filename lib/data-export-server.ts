@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 
 import {
   ACCOUNT_MODEL,
+  NOMINEE_MODEL,
   SETTINGS_MODEL,
   STORE_MODEL,
   STORE_TABLES,
@@ -83,7 +84,7 @@ export async function buildDataExport(
   userId: string,
   now: Date = new Date(),
 ): Promise<{ zip: Uint8Array; storeCount: number; rowCount: number }> {
-  const [user, memberships, stores] = await Promise.all([
+  const [user, memberships, stores, nominees] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: selectFor(ACCOUNT_MODEL) }),
     prisma.staffMember.findMany({
       where: { userId },
@@ -91,6 +92,7 @@ export async function buildDataExport(
       select: { role: true, isActive: true, createdAt: true, vendor: { select: { name: true, slug: true } } },
     }),
     exportableStores(userId),
+    prisma.dataNominee.findMany({ where: { userId }, orderBy: { position: "asc" }, select: selectFor(NOMINEE_MODEL) }),
   ]);
   if (!user) throw new Error("Unauthorized");
 
@@ -104,6 +106,7 @@ export async function buildDataExport(
       active: m.isActive,
       since: m.createdAt,
     })),
+    nominees,
   });
 
   let rowCount = 0;

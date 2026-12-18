@@ -373,6 +373,12 @@ No code risk; do alongside 6.1.
   it asked about Sentry, which is off. Checkout's "Remember my details" stays ticked (device only, by
   decision). Open: sellers whose login an admin set (`handOverWithLogin`) and everyone who signed up
   before 2026-12-18 have no record; ask them on their next sign-in if a lawyer says we must.
+- ~~DPDP page: nominate and Data Protection Board complaint rights.~~ Done 2026-12-18: Settings → Account →
+  Nominee (up to 3, `DataNominee`, `PUT /api/me/nominees`), data rights only, never the store (by decision);
+  DPDP `#nominate` and `#board`, Privacy lines; nominee requests by hand (`docs/runbooks/NOMINEE_REQUEST.md`). Open:
+  - Link the Board's own complaint page from `#board` once its address is confirmed on an official site.
+  - Store-less logins (partners) have no Settings, so they name a nominee by email.
+  - An admin action for a nominee's export or deletion; the runbook uses a local script meanwhile.
 - ~~Children (DPDP s. 9).~~ Done 2026-12-17: accounts are 18+ (the sign-up box says so, the claim form
   has the same line, Terms "Account responsibilities"); the Privacy Policy's `#children` says buyers
   under 18 should have a parent or guardian order, and a parent asks the store to remove a child's

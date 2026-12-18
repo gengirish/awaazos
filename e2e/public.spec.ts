@@ -109,6 +109,20 @@ test.describe("public surfaces", () => {
     await expect(page.locator('a[href="/legal/dpdp-rights#grievance-officer"]').first()).toBeVisible();
   });
 
+  test("the DPDP page explains nominees and the Data Protection Board", async ({ page }) => {
+    await page.goto("/legal/dpdp-rights");
+    await expect(page.getByRole("heading", { level: 2, name: "Name a nominee" })).toHaveAttribute("id", "nominate");
+    await expect(page.getByText(/A nominee can.t sign in as you, run your store/)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Complaining to the Data Protection Board" }),
+    ).toHaveAttribute("id", "board");
+    await expect(page.getByText(/bring the complaint to us first/)).toBeVisible();
+    // The Privacy Policy points to both.
+    await page.goto("/legal/privacy");
+    await expect(page.locator('a[href="/legal/dpdp-rights#nominate"]')).toBeVisible();
+    await expect(page.locator('a[href="/legal/dpdp-rights#board"]')).toBeVisible();
+  });
+
   test("the Privacy Policy says what happens after a data breach", async ({ page }) => {
     await page.goto("/legal/privacy");
     const heading = page.getByRole("heading", { level: 2, name: "If there is a data breach" });

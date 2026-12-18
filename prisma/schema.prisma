@@ -790,9 +790,28 @@ model User {
   storeDrafts         StoreDraft[]
   // The partner record this account signs in to /partner as (lib/affiliate.ts rule 10).
   affiliate           Affiliate?
+  // People who may use this person's data rights if they die or can't act (lib/data-nominee.ts).
+  dataNominees        DataNominee[]
 
   @@index([email])
   @@map("users")
+}
+
+/// A nominee under DPDP s. 14 (lib/data-nominee.ts): saved in Settings, read only when they write
+/// to us. Name and contact are PII: never logged.
+model DataNominee {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position  Int // 0-based order on the form
+  name      String
+  email     String?
+  phone     String? // E.164
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, position])
+  @@map("data_nominees")
 }
 
 model PasswordResetToken {

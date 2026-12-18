@@ -33,6 +33,11 @@ export default function PrivacyPage() {
         <li>Billing data: your {BRAND_NAME} plan and Razorpay subscription and payment references.</li>
         <li>Answers you give in the owner survey.</li>
         <li>Phone alerts: if you turn them on, a push subscription for that device.</li>
+        <li>
+          Nominees: if you name someone in Settings to use your data rights if you can&apos;t, their name and their
+          email or mobile number. We use them only to check that it&apos;s them when they write to us, and we
+          don&apos;t contact them. Tell them you&apos;ve named them.
+        </li>
       </ul>
       <h3>Buyers ordering from a store</h3>
       <ul>
@@ -212,6 +217,12 @@ export default function PrivacyPage() {
         account there (Delete account), or request access, correction, export, or deletion of your personal data by
         writing to our Grievance Officer. See <Link href="/legal/dpdp-rights#grievance-officer">DPDP Rights</Link> for
         how, and how fast we answer.
+      </p>
+      <p>
+        You can name a nominee in Settings (Nominee, under Account): someone who can use these rights for you if you
+        die or can no longer act for yourself (<Link href="/legal/dpdp-rights#nominate">how it works</Link>). If our
+        Grievance Officer&apos;s answer doesn&apos;t settle a complaint, you can take it to the{" "}
+        <Link href="/legal/dpdp-rights#board">Data Protection Board of India</Link>.
       </p>
       <p>
         A store owner&apos;s download includes their buyers&apos; names, phone numbers and delivery addresses from the

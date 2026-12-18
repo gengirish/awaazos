@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, CircleDashed, MinusCircle } from "lucide-react";
+import { CheckCircle2, ChevronRight, CircleDashed, MinusCircle, UserCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -90,7 +90,7 @@ export default async function SettingsHubPage() {
   const showRefer = sections.some((s) => s.id === "refer");
   const showSurvey = sections.some((s) => s.id === "survey");
   const showSupport = sections.some((s) => s.id === "support");
-  const [settings, availableItemCount, pushDeviceCount, activeOfferCount, dropCount, referral, ratings, surveyAnswers, supportGrant, deletedStores] = await Promise.all([
+  const [settings, availableItemCount, pushDeviceCount, activeOfferCount, dropCount, referral, ratings, surveyAnswers, supportGrant, deletedStores, nomineeCount] = await Promise.all([
     prisma.vendorSettings.findUnique({
       where: { vendorId: vendor.id },
       select: {
@@ -115,6 +115,7 @@ export default async function SettingsHubPage() {
     showSurvey ? loadSurveyAnswers(vendor.id) : Promise.resolve(null),
     showSupport ? liveSupportGrant(vendor.id) : Promise.resolve(null),
     storesDeletedWithUser(user.id, { firstVendorId: vendor.id }),
+    prisma.dataNominee.count({ where: { userId: user.id } }),
   ]);
   // Any plan on file that deleting this login would cancel (the dialog says so).
   const deletionCancelsPlan = await deletionCancelsSubscription(deletedStores.map((s) => s.id));
@@ -234,6 +235,27 @@ export default async function SettingsHubPage() {
           <VendorSignOutButton variant="row" vendorId={vendor.id} storeName={vendor.name} />
           <div className="border-t border-border">
             <DownloadDataButton />
+          </div>
+          <div className="border-t border-border">
+            <Link
+              href="/settings/nominee"
+              className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left ring-inset transition-colors hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                <UserCheck className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-foreground">Nominee</span>
+                <span className="block text-sm text-muted-foreground">
+                  {nomineeCount === 0
+                    ? "Name someone to use your data rights if you can't"
+                    : nomineeCount === 1
+                      ? "1 person named"
+                      : `${nomineeCount} people named`}
+                </span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
           </div>
           <div className="border-t border-border">
             <DeleteAccountButton stores={deletedStores} hasSubscription={deletionCancelsPlan} />

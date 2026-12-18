@@ -27,6 +27,7 @@ Index of the operational and planning docs. Code wins wherever a doc disagrees w
 | [`runbooks/ON_CALL.md`](runbooks/ON_CALL.md) | Daily checks, alert routing, provider escalation contacts |
 | [`runbooks/ROLLBACK.md`](runbooks/ROLLBACK.md) | Rolling back Vercel, the Fly worker app and the Fly Whisper app |
 | [`runbooks/BREACH_NOTIFICATION.md`](runbooks/BREACH_NOTIFICATION.md) | Personal data breach: the 6 h CERT-In and 72 h Board clock, containment, who to tell, notice templates |
+| [`runbooks/NOMINEE_REQUEST.md`](runbooks/NOMINEE_REQUEST.md) | A nominee writes in for a seller who died or can't act: checks, proof, what we do |
 | [`runbooks/DR_RESTORE.md`](runbooks/DR_RESTORE.md) | Restoring Neon from point-in-time and re-pointing the apps |
 | [`runbooks/INSTAGRAM_BROWSER_TEST.md`](runbooks/INSTAGRAM_BROWSER_TEST.md) | The storefront inside Instagram, tested by hand on real phones |
 | [`runbooks/LIVE_SUBSCRIPTION_CHECK.md`](runbooks/LIVE_SUBSCRIPTION_CHECK.md) | One real subscription and the trial alerts, checked by hand |
