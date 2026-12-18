@@ -167,6 +167,11 @@ export default function PrivacyPage() {
         </li>
         <li>Sarvam (speech-to-text; it gets only the audio and its language): India.</li>
         <li>
+          Cloudflare Turnstile (a bot check on the page that makes a free sample store; it gets your IP address and
+          details of your browser, never what you type): United States, through Cloudflare&apos;s network, which has
+          points worldwide, including India.
+        </li>
+        <li>
           Razorpay ({BRAND_NAME} subscriptions; and, for sellers who connect their own Razorpay account, the buyer&apos;s
           online payment to that seller): India.
         </li>

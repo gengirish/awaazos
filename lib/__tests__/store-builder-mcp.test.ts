@@ -62,6 +62,7 @@ const EXPECTED_TOOLS = [
   "request_store_approval",
   "confirm_store_draft",
   "discard_store_draft",
+  "mark_outreach_sent",
 ];
 
 async function connect(c: Caller = caller) {

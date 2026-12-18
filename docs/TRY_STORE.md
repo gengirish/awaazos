@@ -173,4 +173,7 @@ All optional at boot (`lib/env.ts`). Turnstile test secret `1x000000000000000000
 ## Before turning the flag on
 
 - Neon: `prisma migrate deploy` for `20261216000000_self_serve_demo` before the merge.
+- Privacy Policy `#processors` lists Cloudflare Turnstile (added 2026-12-18), so its keys may go live.
+- Vercel production: `TURNSTILE_SECRET_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (a widget for awaazdo.store) set before
+  the build that turns the flag on: the site key is read at build time.
 - Gate from the PRD: 20 real prompts through the live model, p95 under 60 s, no contact detail or link in any store.

@@ -138,6 +138,7 @@ test.describe("public surfaces", () => {
     await expect(page.getByText(/^Neon \(the database .*\): United States\.$/)).toBeVisible();
     await expect(page.getByText(/^Upstash Redis \(rate limits and background jobs\): India \(Mumbai\)\.$/)).toBeVisible();
     await expect(page.getByText(/^Sarvam \(speech-to-text; .*\): India\.$/)).toBeVisible();
+    await expect(page.getByText(/^Cloudflare Turnstile \(a bot check .*\): United States, /)).toBeVisible();
   });
 
   test("the Privacy Policy and Terms say accounts are for adults", async ({ page }) => {

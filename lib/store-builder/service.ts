@@ -16,12 +16,14 @@
  */
 import { z } from "zod";
 
+import { applyPipelineAction } from "@/lib/demo-pipeline-server";
+import { DemoStoreError } from "@/lib/demo-store";
 import { prisma } from "@/lib/prisma";
 import { makeLimiter } from "@/lib/ratelimit";
 import { requestApproval } from "@/lib/store-builder/approvals-server";
 import { requireScope } from "@/lib/store-builder/auth-server";
 import { confirmDraft } from "@/lib/store-builder/commit-server";
-import { MAX_IMAGES_PER_CALL, MAX_TEXT_CHARS } from "@/lib/store-builder/constants";
+import { MAX_IMAGES_PER_CALL, MAX_TEXT_CHARS, draftExternalRef } from "@/lib/store-builder/constants";
 import { extractionToDraft, mergeExtractionIntoDraft } from "@/lib/store-builder/draft-map";
 import { applyDraftPatch } from "@/lib/store-builder/draft-patch";
 import {
@@ -432,4 +434,61 @@ export async function discardStoreDraftOp(caller: Caller, input: unknown) {
   const { draft_id } = parse(z.object({ draft_id: draftIdSchema }).strict(), input);
   await discardDraft(caller, draft_id);
   return { discarded: true, draft_id };
+}
+
+export const markOutreachSentInputSchema = z.object({ draft_id: draftIdSchema }).strict();
+
+/** A repeat within this window is the same message reported twice, not a follow-up. */
+export const OUTREACH_REPEAT_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Records in the demo-store pipeline (/admin/demo-stores) that a person messaged the prospect
+ * about the store made from this draft: the first time it is the invite, later ones follow-ups.
+ * The same `applyPipelineAction("sent")` the admin page's "Message on WhatsApp" calls; it sends
+ * nothing. Only the draft's owner, only once it is a store.
+ */
+export async function markOutreachSentOp(caller: Caller, input: unknown, now: Date = new Date()) {
+  requireScope(caller, SCOPE_DEMO_STORE_CREATE);
+  const { draft_id } = parse(markOutreachSentInputSchema, input);
+  const draft = await prisma.storeDraft.findFirst({
+    where: { id: draft_id, ownerUserId: caller.userId },
+    select: { id: true, status: true, committedVendorId: true },
+  });
+  if (!draft) throw sbError.notFound();
+  if (draft.status !== "COMMITTED" || !draft.committedVendorId) {
+    throw new StoreBuilderError(
+      "invalid_input",
+      409,
+      "This draft is not a store yet, so there is nothing to record. Record a message only after confirm_store_draft has created the store and the user says they sent it.",
+    );
+  }
+  const ref = draftExternalRef(draft.id);
+  const vendorId = draft.committedVendorId;
+  const pipelineOf = () =>
+    prisma.demoPipeline.findUnique({
+      where: { vendorId },
+      select: { inviteSentAt: true, lastNudgeAt: true, nudgeCount: true, deletedAt: true },
+    });
+
+  const before = await pipelineOf();
+  if (before?.deletedAt) throw sbError.notFound();
+  const lastSend = before?.lastNudgeAt ?? before?.inviteSentAt ?? null;
+  if (lastSend && now.getTime() - lastSend.getTime() < OUTREACH_REPEAT_WINDOW_MS) {
+    return { recorded: "already_recorded" as const, sent_at: lastSend.toISOString() };
+  }
+
+  const actor = caller.apiKeyId ? `mcp:${caller.apiKeyId}` : `user:${caller.userId}`;
+  try {
+    await applyPipelineAction(ref, { action: "sent", opened: false }, actor, now);
+  } catch (err) {
+    if (err instanceof DemoStoreError && err.status === 404) throw sbError.notFound();
+    throw err;
+  }
+  const after = await pipelineOf();
+  const followUp = (after?.nudgeCount ?? 0) > (before?.nudgeCount ?? 0);
+  return {
+    recorded: followUp ? ("follow_up_sent" as const) : ("invite_sent" as const),
+    sent_at: now.toISOString(),
+    note: "Recorded in the outreach pipeline. Nothing was sent by the server.",
+  };
 }

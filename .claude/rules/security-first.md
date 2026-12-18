@@ -100,10 +100,10 @@ In the route: `if (!verifyRazorpaySignature(rawBody, sig)) return NextResponse.j
   `#breach` section promises this: change both together.
 - Processors: the Privacy Policy (`#processors`) lists every company that gets personal data,
   with its country (checked 2026-12-17: Vercel functions `iad1`, public photos Blob `iad1`, payment
-  screenshots and store-builder Blobs `bom1`, Neon `aws-us-east-1`, Upstash Mumbai, mail on Zoho India).
+  screenshots and store-builder Blobs `bom1`, Neon `aws-us-east-1`, Upstash Mumbai, mail on Zoho India;
+  Cloudflare Turnstile for `/try` added 2026-12-18, ahead of its keys going live).
   It lists only what production uses: before a new provider, region or key goes live (OpenAI, Groq,
-  fal, Sentry, Fly workers and Cloudflare Turnstile for `/api/try-store` are not live), add it with
-  its country, in the same PR.
+  fal, Sentry and Fly workers are not live), add it with its country, in the same PR.
 - Consent (DPDP s. 6, Rules r. 3), decided 2026-12-18: a seller agrees to two things apart, the Terms (with
   18+) and our use of their details, each with its own tick on sign-up and the /try keep form
   (`signUpSchema` `acceptedTerms` + `acceptedPrivacy`) and a partner's sign-in link (`/partner-invite`, partner
