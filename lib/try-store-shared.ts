@@ -3,6 +3,9 @@
  * from lib/try-store.ts so a form doesn't ship the fixture presets and model rules.
  */
 export const TRY_CATEGORIES = ["kitchen", "jewellery", "clothing", "other"] as const;
+
+/** The Turnstile action the /try widget renders with; the server accepts no other. */
+export const TRY_TURNSTILE_ACTION = "try_store";
 export type TryCategory = (typeof TRY_CATEGORIES)[number];
 
 /** What the picker shows for each choice. */

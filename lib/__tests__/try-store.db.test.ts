@@ -215,7 +215,10 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
         }),
       );
     const turnstile = (success: boolean) =>
-      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success }), { status: 200 })));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ success, action: "try_store", hostname: "awaazdo.store" }), { status: 200 })),
+      );
 
     it("is not there while the flag is off", async () => {
       expect((await post()).status).toBe(404);

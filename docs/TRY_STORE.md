@@ -61,8 +61,11 @@ template, counts, attempts and time only.
 
 Public responses: 201 `{ data: { slug, url, storeName, expiresAt } }` with the `awz_try` cookie (httpOnly, lax,
 up to 5 creator tokens, newest first); 400 `{ error, issues }`; 403 `turnstile_failed`; 422 `too_vague` / `refused`;
-429 at the IP limit; 502 `generation_failed`; 503 `busy` (a daily cap) or `unavailable` (Turnstile not configured or
-unreachable: the route fails closed). Each refusal carries a `message` the page can show as is.
+429 at the IP limit; 403 `turnstile_failed`; 502 `generation_failed`; 503 `busy` (a daily cap) or `unavailable`
+(Turnstile not configured, its secret refused, or unreachable: the route fails closed).
+A Turnstile pass (`lib/turnstile.ts`) needs `success`, the action `try_store` and a hostname in `PRODUCTION_HOSTS`; a
+secret Cloudflare refuses is `misconfigured` (503, logged as an error), never a bot's 403. So a POST with a junk token
+to the live route tests the secret without seeing it: 403 = the secret is good, 503 = it isn't. Each refusal carries a `message` the page can show as is.
 
 ## Expiry and deletion
 
@@ -168,7 +171,8 @@ token / expired / kept = 404, bad name and price, another store's item, the rout
 
 `TRY_STORE_ENABLED`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TRY_STORE_MODEL` (default
 `ANTHROPIC_PRIMARY_MODEL`), `TRY_STORE_DAILY_CAP` (200), `TRY_STORE_DAILY_MODEL_CALLS` (400), `TRY_STORE_TTL_DAYS` (7).
-All optional at boot (`lib/env.ts`). Turnstile test secret `1x0000000000000000000000000000000AA` always passes.
+All optional at boot (`lib/env.ts`). Turnstile test secret `1x0000000000000000000000000000000AA` always passes (the
+action and hostname checks are skipped for Cloudflare's test secrets only).
 
 ## Before turning the flag on
 
