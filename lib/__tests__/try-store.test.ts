@@ -213,6 +213,48 @@ describe("planFromModel", () => {
     expect(fixture.drop.items.map((i) => [i.name, i.maxQty])).toEqual([["Plum Cake", null]]);
   });
 
+  it("moves everyday items into the pre-order when it only repeats them (a pre-order-only seller)", () => {
+    const repeat = (name: string, rupees: number, batch: number) => ({ ...item(name, rupees), batch_size: batch });
+    const { fixture } = plan(
+      goodOutput({
+        items: [item("Chicken Dum Biryani", 350), item("Mutton Dum Biryani", 450), item("Raita", 40), item("Shorba", 60), item("Pickle", 50)],
+        add_on: null,
+        preorder: { title: "Sunday Biryani", note: "", closes_on: null, items: [repeat("Chicken Dum Biryani", 360, 20), repeat("mutton dum biryani", 460, 10)] },
+      }),
+    );
+    expect(fixture.drop.items.map((i) => [i.name, i.rupees, i.maxQty])).toEqual([
+      ["Chicken Dum Biryani", 360, 20],
+      ["mutton dum biryani", 460, 10],
+    ]);
+    expect(fixture.everyday.map((i) => i.name)).toEqual(["Raita", "Shorba", "Pickle"]);
+  });
+
+  it("moves only as many repeats as leave three everyday items, and fails with none to move", () => {
+    const four = [item("Groundnut Oil", 300), item("Coconut Oil", 350), item("Ghee", 700), item("Sesame Oil", 320)];
+    const repeats = (names: string[]) => ({ title: "This week", note: "", closes_on: null, items: names.map((n) => ({ ...item(n, 400), batch_size: null })) });
+    const { fixture } = plan(goodOutput({ items: four, add_on: null, preorder: repeats(["Ghee", "Coconut Oil"]) }));
+    expect(fixture.drop.items.map((i) => i.name)).toEqual(["Ghee"]);
+    expect(fixture.everyday).toHaveLength(3);
+    const three = four.slice(0, 3);
+    expect(refusal(() => plan(goodOutput({ items: three, add_on: null, preorder: repeats(["Ghee"]) }))).reason).toBe("no_preorder_items");
+  });
+
+  it("makes the pre-order from the first everyday items when the model leaves it out", () => {
+    const five = [item("Mango Avakaya", 350), item("Gongura Pickle", 300), item("Karam Podi", 200), item("Lemon Pickle", 250), item("Idli Podi", 180)];
+    for (const preorder of ["null", null, { title: "x", note: "", closes_on: null, items: [] }]) {
+      const { fixture } = plan(goodOutput({ items: five, add_on: null, preorder }));
+      expect(fixture.drop.items.map((i) => [i.name, i.maxQty])).toEqual([
+        ["Mango Avakaya", null],
+        ["Gongura Pickle", null],
+      ]);
+      expect(fixture.everyday.map((i) => i.name)).toEqual(["Karam Podi", "Lemon Pickle", "Idli Podi"]);
+    }
+    const four = plan(goodOutput({ items: five.slice(0, 4), add_on: null, preorder: "null" })).fixture;
+    expect(four.drop.items.map((i) => i.name)).toEqual(["Mango Avakaya"]);
+    expect(four.everyday).toHaveLength(3);
+    expect(refusal(() => plan(goodOutput({ items: five.slice(0, 3), add_on: null, preorder: "null" }))).reason).toBe("no_preorder_items");
+  });
+
   it("has no plan when the extra isn't cheaper than every item", () => {
     const { fixture } = plan(goodOutput({ add_on: item("Big Cake", 900) }));
     expect(fixture.gift).toBeNull();
@@ -252,7 +294,9 @@ describe("planFromModel", () => {
     expect(refusal(() => plan({})).code).toBe("generation_failed");
     expect(refusal(() => plan(goodOutput({ store_name: "" }))).code).toBe("generation_failed");
     expect(refusal(() => plan(goodOutput({ items: [item("Cake", 600), item("Brownies", 300)] }))).code).toBe("generation_failed");
-    expect(refusal(() => plan(goodOutput({ preorder: { title: "x", note: "", closes_on: null, items: [] } }))).code).toBe(
+    // No pre-order and no everyday item to spare for one.
+    const threeItems = [item("Cake", 600), item("Brownies", 300), item("Cookies", 200)];
+    expect(refusal(() => plan(goodOutput({ items: threeItems, preorder: { title: "x", note: "", closes_on: null, items: [] } }))).code).toBe(
       "generation_failed",
     );
   });
