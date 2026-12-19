@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { applyPipelineAction } from "@/lib/demo-pipeline-server";
 import { DemoStoreError } from "@/lib/demo-store";
+import { putDemoStoreImage } from "@/lib/demo-store-image";
 import { prisma } from "@/lib/prisma";
 import { makeLimiter } from "@/lib/ratelimit";
 import { requestApproval } from "@/lib/store-builder/approvals-server";
@@ -32,6 +33,7 @@ import {
   getDraftForCaller,
   listDraftsForCaller,
   summaryForDraft,
+  derivedDraftStatus,
   updateDraft,
   type DraftView,
 } from "@/lib/store-builder/drafts-server";
@@ -40,6 +42,7 @@ import { extractStoreDetails } from "@/lib/store-builder/extract";
 import { ingestImages } from "@/lib/store-builder/image";
 import { instructionToPatch } from "@/lib/store-builder/instruction";
 import { anthropicModelClient } from "@/lib/store-builder/model-client";
+import { loadPipelineReport, type PipelineReport } from "@/lib/store-builder/pipeline-server";
 import { assertDraftQuota } from "@/lib/store-builder/quota-server";
 import {
   DEMO_CATEGORY_KEYS,
@@ -491,4 +494,114 @@ export async function markOutreachSentOp(caller: Caller, input: unknown, now: Da
     sent_at: now.toISOString(),
     note: "Recorded in the outreach pipeline. Nothing was sent by the server.",
   };
+}
+
+// ─── Logo and banner ────────────────────────────────────────────────
+
+export type StoreImageSlot = "logo" | "banner";
+
+export const uploadStoreImageInputSchema = z
+  .object({
+    draft_id: draftIdSchema,
+    image: imageInputSchema,
+    expected_revision: revisionSchema.optional(),
+  })
+  .strict();
+
+const IMAGE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+export type UploadStoreImageResult =
+  | ({ applied_to: "draft"; slot: StoreImageSlot } & DraftResult)
+  | { applied_to: "store"; slot: StoreImageSlot; draft_id: string; image_url: string; note: string };
+
+/**
+ * Sets the logo or banner of the caller's own draft or, once the draft is a store, of that demo store.
+ * The image goes through the same intake as every Store Builder image (lib/store-builder/image.ts:
+ * one image, JPEG/PNG/WebP by magic bytes, 4 MB, EXIF/GPS stripped, SSRF-safe https fetch) before
+ * anything is stored.
+ *  - Open draft: kept in the private draft store, set as logoImageId / bannerImageId, revision bumped
+ *    (so any earlier approval no longer counts). It becomes the store's picture at confirm.
+ *  - Committed draft whose store is still a demo: written to the store at once through the admin
+ *    demo-store image path (lib/demo-store-image.ts: isDemo in the where, DemoAuditLog "image").
+ *  - A claimed store belongs to the seller (409); a discarded or expired draft is closed.
+ */
+export async function uploadStoreImageOp(
+  caller: Caller,
+  slot: StoreImageSlot,
+  input: unknown,
+  deps: ServiceDeps = {},
+): Promise<UploadStoreImageResult> {
+  requireScope(caller, SCOPE_DEMO_STORE_CREATE);
+  const body = parse(uploadStoreImageInputSchema, input);
+  const draft = await prisma.storeDraft.findFirst({
+    where: { id: body.draft_id, ownerUserId: caller.userId },
+    select: { id: true, status: true, expiresAt: true, committedVendorId: true },
+  });
+  if (!draft) throw sbError.notFound();
+  const status = derivedDraftStatus(draft);
+  if (status !== "open" && !(status === "committed" && draft.committedVendorId)) throw sbError.closed(status);
+
+  // Checked before anything is stored: never keep an image we reject.
+  const [img] = await ingestImages(toImageInputs([body.image]), deps.imageDeps);
+  if (!img) throw sbError.invalid("Send one image.");
+
+  if (status === "open") {
+    const view = await updateDraft(caller, draft.id, {
+      expectedRevision: body.expected_revision,
+      mutate: (d, { addedImageIds }) => {
+        const id = addedImageIds[0] ?? null;
+        return slot === "logo" ? { ...d, logoImageId: id } : { ...d, bannerImageId: id };
+      },
+      source: slot,
+      addImages: [img],
+    });
+    return { applied_to: "draft", slot, ...draftResult(view) };
+  }
+
+  const ext = IMAGE_EXT[img.mime];
+  if (!ext) throw sbError.invalid("Unsupported image type. Use JPEG, PNG or WebP.");
+  const actor = caller.apiKeyId ? `mcp:${caller.apiKeyId}` : `user:${caller.userId}`;
+  try {
+    const { url } = await putDemoStoreImage(
+      draftExternalRef(draft.id),
+      slot,
+      { body: Buffer.from(img.bytes), ext, contentType: img.mime },
+      actor,
+    );
+    return {
+      applied_to: "store",
+      slot,
+      draft_id: draft.id,
+      image_url: url,
+      note: `The store's ${slot} is changed now; the old one is deleted.`,
+    };
+  } catch (err) {
+    if (err instanceof DemoStoreError) {
+      if (err.status === 404) throw sbError.notFound();
+      if (err.status === 409) {
+        throw new StoreBuilderError(
+          "draft_closed",
+          409,
+          `This store has been claimed: it belongs to the seller now, who changes the ${slot} in Settings.`,
+        );
+      }
+      if (err.status === 503) {
+        throw new StoreBuilderError("not_configured", 503, "Store image uploads are not configured: set BLOB_READ_WRITE_TOKEN.");
+      }
+    }
+    throw err;
+  }
+}
+
+// ─── Outreach pipeline (read) ───────────────────────────────────────
+
+export const listPipelineInputSchema = z
+  .object({ scope: z.enum(["mine", "all"]).optional() })
+  .strict();
+
+/** The Today queue, follow-ups due and every store's status, as the admin pages derive them. Read-only. */
+export async function listPipelineOp(caller: Caller, input: unknown, now: Date = new Date()): Promise<PipelineReport> {
+  requireScope(caller, SCOPE_DEMO_STORE_CREATE);
+  const body = parse(listPipelineInputSchema, input ?? {});
+  return loadPipelineReport(caller, body.scope ?? "mine", now);
 }

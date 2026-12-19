@@ -50,16 +50,30 @@ export async function setDemoStoreImage(
   kind: StoreImageKind,
   actor: string,
 ): Promise<{ url: string }> {
-  const v = await demoVendor(externalRef);
+  await demoVendor(externalRef);
   // Validated before touching Blob storage — never pay for an upload we reject.
   const { file, ext } = await readImageUpload(req);
+  return putDemoStoreImage(externalRef, kind, { body: file, ext, contentType: file.type }, actor);
+}
+
+/**
+ * The write behind setDemoStoreImage, for bytes a caller has already checked (the Store Builder
+ * tools pass images through lib/store-builder/image.ts: magic bytes, size, metadata stripped).
+ */
+export async function putDemoStoreImage(
+  externalRef: string,
+  kind: StoreImageKind,
+  image: { body: Blob | Buffer; ext: string; contentType: string },
+  actor: string,
+): Promise<{ url: string }> {
+  const v = await demoVendor(externalRef);
   const token = env.BLOB_READ_WRITE_TOKEN;
   if (!token) throw new DemoStoreError(503, "image_uploads_unavailable");
 
-  const blob = await put(`store/${v.id}/${kind}.${ext}`, file, {
+  const blob = await put(`store/${v.id}/${kind}.${image.ext}`, image.body, {
     access: "public",
     token,
-    contentType: file.type,
+    contentType: image.contentType,
     addRandomSuffix: true,
   });
   try {

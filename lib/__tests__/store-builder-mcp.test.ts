@@ -63,6 +63,9 @@ const EXPECTED_TOOLS = [
   "confirm_store_draft",
   "discard_store_draft",
   "mark_outreach_sent",
+  "upload_store_logo",
+  "upload_store_banner",
+  "list_pipeline",
 ];
 
 async function connect(c: Caller = caller) {
@@ -87,7 +90,7 @@ beforeEach(() => {
 });
 
 describe("tool list", () => {
-  it("lists the nine verb-first tools, each with a description and an object input schema", async () => {
+  it("lists the verb-first tools, each with a description and an object input schema", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([...EXPECTED_TOOLS].sort());
@@ -102,7 +105,7 @@ describe("tool list", () => {
   it("marks reads read-only and discard destructive", async () => {
     const { tools } = await (await connect()).listTools();
     const by = Object.fromEntries(tools.map((t) => [t.name, t]));
-    for (const n of ["get_store_draft", "list_store_drafts", "extract_store_details"]) {
+    for (const n of ["get_store_draft", "list_store_drafts", "extract_store_details", "list_pipeline"]) {
       expect(by[n]!.annotations?.readOnlyHint).toBe(true);
     }
     expect(by.discard_store_draft!.annotations?.destructiveHint).toBe(true);
