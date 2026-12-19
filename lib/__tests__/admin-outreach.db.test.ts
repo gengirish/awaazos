@@ -223,6 +223,60 @@ describe.skipIf(!ENABLED)("admin outreach GUI — DB integration", () => {
     await prisma.subscriptionEvent.deleteMany({ where: { razorpayEventId: { startsWith: `${TAG}-` } } });
   });
 
+  it("earnings: a store made from an intern's own Store Builder draft pays that intern, once", async () => {
+    const a = await makeUser("SALES");
+    const b = await makeUser("SALES");
+    const earnings = await import("@/lib/sales-earnings-server");
+    const scope = await import("@/lib/sales-scope");
+    const draftId = `d${TAG}earn`;
+    const sbRef = `sb-${draftId}`;
+
+    const vendor = await prisma.vendor.create({
+      data: { name: `SB Earn ${TAG}`, ownerName: "Demo", slug: `sb-earn-${TAG}`, isDemo: true, demoExternalRef: sbRef },
+      select: { id: true },
+    });
+    await prisma.demoAuditLog.create({ data: { action: "create", externalRef: sbRef, vendorId: vendor.id, actor: "mcp:k-test" } });
+    await prisma.storeDraft.create({
+      data: {
+        id: draftId,
+        ownerUserId: a.id,
+        channel: "mcp",
+        status: "COMMITTED",
+        committedVendorId: vendor.id,
+        revision: 1,
+        draft: {},
+        previewNonce: `n${TAG}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await prisma.subscriptionEvent.create({
+      data: {
+        vendorId: vendor.id,
+        razorpayEventId: `${TAG}-sb`,
+        event: "subscription.charged",
+        subscriptionId: `sub_${TAG}_sb`,
+        paymentId: "pay_sb",
+        amountPaise: 35_282,
+        status: "active",
+      },
+    });
+
+    try {
+      const [own] = await earnings.loadSalesEarnings(a.id);
+      expect(own).toMatchObject({ storesBuilt: 1, totalSharePaise: 14_950 });
+      expect(own!.stores.map((x) => x.vendorId)).toEqual([vendor.id]);
+      expect(await earnings.loadSalesEarnings(b.id)).toEqual([]);
+      const everyone = await earnings.loadSalesEarnings();
+      expect(everyone.filter((r) => r.stores.some((x) => x.vendorId === vendor.id)).map((r) => r.userId)).toEqual([a.id]);
+      expect(await scope.demoVendorIdsBuiltBy(`admin:${a.id}`)).toContain(vendor.id);
+    } finally {
+      await prisma.subscriptionEvent.deleteMany({ where: { razorpayEventId: `${TAG}-sb` } });
+      await prisma.storeDraft.deleteMany({ where: { id: draftId } });
+      await prisma.demoAuditLog.deleteMany({ where: { externalRef: sbRef } });
+      await prisma.vendor.deleteMany({ where: { id: vendor.id } });
+    }
+  });
+
   it("an invite grants the role it was made for, and never demotes", async () => {
     const email = `sales-new-${TAG}@example.test`;
     emails.push(email);
