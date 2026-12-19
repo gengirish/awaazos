@@ -113,7 +113,7 @@ export const STORE_TABLES: readonly ExportTable[] = [
     model: "MenuItem",
     scope: byVendor,
     fields: [
-      "id", "name", "slug", "category", "priceInPaise", "costInPaise", "isAvailable", "showOnline",
+      "id", "name", "slug", "category", "priceInPaise", "priceIsSample", "costInPaise", "isAvailable", "showOnline",
       "isPopular", "sortOrder", "emoji", "aliases", "tags", "unit", "description", "details",
       "highlights", "foodType", "hsnCode", "imageUrl", "stockQty", "stockCountedAt", "lowStockAt",
       "archivedAt", "createdAt", "updatedAt",

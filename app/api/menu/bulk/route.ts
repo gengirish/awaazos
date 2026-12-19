@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { tooManyRequests, writeRateLimit } from "@/lib/ratelimit";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
 import { menuBulkBodySchema, type MenuBulkItem } from "@/lib/zod-menu";
+import { REAL_PRICE } from "@/lib/sample-price";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
         for (const u of updates) {
           const { count } = await tx.menuItem.updateMany({
             where: { id: u.id, vendorId, archivedAt: null },
-            data: { priceInPaise: u.priceInPaise },
+            data: { priceInPaise: u.priceInPaise, ...REAL_PRICE },
           });
           if (count === 0) {
             skipped.push({ name: u.name, reason: "not_found" });

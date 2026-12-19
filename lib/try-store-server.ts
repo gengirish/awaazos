@@ -123,7 +123,7 @@ export async function generateDemoStore(
   try {
     // A public store keeps its random-suffix link; an outreach store takes its name's link when free.
     const fixture = source.kind === "public" ? { ...plan.fixture, slug: summary.slug } : plan.fixture;
-    ({ slug } = await applyDemoFixture(prisma, summary.store_id, fixture, now));
+    ({ slug } = await applyDemoFixture(prisma, summary.store_id, fixture, now, { samplePrices: true }));
     if (source.kind === "public") {
       creatorToken = randomBytes(32).toString("base64url");
       await prisma.selfServeDemo.create({
@@ -220,6 +220,8 @@ function toCreateInput(plan: TryPlan, externalRef: string, contactName: string |
     items: f.everyday.map((i) => ({
       name: i.name,
       price_paise: rupeesToPaise(i.rupees),
+      // Suggested by the model, never the visitor's: shown as "Sample price" until they edit it.
+      sample_price: true,
       category: i.category,
       ...(i.description ? { description: i.description } : {}),
     })),

@@ -620,6 +620,7 @@ function itemLine(it: DraftItem): string {
   } else {
     line += priceText(it.pricePaise.value) + (it.pricePaise.value !== null ? unit : "");
   }
+  if (it.priceAssumed) line += " (assumed, shown as Sample price)";
   return line.length > 110 ? `${line.slice(0, 107)}...` : line;
 }
 

@@ -116,6 +116,7 @@ import { storeThemeAttribute } from "@/lib/store-theme";
 import { countStoreView } from "@/lib/store-views";
 import { BRAND_NAME } from "@/lib/brand";
 import { shareCardMetadata, shareCardVersion, storeShareCardPath } from "@/lib/share-card";
+import { samplePriceNotice } from "@/lib/sample-price";
 
 // The routes that render this (page.tsx, p/[itemId]/page.tsx) set `dynamic = "force-dynamic"` and
 // `runtime = "nodejs"` themselves: route-segment config is read from the route file only.
@@ -326,6 +327,8 @@ export const loadStorefront = cache(async (slug: string) => {
                   name: true,
                   emoji: true,
                   imageUrl: true,
+                  // "Sample price" notice (lib/sample-price.ts).
+                  priceIsSample: true,
                   // Extra photos after the cover (lib/item-photos.ts), shown in the detail sheet.
                   images: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], take: MAX_ITEM_PHOTOS - 1, select: { url: true } },
                   description: true,
@@ -367,6 +370,8 @@ export const loadStorefront = cache(async (slug: string) => {
           emoji: true,
           category: true,
           priceInPaise: true,
+          // A placeholder price, marked "Sample price" (lib/sample-price.ts).
+          priceIsSample: true,
           unit: true,
           isPopular: true,
           // The "Newest" sort (lib/catalogue-sort.ts).
@@ -916,6 +921,11 @@ export async function StorefrontView(props: {
   const categories = groupByCategory(menuItems);
   const popular = menuItems.filter((i) => i.isPopular).slice(0, 6);
   const payeeName = vendor.upiName ?? vendor.name;
+  // One line above the store when any shown price is a placeholder (lib/sample-price.ts).
+  const samplePrices = samplePriceNotice([
+    ...menuItems,
+    ...pageDrops.flatMap((d) => d.items.map((i) => ({ priceIsSample: i.menuItem.priceIsSample }))),
+  ]);
   const upiLink = vendor.upiId
     ? buildUpiCollectLink({ upiId: vendor.upiId, name: payeeName })
     : null;
@@ -1131,6 +1141,7 @@ export async function StorefrontView(props: {
       highlights: item.highlights,
       foodType: item.foodType,
       priceInPaise: item.priceInPaise,
+      priceIsSample: item.priceIsSample,
       unit: item.unit,
       isPopular: item.isPopular,
       description: item.description,
@@ -1174,6 +1185,12 @@ export async function StorefrontView(props: {
               </Link>
             </>
           ) : null}
+        </p>
+      ) : null}
+
+      {samplePrices ? (
+        <p className="relative z-10 border-b border-border/60 bg-muted/60 px-4 py-2 text-center text-xs font-medium text-muted-foreground">
+          {samplePrices}
         </p>
       ) : null}
 
@@ -1535,6 +1552,9 @@ export async function StorefrontView(props: {
                               </span>
                               <span className="mt-auto font-mono text-sm font-bold tabular-nums text-primary">
                                 {formatINRCompact(item.priceInPaise)}
+                                {item.priceIsSample ? (
+                                  <span className="ml-1.5 font-sans text-xs font-semibold text-muted-foreground">Sample price</span>
+                                ) : null}
                               </span>
                             </li>
                           ))}

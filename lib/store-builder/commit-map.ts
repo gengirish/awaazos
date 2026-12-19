@@ -141,6 +141,7 @@ export function draftToCommitPlan(draft: StoreDraftData, draftId: string): Commi
         ...(base.unit ? { unit: base.unit } : {}),
         ...(base.category ? { category: base.category } : {}),
         ...(base.description ? { description: base.description } : {}),
+        ...(it.priceAssumed ? { sample_price: true } : {}),
       });
       if (it.imageId) itemImageIds[finalName] = it.imageId;
     }

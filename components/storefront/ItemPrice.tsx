@@ -10,14 +10,26 @@ import { formatPercentBps, type SalePrice } from "@/lib/offers";
  * cart charges. Screen readers get one sentence instead, since most of them
  * don't announce strikethrough.
  */
+/** "Sample price" after a placeholder price (`MenuItem.priceIsSample`, lib/sample-price.ts). */
+function SampleTag({ hero = false }: { hero?: boolean }) {
+  return (
+    <span className={hero ? "ml-2 font-sans text-sm font-semibold text-muted-foreground" : "ml-1.5 font-sans text-xs font-semibold text-muted-foreground"}>
+      Sample price
+    </span>
+  );
+}
+
 export function ItemPrice({
   priceInPaise,
   sale,
   unit,
+  sample = false,
 }: {
   priceInPaise: number;
   sale: SalePrice | null;
   unit?: string | null;
+  /** A placeholder price, not the seller's: adds "Sample price". */
+  sample?: boolean;
 }) {
   const unitSuffix = unit ? <span className="font-sans font-medium text-muted-foreground"> / {unit}</span> : null;
   if (!sale) {
@@ -25,6 +37,7 @@ export function ItemPrice({
       <span className="font-mono font-bold tabular-nums text-foreground">
         {formatINRCompact(priceInPaise)}
         {unitSuffix}
+        {sample ? <SampleTag /> : null}
       </span>
     );
   }
@@ -45,6 +58,7 @@ export function ItemPrice({
           {unitSuffix}
         </span>
       </span>
+      {sample ? <SampleTag /> : null}
     </>
   );
 }
@@ -59,12 +73,15 @@ export function ItemPriceHero({
   sale,
   unit,
   from = false,
+  sample = false,
 }: {
   priceInPaise: number;
   sale: SalePrice | null;
   unit?: string | null;
   /** Sizes are priced differently and none is picked: "from ₹X". */
   from?: boolean;
+  /** A placeholder price, not the seller's: adds "Sample price". */
+  sample?: boolean;
 }) {
   const unitSuffix = unit ? <span className="text-base font-medium text-muted-foreground"> / {unit}</span> : null;
   const fromPrefix = from ? <span className="text-base font-medium text-muted-foreground">from </span> : null;
@@ -74,6 +91,7 @@ export function ItemPriceHero({
         {fromPrefix}
         {formatINRCompact(priceInPaise)}
         {unitSuffix}
+        {sample ? <SampleTag hero /> : null}
       </p>
     );
   }
@@ -95,6 +113,7 @@ export function ItemPriceHero({
         {formatINRCompact(sale.salePricePaise)}
         {unitSuffix}
       </span>
+      {sample ? <SampleTag hero /> : null}
     </p>
   );
 }

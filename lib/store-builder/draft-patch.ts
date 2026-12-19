@@ -17,6 +17,7 @@ import {
   ITEM_UNIT_MAX,
   PLACEHOLDER_PREFIX,
   cleanText,
+  itemHasPrice,
   toIndianMobile,
   userField,
 } from "@/lib/store-builder/draft-map";
@@ -172,6 +173,10 @@ function setItem(draft: StoreDraftData, op: Extract<DraftPatchOp, { op: "set_ite
     }).map((v) => ({ label: v.label.trim(), pricePaise: v.pricePaise }));
     if (it.variants.some((v) => v.pricePaise !== null)) real = true;
   }
+  // Any price written without `priceAssumed` is the seller's: it clears an earlier assumption.
+  if (s.pricePaise !== undefined || s.variants !== undefined || s.priceAssumed !== undefined) {
+    setPriceAssumed(it, s.priceAssumed === true);
+  }
   // An example item the seller has made their own is no longer filler.
   if (it.placeholder && real) {
     it.placeholder = false;
@@ -185,7 +190,7 @@ function setItem(draft: StoreDraftData, op: Extract<DraftPatchOp, { op: "set_ite
 }
 
 function newItem(input: NewItemInput, key: string, label: string): DraftItem {
-  return {
+  const item: DraftItem = {
     key,
     name: userField(cleanItemName(input.name, label)),
     description: userField(optText(input.description, ITEM_DESCRIPTION_MAX)),
@@ -196,6 +201,14 @@ function newItem(input: NewItemInput, key: string, label: string): DraftItem {
     imageId: null,
     placeholder: false,
   };
+  setPriceAssumed(item, input.priceAssumed === true);
+  return item;
+}
+
+/** Marks an item's price as assumed only while it has one; otherwise drops the mark. */
+function setPriceAssumed(it: DraftItem, assumed: boolean): void {
+  if (assumed && itemHasPrice(it)) it.priceAssumed = true;
+  else delete it.priceAssumed;
 }
 
 function addItems(draft: StoreDraftData, op: Extract<DraftPatchOp, { op: "add_items" }>, label: string): void {

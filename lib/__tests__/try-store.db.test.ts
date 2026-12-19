@@ -431,6 +431,12 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
       const s = await made("Before Rename Bakes");
       const store = (await edit.findEditableTryStore(s.slug, [sha(s.token)], EDIT_NOW))!;
       const id = (name: string) => store.items.find((i) => i.name === name)!.id;
+      const sampleOf = async (name: string) =>
+        (await prisma.menuItem.findFirstOrThrow({ where: { name, vendor: { slug: s.slug } }, select: { priceIsSample: true } }))
+          .priceIsSample;
+      // Every /try price is a suggestion until the maker writes their own (lib/sample-price.ts).
+      expect(await sampleOf("Red Velvet Cake")).toBe(true);
+      expect(await sampleOf("Tea Cake")).toBe(true);
 
       const saved = await edit.editTryStore(
         {
@@ -451,6 +457,8 @@ describe.skipIf(!ENABLED)("instant demo store — DB integration", () => {
       expect(await priceOf(s.slug, "Red Velvet Cake")).toBe(89_900);
       expect(await priceOf(s.slug, "Fudge Brownies")).toBe(30_000);
       expect(await priceOf(s.slug, "Tea Cake")).toBe(25_000);
+      expect(await sampleOf("Red Velvet Cake")).toBe(false);
+      expect(await sampleOf("Tea Cake")).toBe(true);
       const dropRow = await prisma.dropItem.findFirstOrThrow({
         where: { menuItem: { name: "Red Velvet Cake" }, drop: { vendor: { slug: s.slug }, status: "OPEN" } },
         select: { priceInPaise: true },

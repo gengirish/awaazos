@@ -31,6 +31,8 @@ export type ReadOnlyMenuItem = {
   highlights?: Highlight[];
   foodType?: FoodType | null;
   priceInPaise: number;
+  /** A placeholder price (lib/sample-price.ts): shown with "Sample price". */
+  priceIsSample?: boolean;
   unit: string | null;
   isPopular: boolean;
   description: string | null;
@@ -121,7 +123,7 @@ export function ReadOnlyMenuRow({
       foodType={item.foodType}
       description={item.description}
       dimmed={dimmed}
-      price={<ItemPriceHero priceInPaise={fromPaise} sale={null} unit={item.unit} from={range !== null} />}
+      price={<ItemPriceHero priceInPaise={fromPaise} sale={null} unit={item.unit} from={range !== null} sample={item.priceIsSample} />}
       badges={stockBadgeText(stock) || item.isPopular || item.orderedText ? badges : null}
       sizes={sizeLine ? <p className="text-sm text-muted-foreground">Sizes: {sizeLine}</p> : null}
     />

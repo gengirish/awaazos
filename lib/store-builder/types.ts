@@ -102,6 +102,12 @@ export type DraftItem = {
   imageId: string | null;
   /** true = filler item we invented as an example (never has a price). */
   placeholder: boolean;
+  /**
+   * true = the caller set a typical price because the seller's isn't known (an assumed price,
+   * never the seller's own). The store shows it as "Sample price" (`MenuItem.priceIsSample`).
+   * Cleared whenever a price is set without it. Absent on drafts written before it existed.
+   */
+  priceAssumed?: boolean;
 };
 
 export type StoreDraftData = {
@@ -166,6 +172,8 @@ const itemSetSchema = z
     name: z.string().trim().min(1).max(80).optional(),
     description: z.string().trim().max(200).nullable().optional(),
     pricePaise: paise.nullable().optional(),
+    /** The price (and sizes' prices) is an assumed typical price, not the seller's: shown as "Sample price". */
+    priceAssumed: z.boolean().optional(),
     unit: z.string().trim().max(16).nullable().optional(),
     category: z.string().trim().max(40).nullable().optional(),
     variants: z
@@ -180,6 +188,8 @@ export const newItemSchema = z
     name: z.string().trim().min(1).max(80),
     description: z.string().trim().max(200).nullable().optional(),
     pricePaise: paise.nullable().optional(),
+    /** The price (and sizes' prices) is an assumed typical price, not the seller's: shown as "Sample price". */
+    priceAssumed: z.boolean().optional(),
     unit: z.string().trim().max(16).nullable().optional(),
     category: z.string().trim().max(40).nullable().optional(),
     variants: z
