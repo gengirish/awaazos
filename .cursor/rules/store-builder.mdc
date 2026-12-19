@@ -25,6 +25,13 @@ Full guide: `docs/STORE_BUILDER_MCP.md`. Contract: `lib/store-builder/types.ts`.
   (`STORE_BUILDER_BLOB_READ_WRITE_TOKEN`), deleted with the draft. Never log images, URLs or phone numbers.
 - **No timers**: draft / approval / demo-store expiry is computed on read; `runStoreBuilderRetention` in the daily
   retention cron deletes what has expired.
+- **Logo and banner tools** (`upload_store_logo` / `upload_store_banner`, `uploadStoreImageOp`): one image through
+  `ingestImages` (never `readImageUpload`'s declared type). Open draft → draft image + `logoImageId` / `bannerImageId`,
+  revision bumped. Committed draft whose store is still a demo → `putDemoStoreImage` (`lib/demo-store-image.ts`). A
+  claimed store is the seller's: refused, never written.
+- **`list_pipeline`** (`lib/store-builder/pipeline-server.ts`) reads the pipeline through `loadPipelineItems` and the
+  rules in `lib/demo-pipeline.ts`, never its own. Own stores by default (`demoVendorIdsBuiltBy`, which counts the user's
+  committed drafts as well as `admin:<id>` creates); `all` only for ADMIN+. No phone, email or contact name in it.
 - **Demo stores** made here have `demoExpiresAt`; they can't take orders or payments (`lib/demo-guard.ts`) and are
   claimed only after merchant verification (`lib/demo-claim-verify*.ts`).
 

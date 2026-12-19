@@ -76,7 +76,7 @@ export type DraftListEntry = {
 /** Optionally build the data once the new images have ids (logo, banner, item photos point at them). */
 export type DraftDataInput = StoreDraftData | ((imageIds: string[]) => StoreDraftData);
 
-export type DraftSource = "create" | "patch" | "instruction" | "add_products" | "image";
+export type DraftSource = "create" | "patch" | "instruction" | "add_products" | "image" | "logo" | "banner";
 
 // ─── Authorisation and derived state ────────────────────────────────
 

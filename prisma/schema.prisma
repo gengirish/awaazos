@@ -1596,7 +1596,7 @@ model StoreDraftRevision {
   draft     StoreDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
   revision  Int
   data      Json
-  source    String     @db.VarChar(20) // create | patch | instruction | add_products | image
+  source    String     @db.VarChar(20) // create | patch | instruction | add_products | image | logo | banner
   note      String?    @db.VarChar(200)
   createdAt DateTime   @default(now())
 

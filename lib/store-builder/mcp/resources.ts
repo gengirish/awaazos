@@ -141,7 +141,8 @@ export function workflowResource(): string {
    \`revision\`, a \`summary\`, \`open_questions\` and a read-only \`preview_url\`. Prices are never guessed.
 3. **Revise**: show the user the summary and ask the open questions. Apply answers with
    \`update_store_draft\` (a structured \`patch\`, preferred, or a plain \`instruction\`) and
-   \`add_products\`. Every change bumps the revision.
+   \`add_products\`. Set the logo and banner with \`upload_store_logo\` / \`upload_store_banner\` (one image
+   each: a direct https image link, such as an Instagram CDN link, or base64). Every change bumps the revision.
 4. **Request approval**: when the user is happy, \`request_store_approval\`. You get \`approval_url\`.
 5. **The user approves on screen**: the user opens \`approval_url\` themselves, signed in to ${BRAND_NAME},
    checks the store and presses Approve. You cannot do this for them; a "yes" in chat does not count.
@@ -151,6 +152,9 @@ export function workflowResource(): string {
 7. **Record the outreach** (optional): after the user says they messaged the prospect about the store
    themselves, \`mark_outreach_sent\` with \`draft_id\`. It records the invite (later calls: follow-ups) in the
    outreach pipeline and sends nothing. Never call it just because you drafted a message or a link.
+8. **Follow up**: \`list_pipeline\` shows the Today queue, follow-ups due and every store's status, the same as
+   the admin pages. \`upload_store_logo\` / \`upload_store_banner\` on a draft that is already a store change
+   that demo store's pictures at once (refused once the seller has claimed it).
 
 Limits: up to ${MAX_IMAGES_PER_CALL} images per call (${Math.round(IMAGE_MAX_BYTES / (1024 * 1024))} MB each); over HTTP the whole
 request must stay under ${mb} MB, so send images as https URLs or one small base64 image per call.

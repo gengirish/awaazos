@@ -452,6 +452,86 @@ describe.skipIf(!ENABLED)("store-builder MCP — end to end and the approval gap
     expect((await prisma.demoPipeline.findUniqueOrThrow({ where: { vendorId } })).nudgeCount).toBe(1);
   });
 
+  it("upload_store_logo / upload_store_banner: an open draft takes the image and moves on a revision", async () => {
+    const d = await newDraft();
+    const r = await call(k1, "upload_store_logo", { draft_id: d.id, image: { base64: photo } });
+    expect(r.ok, r.raw).toBe(true);
+    expect(r.data.applied_to).toBe("draft");
+    expect(r.data.revision).toBe(d.revision + 1);
+    const row = await prisma.storeDraft.findUniqueOrThrow({ where: { id: d.id }, select: { draft: true, images: { select: { id: true } } } });
+    const data = row.draft as { logoImageId: string | null; bannerImageId: string | null };
+    expect(row.images.map((i) => i.id)).toContain(data.logoImageId);
+    expect(data.bannerImageId).toBeNull();
+
+    // Same checks as every Store Builder image, before anything is stored.
+    const before = row.images.length;
+    await expectErr(call(k1, "upload_store_banner", { draft_id: d.id, image: { base64: Buffer.from("not an image").toString("base64") } }), "image_rejected");
+    await expectErr(call(k1, "upload_store_banner", { draft_id: d.id, image: { url: "https://www.instagram.com/p/abc/" } }), "image_rejected");
+    expect(await prisma.storeDraftImage.count({ where: { draftId: d.id } })).toBe(before);
+
+    await expectErr(call(kb, "upload_store_logo", { draft_id: d.id, image: { base64: photo } }), "not_found");
+    await expectErr(call(k1, "upload_store_logo", { draft_id: d.id, image: { base64: photo }, expected_revision: d.revision }), "revision_mismatch");
+  });
+
+  it("upload_store_banner on a draft that is a store changes the demo store, never a claimed one", async () => {
+    const d = await newDraft();
+    await requestAndApprove(k1, d.id);
+    const confirmed = await call(k1, "confirm_store_draft", { draft_id: d.id, revision: d.revision });
+    expect(confirmed.ok, confirmed.raw).toBe(true);
+    const vendorId = confirmed.data.store_id as string;
+
+    const { env } = await import("@/lib/env");
+    const saved = env.BLOB_READ_WRITE_TOKEN;
+    env.BLOB_READ_WRITE_TOKEN = "test-token";
+    try {
+      const r = await call(k1, "upload_store_banner", { draft_id: d.id, image: { base64: photo } });
+      expect(r.ok, r.raw).toBe(true);
+      expect(r.data.applied_to).toBe("store");
+      const v = await prisma.vendor.findUniqueOrThrow({ where: { id: vendorId }, select: { bannerUrl: true } });
+      expect(v.bannerUrl).toBe(r.data.image_url);
+      expect(v.bannerUrl).toContain(`store/${vendorId}/banner.`);
+      const audit = await prisma.demoAuditLog.findFirst({ where: { vendorId, action: "image" }, select: { actor: true } });
+      expect(audit?.actor).toMatch(/^mcp:/);
+
+      await expectErr(call(kb, "upload_store_banner", { draft_id: d.id, image: { base64: photo } }), "not_found");
+
+      await prisma.vendor.update({ where: { id: vendorId }, data: { isDemo: false } });
+      await expectErr(call(k1, "upload_store_logo", { draft_id: d.id, image: { base64: photo } }), "draft_closed");
+      expect((await prisma.vendor.findUniqueOrThrow({ where: { id: vendorId }, select: { logoUrl: true } })).logoUrl).toBeNull();
+    } finally {
+      env.BLOB_READ_WRITE_TOKEN = saved;
+      await prisma.vendor.update({ where: { id: vendorId }, data: { isDemo: true } });
+    }
+  });
+
+  it("list_pipeline lists the caller's Store Builder stores (the SALES Today gap), no one else's, no contacts", async () => {
+    const d = await newDraft();
+    await requestAndApprove(k1, d.id);
+    const confirmed = await call(k1, "confirm_store_draft", { draft_id: d.id, revision: d.revision });
+    expect(confirmed.ok, confirmed.raw).toBe(true);
+    const ref = `sb-${d.id.toLowerCase()}`;
+
+    const mine = await call(k1, "list_pipeline", {});
+    expect(mine.ok, mine.raw).toBe(true);
+    expect(mine.data.scope).toBe("mine");
+    const stores = mine.data.stores as { ref: string; draft_id: string | null; status: string }[];
+    const entry = stores.find((x) => x.ref === ref);
+    expect(entry?.draft_id).toBe(d.id);
+    expect(entry?.status).toBe("built");
+    expect((mine.data.today as { ref: string }[]).map((x) => x.ref)).toContain(ref);
+    expect(mine.raw).not.toMatch(/"(phone|contact_email|contact_name)"/);
+
+    // A SALES caller asking for everything still gets their own stores.
+    const all = await call(kb, "list_pipeline", { scope: "all" });
+    expect(all.data.scope).toBe("mine");
+    expect(all.raw).not.toContain(ref);
+
+    // The admin pages' SALES scope sees it too (lib/sales-scope.ts).
+    const scope = await import("@/lib/sales-scope");
+    expect(await scope.demoVendorIdsBuiltBy(`admin:${ownerId}`)).toContain(confirmed.data.store_id);
+    expect(await scope.demoVendorIdsBuiltBy(`admin:${otherId}`)).not.toContain(confirmed.data.store_id);
+  });
+
   it("the owner can discard; a discarded draft cannot be confirmed", async () => {
     const d = await newDraft();
     await requestAndApprove(k1, d.id);

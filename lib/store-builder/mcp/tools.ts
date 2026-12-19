@@ -21,13 +21,18 @@ import {
   extractInputSchema,
   extractStoreDetailsOp,
   getStoreDraftOp,
+  listPipelineInputSchema,
+  listPipelineOp,
   listStoreDraftsOp,
   markOutreachSentInputSchema,
   markOutreachSentOp,
   requestStoreApprovalOp,
   updateDraftInputSchema,
   updateStoreDraftOp,
+  uploadStoreImageInputSchema,
+  uploadStoreImageOp,
   type ServiceDeps,
+  type StoreImageSlot,
 } from "@/lib/store-builder/service";
 import type { Caller } from "@/lib/store-builder/types";
 
@@ -213,7 +218,46 @@ export const STORE_BUILDER_TOOLS: readonly StoreBuilderTool[] = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: (caller, args) => markOutreachSentOp(caller, args),
   },
+  uploadImageTool("logo"),
+  uploadImageTool("banner"),
+  {
+    name: "list_pipeline",
+    title: "Read the outreach pipeline",
+    description:
+      `The ${BRAND_NAME} outreach pipeline as the admin Today and demo-stores pages show it, stores made with these tools ` +
+      `included: \`today\` (the queue, in order, with why each store is there), \`follow_ups_due\`, and \`stores\` ` +
+      `(each store's status, dates, order count, claimed or not, and draft_id when it came from one of your drafts). ` +
+      `Your own stores by default; an admin may pass scope "all". Read-only, computed now. No phone numbers or emails: ` +
+      `has_whatsapp_number / has_email only say whether one is saved.`,
+    input: listPipelineInputSchema,
+    fieldHelp: { scope: 'Optional: "mine" (default) or "all" (admins only; others get their own stores).' },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: (caller, args) => listPipelineOp(caller, args),
+  },
 ];
+
+function uploadImageTool(slot: StoreImageSlot): StoreBuilderTool {
+  const what = slot === "logo" ? "logo (the round picture beside the store name)" : "banner (the wide picture across the top)";
+  return {
+    name: `upload_store_${slot}`,
+    title: slot === "logo" ? "Set the store logo" : "Set the store banner",
+    description:
+      `Set the store's ${what} from ONE image: a direct https url to the image file (an Instagram CDN link such as ` +
+      `*.cdninstagram.com or *.fbcdn.net works; an instagram.com page does not) or base64. Same checks as every image ` +
+      `here: JPEG/PNG/WebP by the file's bytes, ${IMAGE_MB} MB, metadata (EXIF, GPS) stripped. On an open draft it ` +
+      `becomes the draft's ${slot}, shown on preview_url and used when the store is created; it bumps the revision, so ` +
+      `ask for approval again. On a draft that is already a demo store it changes that store's ${slot} at once. A ` +
+      `claimed store belongs to the seller and is refused. Use only the seller's own pictures.`,
+    input: uploadStoreImageInputSchema,
+    fieldHelp: {
+      draft_id: "The draft (or the draft that became the store).",
+      image: "One image: exactly one of url or base64.",
+      expected_revision: "Optional, open drafts only: the revision you last saw.",
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    run: (caller, args, deps) => uploadStoreImageOp(caller, slot, args, deps),
+  };
+}
 
 type JsonObject = Record<string, unknown>;
 
