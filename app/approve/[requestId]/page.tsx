@@ -96,6 +96,9 @@ function Summary({ review }: { review: ApprovalReview }) {
                 </span>
                 <span className={typeof price === "number" ? "shrink-0 tabular-nums" : "shrink-0 italic text-warning"}>
                   {typeof price === "number" ? formatINR(price) : "No price"}
+                  {typeof price === "number" && item.priceAssumed ? (
+                    <span className="ml-2 text-xs font-semibold text-muted-foreground">(sample price)</span>
+                  ) : null}
                 </span>
               </li>
             );

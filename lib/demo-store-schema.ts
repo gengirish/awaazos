@@ -135,6 +135,8 @@ const itemSchema = z
     category: z.string().trim().min(1).max(40).optional(),
     /** One line for buyers under the name (`MenuItem.description`). */
     description: z.string().trim().min(1).max(ITEM_DESCRIPTION_MAX).optional(),
+    /** A placeholder price, not the seller's: the store shows "Sample price" (`MenuItem.priceIsSample`). */
+    sample_price: z.boolean().optional(),
   })
   .strict();
 

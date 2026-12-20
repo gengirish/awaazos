@@ -93,6 +93,9 @@ Rules every one of them follows:
   EGG`, null = not said), edited in the item form (`ItemDetailFields`) and sent with POST / PATCH `/api/menu`. The
   sheet shows highlights as a two-column list, then the details. The mark (`FoodMark`, the FSSAI shapes plus a word,
   never colour alone) shows on rows and in the sheet for food stores only. None of it reaches the voice prompt.
+- **Sample prices** (`MenuItem.priceIsSample`, `lib/sample-price.ts`): a placeholder price nobody from the store wrote
+  (an assumed store-builder price, a /try suggestion) reads "Sample price" after the price (`ItemPrice` / `ItemPriceHero`
+  `sample`, popular tiles), and one line above the store says so (`samplePriceNotice`). A real price clears it.
 - **List polish** (step 5 of `docs/PRODUCT_PAGE_PLAN.md`): rows and tiles show a sale discount first (`ItemPrice`,
   "↓20% ~~₹399~~ ₹319"); a clothing store's gallery tiles are 3:4 (`ItemPhoto portrait`). Past 12 menu items the menu
   gets a sort (`lib/catalogue-sort.ts`, `CatalogueSort.tsx`): our order, price both ways (what the card shows), newest;

@@ -173,8 +173,8 @@ npx -y @modelcontextprotocol/inspector --cli \
 | `create_store_draft` | New draft from an extraction, text, images or a mix → `draft_id`, `revision`, one-screen `summary`, `open_questions`, `preview_url`. |
 | `get_store_draft` | Read-only: summary, revision, preview link, `approval_status` (`none`, `pending`, `approved`, `expired`, `used`). Never authorises anything. |
 | `list_store_drafts` | Your own drafts only. |
-| `update_store_draft` | Exactly one of a structured `patch` (preferred) or a plain `instruction` ("make the brownie box 650"). Bumps the revision. |
-| `add_products` | Add items (structured) and/or product images. Bumps the revision. |
+| `update_store_draft` | Exactly one of a structured `patch` (preferred) or a plain `instruction` ("make the brownie box 650"). Bumps the revision. A `set_item` / `add_items` price with `priceAssumed: true` is a typical price the agent chose because the seller's isn't known: "(sample price)" on the approval screen, "Sample price" on the store. A price without it is the seller's and clears the mark. |
+| `add_products` | Add items (structured, `priceAssumed` as above) and/or product images. Bumps the revision. |
 | `request_store_approval` | Returns `approval_url` and the revision it is for. Approves nothing. |
 | `confirm_store_draft` | `{ draft_id, revision }` → `store_id`, `store_url`. Works only after the owner approved that revision on the approval screen. Safe to repeat: same draft → same store. |
 | `discard_store_draft` | Discard a draft and delete its images. |

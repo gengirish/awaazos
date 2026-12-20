@@ -240,7 +240,7 @@ async function writeDemoStore(
       showOnline: true,
     });
     const row = await tx.menuItem.create({
-      data: { ...data, unit: item.unit ?? null },
+      data: { ...data, unit: item.unit ?? null, priceIsSample: item.sample_price === true },
       select: { id: true, name: true, priceInPaise: true },
     });
     menu.set(itemKey(item.name), row);

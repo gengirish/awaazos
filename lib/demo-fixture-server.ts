@@ -92,6 +92,8 @@ export async function applyDemoFixture(
   vendorId: string,
   f: DemoFixture,
   now: Date = new Date(),
+  /** The prices are suggestions, not the seller's: mark every item "Sample price" (lib/sample-price.ts). */
+  opts: { samplePrices?: boolean } = {},
 ): Promise<ApplyDemoFixtureResult> {
   return db.$transaction(
     async (tx) => {
@@ -156,6 +158,7 @@ export async function applyDemoFixture(
           imageUrl: item.imageUrl || null,
           isAvailable: true,
           showOnline: item.showOnline,
+          priceIsSample: opts.samplePrices === true,
         };
         const id = byName.get(item.name.toLowerCase());
         if (id) {
@@ -176,7 +179,10 @@ export async function applyDemoFixture(
             showOnline: item.showOnline,
             description: item.description,
           });
-          const row = await tx.menuItem.create({ data: { ...data, imageUrl: item.imageUrl || null }, select: { id: true } });
+          const row = await tx.menuItem.create({
+            data: { ...data, imageUrl: item.imageUrl || null, priceIsSample: fields.priceIsSample },
+            select: { id: true },
+          });
           idByName.set(item.name, row.id);
           itemsCreated++;
         }

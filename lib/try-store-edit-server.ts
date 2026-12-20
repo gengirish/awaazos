@@ -19,6 +19,7 @@ import { rupeesToPaise } from "@/lib/currency";
 import { DemoStoreError, keepableTryStoreWhere } from "@/lib/demo-store";
 import { prisma } from "@/lib/prisma";
 import { checkTryStoreName, isTryPrice, TRY_ACTOR } from "@/lib/try-store";
+import { REAL_PRICE } from "@/lib/sample-price";
 
 export type EditableTryItem = { id: string; name: string; priceInPaise: number; preorder: boolean };
 
@@ -115,7 +116,7 @@ export async function editTryStore(input: TryStoreEdit, now: Date = new Date()):
       for (const item of items) {
         const priceInPaise = rupeesToPaise(prices.get(item.id)!);
         if (priceInPaise === item.priceInPaise) continue;
-        await tx.menuItem.update({ where: { id: item.id, vendorId: vendor.id }, data: { priceInPaise } });
+        await tx.menuItem.update({ where: { id: item.id, vendorId: vendor.id }, data: { priceInPaise, ...REAL_PRICE } });
         await tx.dropItem.updateMany({
           where: { menuItemId: item.id, drop: { vendorId: vendor.id, status: "OPEN" } },
           data: { priceInPaise },

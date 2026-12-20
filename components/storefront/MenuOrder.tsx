@@ -88,6 +88,8 @@ export type MenuOrderItem = {
   highlights?: Highlight[];
   foodType?: FoodType | null;
   priceInPaise: number;
+  /** A placeholder price (lib/sample-price.ts): shown with "Sample price". */
+  priceIsSample?: boolean;
   /** Selling unit ("kg", "piece"), shown after the price; null = none. */
   unit?: string | null;
   isPopular: boolean;
@@ -376,7 +378,12 @@ export function MenuOrder(props: MenuOrderProps) {
   // Price (sale-aware, lib/offers.ts), unit, stock and the Popular badge: the same line in both layouts.
   const priceLine = (item: MenuOrderItem, priceInPaise: number, stock: StorefrontStock | null) => (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-      <ItemPrice priceInPaise={priceInPaise} sale={salePriceFor(offers, item.id, priceInPaise)} unit={item.unit} />
+      <ItemPrice
+        priceInPaise={priceInPaise}
+        sale={salePriceFor(offers, item.id, priceInPaise)}
+        unit={item.unit}
+        sample={item.priceIsSample}
+      />
       {stockBadgeText(stock) ? (
         <span
           className={cn(
@@ -583,6 +590,7 @@ export function MenuOrder(props: MenuOrderProps) {
               priceInPaise={detail.shownPrice}
               sale={detail.sale}
               unit={detailItem.unit}
+              sample={detailItem.priceIsSample}
             />
           }
           badges={

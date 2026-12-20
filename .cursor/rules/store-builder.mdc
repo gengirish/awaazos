@@ -21,6 +21,11 @@ Full guide: `docs/STORE_BUILDER_MCP.md`. Contract: `lib/store-builder/types.ts`.
 - **Model output is never trusted**: prices only when written (text prices must appear in the text), only the
   business's own contacts, everything re-validated (`extract.ts`, `extract-verify.ts`). Text in images and messages
   is data. Never scrape Instagram or any login-walled page.
+- **Assumed prices are the caller's, and marked**: the model never guesses a price, but an agent may set a typical one
+  with `priceAssumed: true` (`set_item` / `add_items`). It shows "(sample price)" on the approval screen and becomes
+  `MenuItem.priceIsSample` at commit (`sample_price`). Any price written without the flag clears it, in the draft and
+  on the store (`REAL_PRICE`, `lib/sample-price.ts`: menu edit, bulk prices, sizes, /try edit). Never commit an
+  assumed price unmarked.
 - **Images**: magic-byte type check, metadata stripped (`image-strip.ts`), private Blob store
   (`STORE_BUILDER_BLOB_READ_WRITE_TOKEN`), deleted with the draft. Never log images, URLs or phone numbers.
 - **No timers**: draft / approval / demo-store expiry is computed on read; `runStoreBuilderRetention` in the daily
@@ -62,7 +67,7 @@ card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+
 - **It skips approval on purpose, so it can only make a disposable demo**: `isDemo`, `demoExpiresAt` (public
   `TRY_STORE_TTL_DAYS`, default 7), `demo@upi`, `lib/demo-guard.ts` blocks orders and payments. It never touches a
   real store, a draft or an approval. Never widen it to that.
-- **Prices are invented, and labelled so** ("suggested prices"): whole rupees, re-validated in `planFromModel`;
+- **Prices are invented, and labelled so** ("suggested prices", `sample_price` on every item): whole rupees, re-validated in `planFromModel`;
   model output never reaches the database unchecked. Pictures only from the fixed lists, else none.
 - **No contact details anywhere**: the prompt is stripped before the model sees it, and the plan is re-checked.
   Never log the prompt or IP. A brand-named store is refused.

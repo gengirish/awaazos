@@ -14,6 +14,7 @@ import { deduplicateSlug, generateSlug } from "@/lib/menu-suggestions";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
 import { menuItemUpdateSchema, normaliseMenuDescription, parseAliasesCsv, parseTagsCsv } from "@/lib/zod-menu";
+import { REAL_PRICE } from "@/lib/sample-price";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,6 +68,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     }
     if (body.priceInRupees !== undefined) {
       data.priceInPaise = rupeesToPaise(body.priceInRupees);
+      Object.assign(data, REAL_PRICE);
     }
     if (body.aliasesCsv !== undefined) data.aliases = parseAliasesCsv(body.aliasesCsv);
     if (body.tagsCsv !== undefined) data.tags = parseTagsCsv(body.tagsCsv);

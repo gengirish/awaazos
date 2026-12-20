@@ -10,6 +10,7 @@ import { itemVariantsSchema } from "@/lib/item-variants-schema";
 import { withVariants } from "@/lib/menu-stock-server";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
+import { REAL_PRICE } from "@/lib/sample-price";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -102,6 +103,11 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
         } else {
           await tx.itemVariant.create({ data: { vendorId, menuItemId, ...fields } });
         }
+      }
+
+      // Sizes priced by the seller make the item's prices theirs (lib/sample-price.ts).
+      if (body.variants.some((v) => v.priceInRupees != null)) {
+        await tx.menuItem.updateMany({ where: { id: menuItemId, vendorId, priceIsSample: true }, data: REAL_PRICE });
       }
 
       // The item is counted by variant now (rule 4).
