@@ -8,7 +8,7 @@ import { placeMenuOrder } from "@/lib/menu-orders";
 import { orderChannelFor } from "@/lib/order-channel";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 import { alertSellerOrderCapInBackground, alertSellerStoreLockedInBackground } from "@/lib/trial-alerts-server";
 import { storefrontMenuOrderSchema } from "@/lib/zod-drops";
 
@@ -85,7 +85,7 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
             menuSlots: true,
             deliveryAreas: true,
             // Only checked for presence; none of this is returned or passed on.
-            ...RAZORPAY_CRED_SELECT,
+            ...ONLINE_CRED_SELECT,
           },
         },
       },

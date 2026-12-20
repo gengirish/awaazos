@@ -144,6 +144,8 @@ export type SupportSettingsInput = {
     razorpayKeys: boolean;
     razorpayConnected: boolean;
     razorpayNeedsReconnect: boolean;
+    cashfreeConnected?: boolean;
+    cashfreeNeedsReconnect?: boolean;
     whatsappNumberSet: boolean;
     instagramSet: boolean;
     communityLinkSet: boolean;
@@ -176,6 +178,11 @@ export function supportSettingsGroups(
     : f.razorpayKeys
       ? "Keys saved"
       : "Not set up";
+  const cashfree = f.cashfreeConnected
+    ? f.cashfreeNeedsReconnect
+      ? "Connected, needs reconnecting"
+      : "Connected"
+    : "Not set up";
   if (!s) {
     return [{ title: "Settings", rows: [["Saved settings", "None yet"]] }];
   }
@@ -210,6 +217,7 @@ export function supportSettingsGroups(
         ["UPI ID saved", yesNo(f.upiSet)],
         ["Pay on delivery", onOff(s.acceptPayOnDelivery)],
         ["Razorpay", razorpay],
+        ["Cashfree", cashfree],
       ],
     },
     {

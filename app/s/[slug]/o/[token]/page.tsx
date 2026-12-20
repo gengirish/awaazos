@@ -55,7 +55,8 @@ import { loadOrderableNow } from "@/lib/order-again-server";
 import { paymentProofEnabled } from "@/lib/payment-proof";
 import { PAY_NOW_PARAM } from "@/lib/storefront-direct-pay";
 import { prisma } from "@/lib/prisma";
-import { appBaseUrl, isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { ONLINE_CRED_SELECT, onlineGateway } from "@/lib/online-payment";
+import { appBaseUrl } from "@/lib/storefront-razorpay";
 import { qrPngDataUrl, qrSvgDataUrl } from "@/lib/qr";
 import { buildUpiDeepLink } from "@/lib/upi";
 import { cn } from "@/lib/utils";
@@ -91,9 +92,9 @@ export const runtime = "nodejs";
  * `OrderLinkActions` remembers the order on the device (token, bill number and
  * time only) and shares the order link.
  *
- * When the store has connected its own Razorpay account, "Pay online" is the
+ * When the store has connected its own Razorpay or Cashfree account, "Pay online" is the
  * only option shown; the UPI intent/QR and "Payment done?" wait in `OnlinePayFlow`
- * until Razorpay fails or the buyer asks for them after closing its window. `?pay=1`,
+ * until the gateway fails or the buyer asks for them after closing its window. `?pay=1`,
  * set by checkout, opens Razorpay on arrival. The buyer's own name and phone are handed to that button
  * only to prefill Razorpay Checkout. Razorpay
  * credentials are selected for presence checks only — never rendered or passed
@@ -143,6 +144,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
       paymentRejectedAt: true,
       paymentProofUrl: true,
       razorpayPaymentId: true,
+      cashfreePaymentId: true,
       fulfilmentStatus: true,
       fulfilmentType: true,
       outForDeliveryAt: true,
@@ -186,7 +188,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
               whatsappCommunityUrl: true,
               fssaiNumber: true,
               menuPickupNote: true,
-              ...RAZORPAY_CRED_SELECT,
+              ...ONLINE_CRED_SELECT,
             },
           },
         },
@@ -367,7 +369,8 @@ export default async function StorefrontOrderPage(props: {
   const minsLeft = awaitingUpi ? holdMinutesLeft(order.createdAt, PENDING_HOLD_MINUTES, now) : 0;
   // A clock time, not a countdown: it stays right while the page sits open.
   const payBy = formatIstTime(new Date(order.createdAt.getTime() + PENDING_HOLD_MINUTES * 60_000));
-  const payOnline = awaitingUpi && minsLeft > 0 && isOnlinePaymentEnabled(vendor, vendor.settings, now);
+  const gateway = awaitingUpi && minsLeft > 0 ? onlineGateway(vendor, vendor.settings, now) : null;
+  const payOnline = gateway !== null;
 
   // The WhatsApp text is read later, so it keeps the date; the page says "Today" / "Tomorrow".
   // A menu order's window is the slot the buyer picked (lib/menu-slots.ts), if the store has slots.
@@ -411,7 +414,7 @@ export default async function StorefrontOrderPage(props: {
 
   const payOnDelivery = order.paymentMethod === "CASH";
   // Read as a boolean only; the payment id is never rendered.
-  const paidOnline = order.razorpayPaymentId !== null;
+  const paidOnline = order.razorpayPaymentId !== null || order.cashfreePaymentId !== null;
   const isPickup = order.fulfilmentType === "PICKUP";
   const confirmed = order.fulfilmentStatus === "CONFIRMED";
   const handedOver = order.fulfilmentStatus === "DELIVERED";
@@ -664,6 +667,7 @@ export default async function StorefrontOrderPage(props: {
           <div className="rounded-2xl border border-primary/25 bg-background text-center shadow-xs">
             {payOnline ? (
               <OnlinePayFlow
+                gateway={gateway}
                 slug={slug}
                 token={params.token}
                 amountLabel={formatINR(order.totalPaise)}

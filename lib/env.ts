@@ -38,6 +38,16 @@ const envSchema = z.object({
   RAZORPAY_OAUTH_MODE: z.string().optional(),
   // Secret of the app-level webhook (/api/webhooks/razorpay-partner).
   RAZORPAY_PARTNER_WEBHOOK_SECRET: z.string().optional(),
+  // Cashfree partner OAuth ("Connect Cashfree", lib/cashfree-oauth.ts). All optional:
+  // the button shows only when the API key and the OAuth client id + secret are set.
+  CASHFREE_PARTNER_API_KEY: z.string().optional(),
+  CASHFREE_OAUTH_CLIENT_ID: z.string().optional(),
+  CASHFREE_OAUTH_CLIENT_SECRET: z.string().optional(),
+  // "sandbox" | "production", checked lazily; anything but "production" is sandbox.
+  CASHFREE_MODE: z.string().optional(),
+  // Key that signs the partner webhook (/api/webhooks/cashfree-partner). Unset = the
+  // partner API key, which is what Cashfree's docs say signs partner webhooks.
+  CASHFREE_PARTNER_WEBHOOK_SECRET: z.string().optional(),
   // Web Push (lib/push.ts). Generate once: `npx web-push generate-vapid-keys`.
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),

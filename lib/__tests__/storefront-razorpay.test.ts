@@ -17,13 +17,13 @@ import {
   createRazorpayOrder,
   fetchRazorpayOrder,
   hasStoredRazorpayCreds,
-  isOnlinePaymentEnabled,
   RAZORPAY_KEY_ID_PATTERN,
   RazorpayApiError,
   validateKeys,
   verifyCheckoutSignature,
   verifyWebhookSignature,
 } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled } from "@/lib/online-payment";
 
 const hmac = (secret: string, data: string) => crypto.createHmac("sha256", secret).update(data).digest("hex");
 

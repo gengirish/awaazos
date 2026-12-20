@@ -24,7 +24,9 @@ export type SettingsSnapshot = {
   upiId: string | null;
   acceptPayOnDelivery: boolean;
   razorpayConfigured: boolean;
-  /** `isOnlinePaymentEnabled`: Razorpay can take a payment right now, which needs no UPI ID. */
+  /** A Connect Cashfree link is saved (lib/storefront-cashfree.ts). */
+  cashfreeConfigured?: boolean;
+  /** `isOnlinePaymentEnabled`: Razorpay or Cashfree can take a payment right now, which needs no UPI ID. */
   onlinePayment?: boolean;
   voiceLang: string;
   plan: Plan;
@@ -117,12 +119,15 @@ export function referStatus(s: { signedUp: number; monthsRedeemed: number; month
 }
 
 export function paymentsStatus(
-  s: Pick<SettingsSnapshot, "upiId" | "acceptPayOnDelivery" | "razorpayConfigured" | "onlinePayment">,
+  s: Pick<SettingsSnapshot, "upiId" | "acceptPayOnDelivery" | "razorpayConfigured" | "cashfreeConfigured" | "onlinePayment">,
 ): SectionStatus {
   const parts: StatusPart[] = [
     { label: "UPI", on: Boolean(s.upiId?.trim()) },
     { label: "Pay on delivery", on: s.acceptPayOnDelivery },
-    { label: "Razorpay", on: s.razorpayConfigured },
+    // A store has one online gateway: name Cashfree only once it is the one linked.
+    s.cashfreeConfigured && !s.razorpayConfigured
+      ? { label: "Cashfree", on: true }
+      : { label: "Razorpay", on: s.razorpayConfigured },
   ];
   return {
     text: parts.map((p) => `${p.label} ${p.on ? "on" : "off"}`).join(" · "),

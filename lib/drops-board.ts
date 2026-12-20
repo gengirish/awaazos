@@ -18,7 +18,8 @@ import type {
 } from "@prisma/client";
 
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
-import { issueOffersRefund, type PaymentIssue, REFUND_FROM_RAZORPAY_LABEL } from "@/lib/payment-issue";
+import type { OnlineGateway } from "@/lib/online-gateway";
+import { issueOffersRefund, type PaymentIssue, refundFromLabel } from "@/lib/payment-issue";
 import { formatFulfilmentWindow } from "@/lib/drops-time";
 import type { OrderLineProduct } from "@/lib/order-line-product";
 import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
@@ -70,8 +71,13 @@ export type BoardOrder = {
   upiRef: string | null;
   /** Buyer attached a payment screenshot (lib/payment-proof.ts); absent = no. */
   hasPaymentProof?: boolean;
-  /** Razorpay took this payment. Only whether it did: the payment id stays on the server. */
+  /** Razorpay or Cashfree took this payment. Only whether it did: the payment id stays on the server. */
   paidOnline?: boolean;
+  /**
+   * The gateway this order's online money is with: the one that took the payment (or the
+   * flagged one), else the store's. Names it in refund and issue copy; null = no online pay.
+   */
+  onlineGateway?: OnlineGateway | null;
   subtotalPaise: number;
   /** Offer discount on this order (lib/offers.ts); absent or 0 when none. */
   discountPaise?: number;
@@ -102,11 +108,14 @@ export type BoardOrder = {
   buyerReceivedAt?: string | null;
   /** The buyer's rating of this order; staff-only, the comment included. */
   feedback?: { rating: number; comment: string | null } | null;
-  /** A Razorpay payment waiting for the seller's answer (lib/payment-issue.ts); absent or null = none. */
+  /** An online payment waiting for the seller's answer (lib/payment-issue.ts); absent or null = none. */
   paymentIssue?: PaymentIssue | null;
-  /** Paid through Razorpay, so cancelling refunds it there. Never the payment id itself. */
+  /** Paid through Razorpay or Cashfree, so cancelling refunds it there. Never the payment id itself. */
   refundableOnline?: boolean;
-  /** Cancelled, Razorpay paid it and we sent no refund: the seller refunds from Razorpay (`refundLeftToSeller`). */
+  /**
+   * Cancelled, a gateway paid it and we sent no refund: the seller refunds it from that
+   * gateway (`refundLeftToSeller`; the name is from when Razorpay was the only one).
+   */
   refundFromRazorpay?: boolean;
   displayState: OrderDisplayState;
   holdsStock: boolean;
@@ -929,9 +938,12 @@ export function paymentBadge(o: {
   paidOnline?: boolean;
   bucket?: BoardBucket;
   refundFromRazorpay?: boolean;
+  onlineGateway?: OnlineGateway | null;
 }): { kind: PaymentBadgeKind; label: string } | null {
   // Money the customer is still owed, so the cancelled card says so (never "Refunded").
-  if (o.displayState === "CANCELLED" && o.refundFromRazorpay) return { kind: "due", label: REFUND_FROM_RAZORPAY_LABEL };
+  if (o.displayState === "CANCELLED" && o.refundFromRazorpay) {
+    return { kind: "due", label: refundFromLabel(o.onlineGateway) };
+  }
   if (o.displayState === "CANCELLED" || o.displayState === "EXPIRED") return null;
   if (o.paymentStatus === "PAID") return { kind: "paid", label: o.paidOnline ? "Paid online" : "Paid" };
   if (o.bucket === "awaiting_online") return null;

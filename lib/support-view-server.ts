@@ -202,6 +202,8 @@ export type SupportSettingsFlags = {
   razorpayConnected: boolean;
   /** Connected, but the refresh token ran out: the seller must reconnect. */
   razorpayNeedsReconnect: boolean;
+  cashfreeConnected: boolean;
+  cashfreeNeedsReconnect: boolean;
   whatsappNumberSet: boolean;
   instagramSet: boolean;
   communityLinkSet: boolean;
@@ -218,11 +220,12 @@ type FlagRow = {
 
 /**
  * The store's switches, plus yes / no for what must not reach support as a
- * value (UPI ID, Razorpay keys and tokens, WhatsApp number, Instagram handle,
+ * value (UPI ID, Razorpay keys and tokens, Cashfree tokens, WhatsApp number, Instagram handle,
  * group link) and counts for the slot, area and rider lists (rider names and
  * phones stay put). Worked out in Postgres, so none of those values comes back.
  * The Razorpay tests mirror `hasStoredRazorpayKeys`, `hasOauthConnection` and
- * `hasLiveOauthConnection` in lib/storefront-razorpay.ts.
+ * `hasLiveOauthConnection` in lib/storefront-razorpay.ts; the Cashfree ones
+ * `hasCashfreeConnection` / `hasLiveCashfreeConnection` in lib/storefront-cashfree.ts.
  */
 export async function loadSupportSettings(vendorId: string): Promise<{
   settings: SupportSettingsRow | null;
@@ -241,6 +244,9 @@ export async function loadSupportSettings(vendorId: string): Promise<{
         (s."razorpayAccountId" IS NOT NULL AND s."razorpayAccessTokenEnc" IS NOT NULL
           AND s."razorpayRefreshTokenEnc" IS NOT NULL AND s."razorpayPublicToken" IS NOT NULL) AS "razorpayConnected",
         (s."razorpayRefreshExpiresAt" IS NULL OR s."razorpayRefreshExpiresAt" <= now()) AS "razorpayNeedsReconnect",
+        (s."cashfreeMerchantId" IS NOT NULL AND s."cashfreeAccessTokenEnc" IS NOT NULL
+          AND s."cashfreeRefreshTokenEnc" IS NOT NULL) AS "cashfreeConnected",
+        (s."cashfreeRefreshExpiresAt" IS NULL OR s."cashfreeRefreshExpiresAt" <= now()) AS "cashfreeNeedsReconnect",
         coalesce(s."whatsappNumber", '') <> '' AS "whatsappNumberSet",
         coalesce(s."instagramHandle", '') <> '' AS "instagramSet",
         coalesce(s."whatsappCommunityUrl", '') <> '' AS "communityLinkSet",
@@ -253,6 +259,7 @@ export async function loadSupportSettings(vendorId: string): Promise<{
   ]);
   const r = rows[0];
   const razorpayConnected = Boolean(r?.razorpayConnected);
+  const cashfreeConnected = Boolean(r?.cashfreeConnected);
   return {
     settings,
     flags: {
@@ -260,6 +267,8 @@ export async function loadSupportSettings(vendorId: string): Promise<{
       razorpayKeys: Boolean(r?.razorpayKeys),
       razorpayConnected,
       razorpayNeedsReconnect: razorpayConnected && Boolean(r?.razorpayNeedsReconnect),
+      cashfreeConnected,
+      cashfreeNeedsReconnect: cashfreeConnected && Boolean(r?.cashfreeNeedsReconnect),
       whatsappNumberSet: Boolean(r?.whatsappNumberSet),
       instagramSet: Boolean(r?.instagramSet),
       communityLinkSet: Boolean(r?.communityLinkSet),

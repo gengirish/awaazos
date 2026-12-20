@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { CashfreeConnectClient } from "@/components/settings/CashfreeConnectClient";
 import { PaymentMethodsClient } from "@/components/settings/PaymentMethodsClient";
 import { RazorpayKeysClient } from "@/components/settings/RazorpayKeysClient";
 import { SettingsCard, SettingsPageHeader } from "@/components/settings/SettingsChrome";
@@ -11,13 +12,14 @@ import { CONNECT_OUTCOME_RE } from "@/lib/razorpay-connect";
 import { getRazorpayIssue } from "@/lib/razorpay-issue";
 import { isRazorpayOauthConfigured, publicTokenMode } from "@/lib/razorpay-oauth";
 import { isSecretBoxConfigured } from "@/lib/secret-box";
+import { cashfreeConfig, isCashfreeConfigured } from "@/lib/cashfree-oauth";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
+import { hasCashfreeConnection, hasLiveCashfreeConnection } from "@/lib/storefront-cashfree";
 import {
   hasLiveOauthConnection,
   hasOauthConnection,
   hasStoredRazorpayKeys,
-  isOnlinePaymentEnabled,
   appBaseUrl,
-  RAZORPAY_CRED_SELECT,
   vendorWebhookUrl,
 } from "@/lib/storefront-razorpay";
 
@@ -28,25 +30,36 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: `Payments · Settings · ${BRAND_NAME}` };
 
-export default async function PaymentsSettingsPage(props: { searchParams: Promise<{ razorpay?: string | string[] }> }) {
+export default async function PaymentsSettingsPage(props: {
+  searchParams: Promise<{ razorpay?: string | string[]; cashfree?: string | string[] }>;
+}) {
   const { vendor, isOwner, storeKind } = await requireSettingsContext();
-  const rawOutcome = (await props.searchParams).razorpay;
-  const outcome = typeof rawOutcome === "string" && CONNECT_OUTCOME_RE.test(rawOutcome) ? rawOutcome : null;
+  const params = await props.searchParams;
+  const outcomeOf = (raw: string | string[] | undefined) =>
+    typeof raw === "string" && CONNECT_OUTCOME_RE.test(raw) ? raw : null;
+  const outcome = outcomeOf(params.razorpay);
+  const cashfreeOutcome = outcomeOf(params.cashfree);
 
   const settings = await prisma.vendorSettings.findUnique({
     where: { vendorId: vendor.id },
     select: {
       acceptPayOnDelivery: true,
       // Presence only — the encrypted secrets and tokens never leave this server component.
-      ...RAZORPAY_CRED_SELECT,
+      ...ONLINE_CRED_SELECT,
     },
   });
 
   const oauth = hasOauthConnection(settings);
   const keys = hasStoredRazorpayKeys(settings);
   const method = oauth ? "oauth" : keys ? "keys" : null;
-  // Only worth a KV read when there is a connection Razorpay could have refused.
-  const issue = method ? await getRazorpayIssue(vendor.id) : null;
+  const cashfree = hasCashfreeConnection(settings);
+  const cfMode = settings?.cashfreeMode === "production" || settings?.cashfreeMode === "sandbox" ? settings.cashfreeMode : null;
+  const cfg = cashfreeConfig();
+  // Only worth a KV read when there is a connection a gateway could have refused.
+  const anyIssue = method || cashfree ? await getRazorpayIssue(vendor.id) : null;
+  const issueGateway = anyIssue?.gateway ?? "razorpay";
+  const issue = anyIssue && issueGateway === "razorpay" ? anyIssue : null;
+  const cashfreeIssue = anyIssue && issueGateway === "cashfree" ? anyIssue : null;
   const razorpayKeyIdLast4 = method === "keys" && settings?.razorpayKeyId ? settings.razorpayKeyId.slice(-4) : null;
 
   return (
@@ -85,6 +98,27 @@ export default async function PaymentsSettingsPage(props: { searchParams: Promis
             storeSlug={vendor.slug}
           />
         </SettingsCard>
+        {isCashfreeConfigured() || cashfree ? (
+          <SettingsCard
+            title="Online payments (Cashfree)"
+            description="Or let customers pay online into your own Cashfree account. A store uses one of the two."
+          >
+            <CashfreeConnectClient
+              storeKind={storeKind}
+              connected={cashfree}
+              merchantId={cashfree ? settings?.cashfreeMerchantId ?? null : null}
+              mode={cfMode}
+              needsReconnect={cashfree && (!hasLiveCashfreeConnection(settings) || (cfg !== null && cfMode !== cfg.mode))}
+              available={isCashfreeConfigured()}
+              razorpayConnected={method !== null}
+              outcome={cashfreeOutcome}
+              issue={cashfreeIssue ? { kind: cashfreeIssue.kind, at: formatIstDateTime(cashfreeIssue.at) } : null}
+              planEligible={PLAN_LIMITS[vendor.plan].razorpayLinks}
+              encryptionConfigured={isSecretBoxConfigured()}
+              isOwner={isOwner}
+            />
+          </SettingsCard>
+        ) : null}
       </div>
     </>
   );

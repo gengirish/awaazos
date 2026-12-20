@@ -23,9 +23,9 @@ import {
 } from "@/lib/drops";
 import { BOARD_MAX_ORDERS, menuBoardWindowStart } from "@/lib/menu-orders-board";
 import { orderLineProduct } from "@/lib/order-line-product";
-import { parsePaymentIssue, refundLeftToSeller } from "@/lib/payment-issue";
+import { gatewayOfPaymentKey, paidOnlineVia, parsePaymentIssue, refundLeftToSeller } from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
-import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/storefront-razorpay";
+import { onlineGateway, ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/online-payment";
 
 export const boardOrderSelect = {
   id: true,
@@ -46,7 +46,11 @@ export const boardOrderSelect = {
   paymentProofUrl: true,
   razorpayPaymentId: true,
   razorpayRefundId: true,
+  cashfreeOrderId: true,
+  cashfreePaymentId: true,
+  cashfreeRefundId: true,
   paymentIssue: true,
+  paymentIssuePaymentId: true,
   subtotalPaise: true,
   discountPaise: true,
   offerName: true,
@@ -113,7 +117,11 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
     upiRef: row.upiRef,
     // The URL stays on the server; staff open it via /api/storefront-orders/[id]/payment-proof.
     hasPaymentProof: row.paymentProofUrl !== null,
-    paidOnline: row.razorpayPaymentId !== null,
+    paidOnline: paidOnlineVia(row) !== null,
+    onlineGateway:
+      paidOnlineVia(row) ??
+      (paymentIssue ? gatewayOfPaymentKey(row.paymentIssuePaymentId) : null) ??
+      onlineGateway(row.vendor, row.vendor.settings, now),
     subtotalPaise: row.subtotalPaise,
     discountPaise: row.discountPaise,
     offerName: row.offerName,
@@ -133,7 +141,7 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
     buyerReceivedAt: row.buyerReceivedAt?.toISOString() ?? null,
     feedback: row.feedback,
     paymentIssue,
-    refundableOnline: row.paymentStatus === "PAID" && row.razorpayPaymentId !== null,
+    refundableOnline: row.paymentStatus === "PAID" && paidOnlineVia(row) !== null,
     refundFromRazorpay: refundLeftToSeller(row),
     displayState,
     holdsStock: orderHoldsStock(row, now),
