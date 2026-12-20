@@ -1,7 +1,7 @@
 /**
- * What a captured Razorpay payment does to an order, once its signature, amount
- * and notes checked out. The one path for the verify route and both webhooks, so
- * they can't disagree. Rules: lib/payment-issue.ts.
+ * What a captured online payment (the store's Razorpay or Cashfree) does to an
+ * order, once the gateway's record checked out. The one path for every verify
+ * route and webhook, so they can't disagree. Rules: lib/payment-issue.ts.
  *
  * Normally that is `markOrderPaid`. The three ways it goes wrong stay on the order
  * for the seller to answer. Everything is decided inside one transaction under the
@@ -21,7 +21,7 @@ import {
   stockLeftByVariant,
   type TrackedItem,
 } from "@/lib/inventory-server";
-import { issueForUnappliedCapture, type PaymentIssue } from "@/lib/payment-issue";
+import { cashfreePaymentKey, issueForUnappliedCapture, type PaymentIssue } from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
 import { notifyVendorInBackground, paymentIssuePayload } from "@/lib/push";
 
@@ -67,6 +67,11 @@ async function trackedStockIsOversold(
   return left.some((n) => n < 0);
 }
 
+/** The payment a gateway reported, as `markOrderPaid` records it. */
+export type OnlineCapture =
+  | { gateway: "razorpay"; razorpayOrderId: string; razorpayPaymentId: string | null }
+  | { gateway: "cashfree"; cashfreeOrderId: string; cashfreePaymentId: string | null };
+
 export async function applyRazorpayCapture(args: {
   vendorId: string;
   transactionId: string;
@@ -74,8 +79,30 @@ export async function applyRazorpayCapture(args: {
   razorpayPaymentId: string | null;
   now?: Date;
 }): Promise<CaptureResult> {
-  const { vendorId, transactionId, razorpayOrderId, razorpayPaymentId } = args;
+  const { razorpayOrderId, razorpayPaymentId, ...rest } = args;
+  return applyOnlineCapture({ ...rest, capture: { gateway: "razorpay", razorpayOrderId, razorpayPaymentId } });
+}
+
+export async function applyOnlineCapture(args: {
+  vendorId: string;
+  transactionId: string;
+  capture: OnlineCapture;
+  now?: Date;
+}): Promise<CaptureResult> {
+  const { vendorId, transactionId, capture } = args;
   const now = args.now ?? new Date();
+  // What markOrderPaid stores, and the key this payment is told apart by (lib/payment-issue.ts).
+  const paidFields =
+    capture.gateway === "razorpay"
+      ? { razorpayOrderId: capture.razorpayOrderId, razorpayPaymentId: capture.razorpayPaymentId }
+      : {
+          cashfreeOrderId: capture.cashfreeOrderId,
+          // A paid Cashfree order is always marked by a payment id: Cashfree's, or the
+          // order id while Cashfree hasn't listed the payment yet (one payment per order).
+          cashfreePaymentId: capture.cashfreePaymentId ?? capture.cashfreeOrderId,
+        };
+  const paymentKey =
+    capture.gateway === "razorpay" ? capture.razorpayPaymentId : cashfreePaymentKey(capture.cashfreeOrderId);
   const where = { id: transactionId, vendorId, source: "STOREFRONT" as const };
 
   const { result, notify } = await prisma.$transaction(async (tx) => {
@@ -99,6 +126,8 @@ export async function applyRazorpayCapture(args: {
         upiRef: true,
         paymentClaimedAt: true,
         razorpayPaymentId: true,
+        cashfreeOrderId: true,
+        cashfreePaymentId: true,
         paymentIssue: true,
         paymentIssuePaymentId: true,
         orderItems: { select: { dropItemId: true, menuItemId: true, variantId: true } },
@@ -122,7 +151,7 @@ export async function applyRazorpayCapture(args: {
       );
     }
 
-    const marked = await markOrderPaid(tx, { vendorId, transactionId, razorpayOrderId, razorpayPaymentId, now });
+    const marked = await markOrderPaid(tx, { vendorId, transactionId, ...paidFields, now });
 
     let issue: PaymentIssue | null = null;
     if (marked) {
@@ -136,7 +165,7 @@ export async function applyRazorpayCapture(args: {
         issue = "paid_late_oversold";
       }
     } else {
-      issue = issueForUnappliedCapture(order, razorpayPaymentId);
+      issue = issueForUnappliedCapture(order, paymentKey);
     }
     if (!issue) return { result: { marked, issue: null }, notify: null };
 
@@ -145,9 +174,9 @@ export async function applyRazorpayCapture(args: {
         ...where,
         paymentIssue: null,
         // NULL never matches `not`, so say it out loud.
-        OR: [{ paymentIssuePaymentId: null }, { paymentIssuePaymentId: { not: razorpayPaymentId ?? "" } }],
+        OR: [{ paymentIssuePaymentId: null }, { paymentIssuePaymentId: { not: paymentKey ?? "" } }],
       },
-      data: { paymentIssue: issue, paymentIssuePaymentId: razorpayPaymentId, paymentIssueAt: now },
+      data: { paymentIssue: issue, paymentIssuePaymentId: paymentKey, paymentIssueAt: now },
     });
     if (recorded.count === 0) return { result: { marked, issue: null }, notify: null };
     return {
@@ -157,7 +186,9 @@ export async function applyRazorpayCapture(args: {
   });
 
   if (notify) {
-    console.warn(JSON.stringify({ event: "storefront_rzp_payment_issue", vendorId, transactionId, issue: notify.issue }));
+    console.warn(
+      JSON.stringify({ event: "storefront_online_payment_issue", gateway: capture.gateway, vendorId, transactionId, issue: notify.issue }),
+    );
     void bumpOrderSignal(vendorId);
     notifyVendorInBackground(vendorId, paymentIssuePayload(notify));
   }

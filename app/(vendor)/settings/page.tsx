@@ -34,7 +34,9 @@ import { formatIstDateTime } from "@/lib/datetime";
 import { liveSupportGrant } from "@/lib/support-access-server";
 import { loadReferralSummary } from "@/lib/referral-server";
 import { fillVocabulary } from "@/lib/store-vocabulary";
-import { hasStoredRazorpayCreds, isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
+import { hasCashfreeConnection } from "@/lib/storefront-cashfree";
+import { hasStoredRazorpayCreds } from "@/lib/storefront-razorpay";
 
 import { SupportContactList } from "@/components/help/SupportContactList";
 import { DeleteAccountButton } from "@/components/settings/DeleteAccountButton";
@@ -103,7 +105,7 @@ export default async function SettingsHubPage() {
         receiptPaper: true,
         autoPrintReceipt: true,
         // Presence only — the encrypted secrets never leave this server component.
-        ...RAZORPAY_CRED_SELECT,
+        ...ONLINE_CRED_SELECT,
       },
     }),
     prisma.menuItem.count({ where: { vendorId: vendor.id, isAvailable: true, archivedAt: null } }),
@@ -129,6 +131,7 @@ export default async function SettingsHubPage() {
     acceptPayOnDelivery: settings?.acceptPayOnDelivery ?? true,
     fssaiNumber: settings?.fssaiNumber ?? null,
     razorpayConfigured: hasStoredRazorpayCreds(settings),
+    cashfreeConfigured: hasCashfreeConnection(settings),
     onlinePayment: isOnlinePaymentEnabled(vendor, settings),
     voiceLang: settings?.voiceLang ?? "en-IN",
     plan: vendor.plan,

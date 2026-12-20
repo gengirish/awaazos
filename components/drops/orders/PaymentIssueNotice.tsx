@@ -6,23 +6,25 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
+import type { OnlineGateway } from "@/lib/online-gateway";
 import { formatINR } from "@/lib/currency";
 import {
   issueOffersRefund,
   paymentIssueCopy,
   REFUND_MANAGER_ONLY,
-  REFUND_TERMS,
   refundFailedMessage,
+  refundTerms,
   type PaymentIssue,
 } from "@/lib/payment-issue";
 
 /**
- * A Razorpay payment that needs the seller's answer (lib/payment-issue.ts), on its
+ * An online payment (Razorpay or Cashfree) that needs the seller's answer (lib/payment-issue.ts), on its
  * order card. A cashier reads what happened and who can sort it out; nothing here
  * acts for them. Rendered only for an open issue, so it goes once it is answered.
  */
 export function PaymentIssueNotice({
   issue,
+  gateway,
   billNumber,
   totalPaise,
   canRefund,
@@ -34,6 +36,8 @@ export function PaymentIssueNotice({
   onCancelAndRefund,
 }: {
   issue: PaymentIssue;
+  /** The gateway with the money; names it in the copy. */
+  gateway?: OnlineGateway | null;
   billNumber: string;
   totalPaise: number;
   canRefund: boolean;
@@ -41,7 +45,7 @@ export function PaymentIssueNotice({
   canCancel: boolean;
   busy: boolean;
   pendingAction: "refund_payment_issue" | "keep_payment_issue" | null;
-  /** Resolves to the failure reason when Razorpay didn't take the refund. */
+  /** Resolves to the failure reason when the gateway didn't take the refund. */
   onRefund: () => Promise<string | null>;
   onKeep: () => void;
   onCancelAndRefund: () => void;
@@ -49,7 +53,7 @@ export function PaymentIssueNotice({
   const [confirmRefund, setConfirmRefund] = useState(false);
   const [refundFailed, setRefundFailed] = useState<string | null>(null);
   const amount = formatINR(totalPaise);
-  const copy = paymentIssueCopy(issue, amount);
+  const copy = paymentIssueCopy(issue, amount, gateway);
 
   return (
     <Notice icon className="mt-3" data-testid="payment-issue">
@@ -57,7 +61,7 @@ export function PaymentIssueNotice({
       <p className="mt-1">{copy.body}</p>
       {refundFailed && (
         <p role="alert" className="mt-2 font-semibold">
-          {refundFailedMessage(refundFailed)}
+          {refundFailedMessage(refundFailed, gateway)}
         </p>
       )}
       {canRefund ? (
@@ -113,7 +117,7 @@ export function PaymentIssueNotice({
         open={confirmRefund}
         onOpenChange={setConfirmRefund}
         title={`Refund ${amount}?`}
-        description={`${billNumber}. ${REFUND_TERMS}`}
+        description={`${billNumber}. ${refundTerms(gateway)}`}
         confirmLabel={`Refund ${amount}`}
         cancelLabel="Go back"
         destructive={false}

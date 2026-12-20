@@ -41,6 +41,8 @@ import { HOME_PATH } from "@/lib/home";
 import { isCommitEnter } from "@/lib/ime-enter";
 import { formatIndianMobile } from "@/lib/phone";
 import { MENU_CHANGED_EVENT } from "@/lib/menu-events";
+import { cashfreeConnectHref, cashfreeOutcomeMessage } from "@/lib/cashfree-connect";
+import { ONLINE_GATEWAY_NAME, type OnlineGateway } from "@/lib/online-gateway";
 import { connectOutcomeMessage, razorpayConnectHref } from "@/lib/razorpay-connect";
 import { STALL_TYPE_OTHER_MAX, STALL_TYPE_OTHER_MESSAGE, stallTypeOtherSchema } from "@/lib/stall-type";
 import { storeVocabulary } from "@/lib/store-vocabulary";
@@ -92,8 +94,14 @@ export type RazorpayStep = {
   connected: boolean;
   /** Connect Razorpay is switched on for AwaazOS and the store's plan includes it. */
   canConnect: boolean;
-  /** `?razorpay=` after the Connect flow sent the seller back here. */
+  /** `?razorpay=` (or `?cashfree=`) after a Connect flow sent the seller back here. */
   outcome: string | null;
+  /** Which Connect flow `outcome` came from; absent = Razorpay. */
+  outcomeGateway?: OnlineGateway;
+  /** The gateway that takes payments when `connected`; absent = Razorpay. */
+  gateway?: OnlineGateway | null;
+  /** Connect Cashfree is switched on and the store's plan includes it. */
+  canConnectCashfree?: boolean;
 };
 
 // The UPI QR picture upload, loaded only once the UPI box is ticked: it shares the
@@ -236,7 +244,7 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
   /** What the server holds, so clearing a saved value is sent and an untouched blank is not. */
   const [savedUpiId, setSavedUpiId] = useState("");
   const [payOnDelivery, setPayOnDelivery] = useState(false);
-  const [leavingForRazorpay, setLeavingForRazorpay] = useState(false);
+  const [leavingFor, setLeavingFor] = useState<OnlineGateway | null>(null);
 
   const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
   const [drafts, setDrafts] = useState<ItemDraft[]>(() => [blankDraft()]);
@@ -510,17 +518,17 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
     return true;
   }
 
-  /** Keep what is ticked, then leave for Razorpay; it sends the seller back to this step. */
-  async function connectRazorpay() {
-    if (saving || leavingForRazorpay) return;
+  /** Keep what is ticked, then leave for the gateway; it sends the seller back to this step. */
+  async function connectGateway(gateway: OnlineGateway) {
+    if (saving || leavingFor) return;
     setSaving(true);
     setFormError(null);
     if (!(await savePayment({ requireMethod: false }))) {
       setSaving(false);
       return;
     }
-    setLeavingForRazorpay(true);
-    window.location.assign(razorpayConnectHref("onboarding"));
+    setLeavingFor(gateway);
+    window.location.assign(gateway === "cashfree" ? cashfreeConnectHref("onboarding") : razorpayConnectHref("onboarding"));
   }
 
   async function saveItems(): Promise<boolean> {
@@ -796,7 +804,12 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
 
   const current = ONBOARDING_STEPS[step - 1]!;
   const lastStep = step === STEP_COUNT;
-  const outcomeMsg = razorpay.outcome ? connectOutcomeMessage(razorpay.outcome) : null;
+  const outcomeMsg = razorpay.outcome
+    ? razorpay.outcomeGateway === "cashfree"
+      ? cashfreeOutcomeMessage(razorpay.outcome)
+      : connectOutcomeMessage(razorpay.outcome)
+    : null;
+  const connectedName = ONLINE_GATEWAY_NAME[razorpay.gateway ?? "razorpay"];
 
   return (
     <main id="main" className="mx-auto flex min-h-screen max-w-lg flex-col gap-6 p-4 pb-12 pt-8">
@@ -996,24 +1009,41 @@ export function OnboardingForm({ razorpay }: { razorpay: RazorpayStep }) {
                 <div className="flex items-start gap-3 rounded-lg border p-3">
                   <Check className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
                   <span>
-                    <span className="block font-medium">Pay online: Razorpay connected</span>
+                    <span className="block font-medium">Pay online: {connectedName} connected</span>
                     <span className="block text-sm text-muted-foreground">
-                      Customers can pay by card, UPI or netbanking, into your own Razorpay account.
+                      Customers can pay by card, UPI or netbanking, into your own {connectedName} account.
                     </span>
                   </span>
                 </div>
-              ) : razorpay.canConnect ? (
+              ) : razorpay.canConnect || razorpay.canConnectCashfree ? (
                 <div className="space-y-3 rounded-lg border p-3">
                   <p>
-                    <span className="block font-medium">Pay online (Razorpay)</span>
+                    <span className="block font-medium">
+                      Pay online (
+                      {razorpay.canConnect && razorpay.canConnectCashfree
+                        ? "Razorpay or Cashfree"
+                        : razorpay.canConnect
+                          ? "Razorpay"
+                          : "Cashfree"}
+                      )
+                    </span>
                     <span className="block text-sm text-muted-foreground">
-                      Card, UPI and netbanking, paid into your own Razorpay account. You&apos;ll come back to this
-                      step afterwards.
+                      Card, UPI and netbanking, paid into your own account. You&apos;ll come back to this step
+                      afterwards.
                     </span>
                   </p>
-                  <Button type="button" variant="outline" onClick={connectRazorpay} disabled={saving}>
-                    {leavingForRazorpay ? "Opening Razorpay…" : "Connect Razorpay"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {razorpay.canConnect ? (
+                      <Button type="button" variant="outline" onClick={() => connectGateway("razorpay")} disabled={saving}>
+                        {leavingFor === "razorpay" ? "Opening Razorpay…" : "Connect Razorpay"}
+                      </Button>
+                    ) : null}
+                    {razorpay.canConnectCashfree ? (
+                      <Button type="button" variant="outline" onClick={() => connectGateway("cashfree")} disabled={saving}>
+                        {leavingFor === "cashfree" ? "Opening Cashfree…" : "Connect Cashfree"}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
             </fieldset>

@@ -192,7 +192,8 @@ only; unset → 401), not `requireVendorRole`. Rules live in `lib/demo-store.ts`
   server after the one read (status is derived, so not in SQL); tiles keep totals, an archived store files under its pre-archive tile
   (`filterTile`). `?view=all` and `?show=archived` sit in the URL too but only change what the client shows.
 - **Sales interns:** platform role `SALES` (`USER < SALES < ADMIN < SUPER_ADMIN`), invited on `/admin/admins`.
-  They see only the demo stores they built (`lib/sales-scope.ts`, ownership = the audit "create" row), can't
+  They see only the demo stores they built (`lib/sales-scope.ts`, ownership = the audit "create" row, or the owner
+  of the Store Builder draft the store came from; earnings use the same rule, the audit row first), can't
   delete, and everything at ADMIN or above stays 404. `/admin/earnings` reports their share
   (`lib/sales-earnings.ts`: `SALES_SHARE_BPS` of what the store pays excluding GST, `SALES_SHARE_MONTHS` from
   its first charge, read from `SubscriptionEvent`); it moves no money, records no payouts and doesn't see refunds.

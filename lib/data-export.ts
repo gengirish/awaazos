@@ -91,7 +91,7 @@ export const SETTINGS_MODEL: ExportModel = {
     "acceptPayOnDelivery", "acceptMenuOrders", "menuFulfilmentMode", "menuDeliveryFeePaise",
     "menuPickupNote", "menuSlots", "deliveryAreas", "deliveryRiders", "razorpayKeyId",
     "razorpayAccountId", "razorpaySubId", "razorpaySubStatus", "razorpaySubCancelAtEnd",
-    "billingInterval", "razorpayCustomerId", "costMethod",
+    "billingInterval", "razorpayCustomerId", "costMethod", "cashfreeMerchantId", "cashfreeMode",
   ],
   notExported: {
     vendorId: ALWAYS_LEFT_OUT.vendorId!,
@@ -102,6 +102,10 @@ export const SETTINGS_MODEL: ExportModel = {
     razorpayPublicToken: "Razorpay connection token",
     razorpayTokenExpiresAt: "about the Razorpay connection tokens",
     razorpayRefreshExpiresAt: "about the Razorpay connection tokens",
+    cashfreeAccessTokenEnc: "secret: Cashfree connection token",
+    cashfreeRefreshTokenEnc: "secret: Cashfree connection token",
+    cashfreeTokenExpiresAt: "about the Cashfree connection tokens",
+    cashfreeRefreshExpiresAt: "about the Cashfree connection tokens",
   },
 };
 
@@ -184,7 +188,7 @@ export const STORE_TABLES: readonly ExportTable[] = [
       "customerPhone", "subtotalPaise", "discountPaise", "offerId", "offerName", "taxPaise",
       "deliveryFeePaise", "totalPaise", "advancePaidPaise", "paymentMethod", "paymentStatus",
       "paidAt", "paymentClaimedAt", "paymentRejectedAt", "upiRef", "razorpayOrderId",
-      "razorpayPaymentId", "razorpayRefundId", "paymentIssue", "paymentIssuePaymentId", "paymentIssueAt",
+      "razorpayPaymentId", "razorpayRefundId", "cashfreeOrderId", "cashfreePaymentId", "cashfreeRefundId", "paymentIssue", "paymentIssuePaymentId", "paymentIssueAt",
       "paymentLinkUrl", "cashReceivedPaise", "changeGivenPaise",
       "fulfilmentType", "fulfilmentStatus", "fulfilAt", "fulfilUntil", "deliveryAddress",
       "deliveryLocality", "deliveryLandmark", "deliveryPincode", "readyAt", "outForDeliveryAt",
@@ -401,8 +405,8 @@ export function readmeText(input: { email: string; now: Date; stores: readonly E
   }
   lines.push(
     "Not included",
-    "- Secrets: your password, your Razorpay key secret and webhook secret, and the private",
-    "  links we send to buyers and riders.",
+    "- Secrets: your password, your Razorpay key secret and webhook secret, the Razorpay and",
+    "  Cashfree connection tokens, and the private links we send to buyers and riders.",
     "- Photo files and payment screenshots themselves. items.csv and item-photos.csv list the",
     "  photos' web addresses; payment screenshots stay on the order in the app.",
     "- Stores where you are a manager or cashier. Their owner can download them.",

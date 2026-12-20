@@ -651,7 +651,7 @@ describe.skipIf(!ENABLED)("storefront razorpay — DB integration", { timeout: 3
   });
 
   it("an issue never reaches the buyer's lookup", async () => {
-    const { findStorefrontOrderForPayment } = await import("@/lib/storefront-razorpay");
+    const { findStorefrontOrderForPayment } = await import("@/lib/online-payment");
     const s = await seed();
     const row = await findStorefrontOrderForPayment(s.slug, s.token);
     expect(Object.keys(row ?? {})).not.toEqual(expect.arrayContaining(["paymentIssue"]));

@@ -3,8 +3,12 @@
  * render only. Cross-tenant: the page must have checked the caller's role, and
  * a SALES caller passes their own id as `onlyUserId`.
  *
- * Who earns is the demo-store audit log's "create" row. Stores that signed up
- * by themselves have no such row and earn nobody anything. With no `onlyUserId`,
+ * Who earns is whoever built the store: the demo-store audit log's "create" row
+ * with actor "admin:<User.id>" (the admin pages), or the owner of the Store
+ * Builder draft the store was made from (`StoreDraft.ownerUserId`, whose create
+ * row says "mcp:<keyId>" or "user:<id>"), the same rule as lib/sales-scope.ts.
+ * A store counts for one person only, the audit row first. Stores that signed up
+ * by themselves have neither and earn nobody anything. With no `onlyUserId`,
  * current ADMINs and SUPER_ADMINs are left out: they build stores too, but are
  * not on a share. An intern who has been removed is a USER again and stays in,
  * because their stores keep paying them.
@@ -36,21 +40,47 @@ export type RepEarnings = {
 };
 
 export async function loadSalesEarnings(onlyUserId?: string): Promise<RepEarnings[]> {
-  const created = await prisma.demoAuditLog.findMany({
-    where: {
-      action: "create",
-      vendorId: { not: null },
-      actor: onlyUserId ? `${ACTOR_PREFIX}${onlyUserId}` : { startsWith: ACTOR_PREFIX },
-    },
-    select: { actor: true, vendorId: true },
-  });
+  const [created, drafts] = await Promise.all([
+    prisma.demoAuditLog.findMany({
+      where: {
+        action: "create",
+        vendorId: { not: null },
+        actor: onlyUserId ? `${ACTOR_PREFIX}${onlyUserId}` : { startsWith: ACTOR_PREFIX },
+      },
+      select: { actor: true, vendorId: true },
+    }),
+    prisma.storeDraft.findMany({
+      where: {
+        status: "COMMITTED",
+        committedVendorId: { not: null },
+        ...(onlyUserId ? { ownerUserId: onlyUserId } : {}),
+      },
+      select: { ownerUserId: true, committedVendorId: true },
+    }),
+  ]);
+
+  const builtBy = builders(
+    created.map((r) => ({ userId: r.actor.slice(ACTOR_PREFIX.length), vendorId: r.vendorId! })),
+    drafts.map((d) => ({ userId: d.ownerUserId, vendorId: d.committedVendorId! })),
+  );
+  // With `onlyUserId`, a store someone else's audit row claims first is still theirs, not this user's.
+  if (onlyUserId) {
+    const claimedElsewhere = await prisma.demoAuditLog.findMany({
+      where: {
+        action: "create",
+        vendorId: { in: [...builtBy.keys()] },
+        actor: { startsWith: ACTOR_PREFIX, not: `${ACTOR_PREFIX}${onlyUserId}` },
+      },
+      select: { vendorId: true },
+    });
+    for (const r of claimedElsewhere) if (r.vendorId) builtBy.delete(r.vendorId);
+  }
 
   const vendorIdsByUser = new Map<string, string[]>();
-  for (const row of created) {
-    const userId = row.actor.slice(ACTOR_PREFIX.length);
-    vendorIdsByUser.set(userId, [...(vendorIdsByUser.get(userId) ?? []), row.vendorId!]);
+  for (const [vendorId, userId] of builtBy) {
+    vendorIdsByUser.set(userId, [...(vendorIdsByUser.get(userId) ?? []), vendorId]);
   }
-  const vendorIds = [...vendorIdsByUser.values()].flat();
+  const vendorIds = [...builtBy.keys()];
 
   const [chargesByVendor, vendors, users] = await Promise.all([
     loadChargesByVendor(vendorIds),
@@ -84,6 +114,16 @@ export async function loadSalesEarnings(onlyUserId?: string): Promise<RepEarning
     });
   }
   return reps.sort((a, b) => b.totalSharePaise - a.totalSharePaise);
+}
+
+type Built = { userId: string; vendorId: string };
+
+/** vendorId → the one user it counts for: an admin-page create row wins over a draft owner. */
+export function builders(fromAudit: readonly Built[], fromDrafts: readonly Built[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const b of fromAudit) if (!out.has(b.vendorId)) out.set(b.vendorId, b.userId);
+  for (const b of fromDrafts) if (!out.has(b.vendorId)) out.set(b.vendorId, b.userId);
+  return out;
 }
 
 /**

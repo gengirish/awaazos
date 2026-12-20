@@ -13,6 +13,7 @@ import { tooManyRequests, writeRateLimit } from "@/lib/ratelimit";
 import { clearRazorpayIssue } from "@/lib/razorpay-issue";
 import { AuthError, PlanGateError, requirePlan, requireVendorRole } from "@/lib/rbac";
 import { encryptSecret, isSecretBoxConfigured } from "@/lib/secret-box";
+import { CLEARED_CASHFREE_COLUMNS, hasCashfreeConnection, revokeVendorCashfree } from "@/lib/storefront-cashfree";
 import {
   CLEARED_KEY_COLUMNS,
   CLEARED_OAUTH_COLUMNS,
@@ -38,9 +39,10 @@ export const runtime = "nodejs";
  * (`PLAN_LIMITS.razorpayLinks`); removing is not, so a downgraded vendor can
  * still clear her keys.
  *
- * The other way in is "Connect Razorpay" (OAuth, ./razorpay/connect). A store has
- * one at a time: saving keys disconnects OAuth, connecting clears the keys, and
- * DELETE removes whichever is there (revoking our OAuth access with Razorpay).
+ * The other ways in are "Connect Razorpay" (OAuth, ./razorpay/connect) and "Connect
+ * Cashfree" (./cashfree/connect). A store has one at a time: saving keys disconnects
+ * both, connecting either clears the rest, and DELETE removes whichever is there
+ * (revoking our OAuth access at Razorpay or Cashfree).
  *
  * Request bodies here contain secrets: never log them.
  */
@@ -103,14 +105,18 @@ export async function GET(req: NextRequest) {
         razorpayAccessTokenEnc: true,
         razorpayRefreshTokenEnc: true,
         razorpayPublicToken: true,
+        cashfreeMerchantId: true,
+        cashfreeAccessTokenEnc: true,
+        cashfreeRefreshTokenEnc: true,
       },
     });
     const keysSaved = hasStoredRazorpayKeys(s);
     const oauth = hasOauthConnection(s);
+    const cashfree = hasCashfreeConnection(s);
     const res = NextResponse.json({
       data: {
-        configured: keysSaved || oauth,
-        method: oauth ? "oauth" : keysSaved ? "keys" : null,
+        configured: keysSaved || oauth || cashfree,
+        method: oauth ? "oauth" : keysSaved ? "keys" : cashfree ? "cashfree" : null,
         accountId: oauth ? s?.razorpayAccountId ?? null : null,
         keyIdLast4: keysSaved && s?.razorpayKeyId ? s.razorpayKeyId.slice(-4) : null,
         webhookUrl: vendorWebhookUrl(ctx.vendor.id),
@@ -159,8 +165,10 @@ export async function PUT(req: NextRequest) {
 
     const vendorId = ctx.vendor.id;
     await revokeVendorOauth(vendorId);
+    await revokeVendorCashfree(vendorId);
     const data = {
       ...CLEARED_OAUTH_COLUMNS,
+      ...CLEARED_CASHFREE_COLUMNS,
       razorpayKeyId: keyId,
       razorpayKeySecretEnc: encryptSecret(keySecret, keySecretAad(vendorId)),
       razorpayWebhookSecretEnc: encryptSecret(webhookSecret, webhookSecretAad(vendorId)),
@@ -191,7 +199,7 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const ctx = await requireVendorRole("OWNER", undefined, req);
-    // Razorpay can be a store's only way to pay, and the last one can't go while customers can order.
+    // Online payment can be a store's only way to pay, and the last one can't go while customers can order.
     const now = new Date();
     const settings = await prisma.vendorSettings.findUnique({
       where: { vendorId: ctx.vendor.id },
@@ -217,9 +225,10 @@ export async function DELETE(req: NextRequest) {
       }
     }
     await revokeVendorOauth(ctx.vendor.id);
+    await revokeVendorCashfree(ctx.vendor.id);
     await prisma.vendorSettings.updateMany({
       where: { vendorId: ctx.vendor.id },
-      data: { ...CLEARED_KEY_COLUMNS, ...CLEARED_OAUTH_COLUMNS },
+      data: { ...CLEARED_KEY_COLUMNS, ...CLEARED_OAUTH_COLUMNS, ...CLEARED_CASHFREE_COLUMNS },
     });
     await clearRazorpayIssue(ctx.vendor.id);
     console.info(JSON.stringify({ event: "vendor_payments_keys_removed", vendorId: ctx.vendor.id }));

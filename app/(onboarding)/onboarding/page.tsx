@@ -4,34 +4,45 @@ import { CONNECT_OUTCOME_RE } from "@/lib/razorpay-connect";
 import { isRazorpayOauthConfigured } from "@/lib/razorpay-oauth";
 import { requireVendorRole } from "@/lib/rbac";
 import { isSecretBoxConfigured } from "@/lib/secret-box";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isCashfreeConfigured } from "@/lib/cashfree-oauth";
+import { ONLINE_CRED_SELECT, onlineGateway } from "@/lib/online-payment";
 
 import { OnboardingForm } from "./OnboardingForm";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Server half of setup: what only the server knows about Razorpay, for step 2.
+ * Server half of setup: what only the server knows about online payment (Razorpay, Cashfree), for step 2.
  * The layout has already let only an unfinished store's OWNER through. The
  * encrypted credentials are read for presence only and never reach the form.
  */
-export default async function OnboardingPage(props: { searchParams: Promise<{ razorpay?: string | string[] }> }) {
+export default async function OnboardingPage(props: {
+  searchParams: Promise<{ razorpay?: string | string[]; cashfree?: string | string[] }>;
+}) {
   const { vendor } = await requireVendorRole("OWNER");
-  const rawOutcome = (await props.searchParams).razorpay;
-  const outcome = typeof rawOutcome === "string" && CONNECT_OUTCOME_RE.test(rawOutcome) ? rawOutcome : null;
+  const params = await props.searchParams;
+  const outcomeOf = (raw: string | string[] | undefined) =>
+    typeof raw === "string" && CONNECT_OUTCOME_RE.test(raw) ? raw : null;
+  const rzpOutcome = outcomeOf(params.razorpay);
+  const cfOutcome = rzpOutcome ? null : outcomeOf(params.cashfree);
 
   const settings = await prisma.vendorSettings.findUnique({
     where: { vendorId: vendor.id },
-    select: RAZORPAY_CRED_SELECT,
+    select: ONLINE_CRED_SELECT,
   });
+
+  const gateway = onlineGateway(vendor, settings);
+  const onlineAllowed = isSecretBoxConfigured() && PLAN_LIMITS[vendor.plan].razorpayLinks;
 
   return (
     <OnboardingForm
       razorpay={{
-        connected: isOnlinePaymentEnabled(vendor, settings),
-        canConnect:
-          isRazorpayOauthConfigured() && isSecretBoxConfigured() && PLAN_LIMITS[vendor.plan].razorpayLinks,
-        outcome,
+        connected: gateway !== null,
+        gateway,
+        canConnect: isRazorpayOauthConfigured() && onlineAllowed,
+        canConnectCashfree: isCashfreeConfigured() && onlineAllowed,
+        outcome: rzpOutcome ?? cfOutcome,
+        outcomeGateway: cfOutcome ? "cashfree" : "razorpay",
       }}
     />
   );

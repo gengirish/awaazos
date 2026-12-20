@@ -58,9 +58,9 @@ import {
 } from "@/lib/drops";
 import { checkOrderAction, isAwaitingOnlinePay, type OrderAction } from "@/lib/drops-board";
 import { boardOrderSelect, type BoardOrderRow } from "@/lib/drops-board-server";
-import { parsePaymentIssue, type RefundFailure } from "@/lib/payment-issue";
+import { paidOnlineVia, parsePaymentIssue, type RefundFailure } from "@/lib/payment-issue";
 import { deletePaymentProofInBackground } from "@/lib/payment-proof";
-import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/storefront-razorpay";
+import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/online-payment";
 
 export { ORDER_ACTIONS, checkOrderAction, type OrderAction } from "@/lib/drops-board";
 
@@ -125,9 +125,10 @@ export async function applyStorefrontOrderAction(
     dropStatus: DropStatus | null;
     /** dispatch only: the saved rider it went with ("Send to Ramesh"); omitted = unnamed. */
     riderName?: string | null;
-    /** A refund Razorpay already accepted for this action (lib/storefront-order-refund.ts). */
+    /** A refund the gateway already accepted for this action (lib/storefront-order-refund.ts). */
     razorpayRefundId?: string;
-    /** cancel only: the seller chose "Cancel anyway, I'll refund from Razorpay". */
+    cashfreeRefundId?: string;
+    /** cancel only: the seller chose "Cancel anyway, I'll refund it myself". */
     manualRefund?: boolean;
     now?: Date;
   },
@@ -147,6 +148,7 @@ export async function applyStorefrontOrderAction(
       riderToken: true,
       paymentProofUrl: true,
       razorpayPaymentId: true,
+      cashfreePaymentId: true,
       paymentIssue: true,
       upiRef: true,
       paymentClaimedAt: true,
@@ -168,7 +170,7 @@ export async function applyStorefrontOrderAction(
       fulfilmentStatus: order.fulfilmentStatus,
       onlineStore: vendorTakesOnlinePayment(order.vendor, now),
     }),
-    paidOnline: order.razorpayPaymentId !== null,
+    paidOnline: paidOnlineVia(order) !== null,
   });
   if (!check.ok) throw new OrderActionError(409, check.error);
 
@@ -201,12 +203,24 @@ export async function applyStorefrontOrderAction(
       break;
     }
     case "cancel": {
-      // The buyer's Razorpay payment landed after the refund step looked: the order
-      // must not read "refunded" with the money still in Razorpay. The next tap refunds.
-      if (order.paymentStatus === "PAID" && order.razorpayPaymentId && !args.razorpayRefundId && !args.manualRefund) {
+      // The buyer's online payment landed after the refund step looked: the order must
+      // not read "refunded" with the money still at the gateway. The next tap refunds.
+      const refunded = args.razorpayRefundId || args.cashfreeRefundId;
+      if (
+        order.paymentStatus === "PAID" &&
+        (order.razorpayPaymentId || order.cashfreePaymentId) &&
+        !refunded &&
+        !args.manualRefund
+      ) {
         throw new OrderActionError(409, "invalid_state");
       }
-      applied = await cancelOrder(tx, { vendorId, transactionId, razorpayRefundId: args.razorpayRefundId, now: args.now });
+      applied = await cancelOrder(tx, {
+        vendorId,
+        transactionId,
+        razorpayRefundId: args.razorpayRefundId,
+        cashfreeRefundId: args.cashfreeRefundId,
+        now: args.now,
+      });
       // Cancelling is the answer to a late payment. A second payment still needs its own.
       if (applied && paymentIssue === "paid_late_oversold") {
         await tx.transaction.updateMany({ where: scope, data: { paymentIssue: null, paymentIssueAt: null } });
@@ -268,10 +282,15 @@ export async function applyStorefrontOrderAction(
       break;
     }
     case "refund_payment_issue": {
-      if (!args.razorpayRefundId) throw new OrderActionError(409, "invalid_state");
+      if (!args.razorpayRefundId && !args.cashfreeRefundId) throw new OrderActionError(409, "invalid_state");
       const r = await tx.transaction.updateMany({
         where: { ...scope, paymentIssue: { in: ["paid_after_cancel", "paid_twice"] } },
-        data: { paymentIssue: null, paymentIssueAt: null, razorpayRefundId: args.razorpayRefundId },
+        data: {
+          paymentIssue: null,
+          paymentIssueAt: null,
+          ...(args.razorpayRefundId ? { razorpayRefundId: args.razorpayRefundId } : {}),
+          ...(args.cashfreeRefundId ? { cashfreeRefundId: args.cashfreeRefundId } : {}),
+        },
       });
       applied = r.count === 1;
       break;

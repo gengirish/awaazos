@@ -1,36 +1,83 @@
 /**
  * The part of a board action that moves real money, run BEFORE the action's
- * database transaction: a Razorpay call has no place inside one.
+ * database transaction: a gateway call has no place inside one. The gateway is
+ * the one that took the payment (Razorpay or Cashfree, lib/payment-issue.ts keys).
  *
- *   cancel                a paid order with a Razorpay payment: refund, then cancel
+ *   cancel                a paid order with an online payment: refund, then cancel
  *   refund_payment_issue  refund the flagged payment; the order itself is untouched
  *   keep_payment_issue    no money moves, but the same people decide it
  *
  * All of it needs MANAGER, though a plain cancel is CASHIER. The order is read with
  * the action's compound scope, so another tenant's id is a 404 before the role check.
  *
- * A refund Razorpay accepted but we failed to record (a crash, a lost connection)
- * is safe to retry: `refundPaymentViaRazorpay` finds it and never pays twice. Two
- * phones racing end the same way: one refund, and one 409 from the conditional write.
+ * A refund the gateway accepted but we failed to record (a crash, a lost connection)
+ * is safe to retry: `refundPaymentViaRazorpay` / `refundOrderViaCashfree` find it and
+ * never pay twice. Two phones racing end the same way: one refund, and one 409 from
+ * the conditional write.
  */
 
 import { checkOrderAction, type OrderAction } from "@/lib/drops-board";
-import { issueOffersRefund, parsePaymentIssue } from "@/lib/payment-issue";
+import { cashfreePaymentKey, issueOffersRefund, paidOnlineVia, parsePaymentIssue } from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
 import { OrderActionError, type StorefrontOrderScope } from "@/lib/storefront-order-actions";
+import {
+  CashfreeRefundError,
+  cashfreeRefundId,
+  getVendorCashfreeCreds,
+  refundOrderViaCashfree,
+} from "@/lib/storefront-cashfree";
 import { getVendorRazorpayCreds, RazorpayRefundError, refundPaymentViaRazorpay } from "@/lib/storefront-razorpay";
 
-/** "manual" is the seller's "Cancel anyway, I'll refund from Razorpay". */
+/**
+ * "manual" is the seller's "Cancel anyway, I'll refund it myself". "razorpay" is the
+ * wire name for "refund through the gateway that took it", Cashfree included.
+ */
 export type RefundMode = "razorpay" | "manual";
 
-export type PreparedMoney = { razorpayRefundId?: string; manualRefund?: boolean };
+export type PreparedMoney = { razorpayRefundId?: string; cashfreeRefundId?: string; manualRefund?: boolean };
+
+/** The payment to refund, by the gateway that took it. */
+type RefundTarget = { gateway: "razorpay"; paymentId: string } | { gateway: "cashfree"; cashfreeOrderId: string; key: string };
 
 /** One receipt per order; Razorpay treats it as the idempotency key for each payment. */
 function refundReceipt(transactionId: string): string {
   return `rf-${transactionId}`;
 }
 
-async function refund(args: { scope: StorefrontOrderScope; paymentId: string; amountPaise: number }): Promise<string> {
+async function refund(args: { scope: StorefrontOrderScope; target: RefundTarget; amountPaise: number }): Promise<PreparedMoney> {
+  const { target } = args;
+  if (target.gateway === "cashfree") {
+    return { cashfreeRefundId: await refundCashfree({ ...args, cashfreeOrderId: target.cashfreeOrderId, key: target.key }) };
+  }
+  return { razorpayRefundId: await refundRazorpay({ ...args, paymentId: target.paymentId }) };
+}
+
+async function refundCashfree(args: {
+  scope: StorefrontOrderScope;
+  cashfreeOrderId: string;
+  key: string;
+  amountPaise: number;
+}): Promise<string> {
+  const { vendorId, id: transactionId } = args.scope;
+  const creds = await getVendorCashfreeCreds(vendorId);
+  if (!creds) throw new OrderActionError(409, "refund_failed", "refused");
+  try {
+    const { refundId } = await refundOrderViaCashfree({
+      creds,
+      orderId: args.cashfreeOrderId,
+      refundId: cashfreeRefundId(transactionId, args.key),
+      amountPaise: args.amountPaise,
+    });
+    console.info(JSON.stringify({ event: "storefront_cashfree_refunded", vendorId, transactionId }));
+    return refundId;
+  } catch (err) {
+    const reason = err instanceof CashfreeRefundError ? err.reason : "unavailable";
+    console.warn(JSON.stringify({ event: "storefront_cashfree_refund_failed", vendorId, transactionId, reason }));
+    throw new OrderActionError(409, "refund_failed", reason);
+  }
+}
+
+async function refundRazorpay(args: { scope: StorefrontOrderScope; paymentId: string; amountPaise: number }): Promise<string> {
   const { vendorId, id: transactionId } = args.scope;
   const creds = await getVendorRazorpayCreds(vendorId);
   if (!creds) throw new OrderActionError(409, "refund_failed", "refused");
@@ -68,6 +115,8 @@ export async function prepareOrderMoney(args: {
       paymentStatus: true,
       fulfilmentStatus: true,
       razorpayPaymentId: true,
+      cashfreeOrderId: true,
+      cashfreePaymentId: true,
       paymentIssue: true,
       paymentIssuePaymentId: true,
       drop: { select: { status: true } },
@@ -75,8 +124,8 @@ export async function prepareOrderMoney(args: {
   });
   if (!order) throw new OrderActionError(404, "Not found");
 
-  const paidOnline = order.paymentStatus === "PAID" && order.razorpayPaymentId !== null;
-  // An order marked paid by hand has no Razorpay payment: its cancel is as it always was.
+  const paidOnline = order.paymentStatus === "PAID" && paidOnlineVia(order) !== null;
+  // An order marked paid by hand has no online payment: its cancel is as it always was.
   if (action === "cancel" && !paidOnline) return {};
 
   if (!args.canRefund) throw new OrderActionError(403, "manager_required");
@@ -88,14 +137,28 @@ export async function prepareOrderMoney(args: {
   if (action === "keep_payment_issue") return {};
   if (action === "cancel") {
     if (args.refund === "manual") return { manualRefund: true };
-    return {
-      razorpayRefundId: await refund({ scope, paymentId: order.razorpayPaymentId!, amountPaise: order.totalPaise }),
-    };
+    const target: RefundTarget | null = order.razorpayPaymentId
+      ? { gateway: "razorpay", paymentId: order.razorpayPaymentId }
+      : order.cashfreeOrderId
+        ? { gateway: "cashfree", cashfreeOrderId: order.cashfreeOrderId, key: cashfreePaymentKey(order.cashfreeOrderId) }
+        : null;
+    if (!target) throw new OrderActionError(409, "invalid_state");
+    return refund({ scope, target, amountPaise: order.totalPaise });
   }
   if (!issueOffersRefund(paymentIssue) || !order.paymentIssuePaymentId) {
     throw new OrderActionError(409, "invalid_state");
   }
-  return {
-    razorpayRefundId: await refund({ scope, paymentId: order.paymentIssuePaymentId, amountPaise: order.totalPaise }),
-  };
+  return refund({ scope, target: issueRefundTarget(order.paymentIssuePaymentId, order.cashfreeOrderId), amountPaise: order.totalPaise });
+}
+
+/**
+ * A flagged payment's gateway, from its key: `cf_<our Cashfree order id>` is
+ * Cashfree's (and must be this order's own Cashfree order), anything else Razorpay's.
+ */
+function issueRefundTarget(key: string, cashfreeOrderId: string | null): RefundTarget {
+  if (key.startsWith("cf_")) {
+    if (!cashfreeOrderId || key !== cashfreePaymentKey(cashfreeOrderId)) throw new OrderActionError(409, "invalid_state");
+    return { gateway: "cashfree", cashfreeOrderId, key };
+  }
+  return { gateway: "razorpay", paymentId: key };
 }

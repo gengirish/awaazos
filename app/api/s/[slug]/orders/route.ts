@@ -8,7 +8,7 @@ import { beginIdempotency, getIdempotencyKey } from "@/lib/idempotency";
 import { orderChannelFor } from "@/lib/order-channel";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 import { alertSellerOrderCapInBackground, alertSellerStoreLockedInBackground } from "@/lib/trial-alerts-server";
 import { storefrontOrderSchema } from "@/lib/zod-drops";
 
@@ -77,7 +77,7 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
         planExpiresAt: true,
         trialEndsAt: true,
         // The Razorpay columns are only checked for presence; none of this is returned.
-        settings: { select: { acceptPayOnDelivery: true, deliveryAreas: true, ...RAZORPAY_CRED_SELECT } },
+        settings: { select: { acceptPayOnDelivery: true, deliveryAreas: true, ...ONLINE_CRED_SELECT } },
       },
     });
     if (!vendor) return NextResponse.json({ error: "Not found" }, { status: 404 });

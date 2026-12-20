@@ -78,7 +78,7 @@ export default function TermsPage() {
         Kitchens, shops and other sellers that use {BRAND_NAME} sell to their own customers. Each seller is responsible
         for its products, prices, taxes, delivery, cancellations and refunds. {BRAND_NAME} provides the software only: it
         is not a party to the sale and does not collect, hold or settle buyers’ payments. A buyer pays the seller
-        directly: by UPI, through the seller’s own Razorpay account, or in cash on delivery.
+        directly: by UPI, through the seller’s own Razorpay or Cashfree account, or in cash on delivery.
       </p>
 
       <h2>Seller responsibility</h2>
