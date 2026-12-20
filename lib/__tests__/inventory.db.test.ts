@@ -396,6 +396,157 @@ describe.skipIf(!ENABLED)("inventory — DB integration", () => {
     expect(await setAsideOf(s)).toBe(0);
   });
 
+  /**
+   * Stock left the way it was written before 20/12/2026: per item, its own
+   * groupBy with its own cut-offs. The test oracle for the bounded query.
+   */
+  async function oracleLeft(vendorId: string, item: { id: string; stockQty: number; stockCountedAt: Date | null }, now: Date) {
+    const txWhere = inv.stockTakingTxWhere(vendorId, now);
+    const c = item.stockCountedAt;
+    const branches = c
+      ? [
+          { menuItemId: item.id, transaction: { AND: [txWhere, { createdAt: { gt: c } }] } },
+          {
+            menuItemId: item.id,
+            transaction: {
+              vendorId,
+              isSample: false,
+              source: "STOREFRONT" as const,
+              createdAt: { lte: c },
+              AND: [
+                drops.stockHoldingOrderWhere(now),
+                { OR: [{ fulfilmentStatus: { not: "DELIVERED" as const } }, { deliveredAt: { gt: c } }] },
+              ],
+            },
+          },
+        ]
+      : [{ menuItemId: item.id, transaction: txWhere }];
+    const agg = await prisma.orderItem.aggregate({ where: { OR: branches }, _sum: { qty: true } });
+    return item.stockQty - (agg._sum.qty ?? 0);
+  }
+
+  it("many items, each with its own count, match the per-item rule (bounded query)", async () => {
+    const tag = randomBytes(5).toString("hex");
+    const now = new Date();
+    const HOUR = 60 * MIN;
+    // Deterministic spread: item i counted (i + 1) hours ago; untracked-time items mixed in.
+    const N = 40;
+    const vendor = await prisma.vendor.create({
+      data: {
+        slug: `inv-many-${tag}`,
+        name: `Inventory Many ${tag}`,
+        ownerName: "Test Owner",
+        plan: "PRO",
+        settings: { create: { publishStorefront: true } },
+        menuItems: {
+          create: Array.from({ length: N }, (_, i) => ({
+            name: `Item ${i}`,
+            priceInPaise: 10000,
+            stockQty: 50,
+            stockCountedAt: i % 7 === 6 ? null : new Date(now.getTime() - (i + 1) * HOUR),
+          })),
+        },
+      },
+      include: { menuItems: true },
+    });
+    vendorIds.push(vendor.id);
+    const items = vendor.menuItems;
+
+    // Orders every 90 minutes over the last two days, in every state that matters to rules 2, 2b and 3.
+    type Kind = {
+      source: "MANUAL" | "STOREFRONT";
+      paymentStatus: "PAID" | "PENDING";
+      paymentMethod: "CASH" | "UPI";
+      fulfilmentStatus: "PLACED" | "CONFIRMED" | "DELIVERED" | "CANCELLED" | null;
+      delivered?: "before" | "after" | "never";
+      isSample?: boolean;
+    };
+    const kinds: Kind[] = [
+      { source: "MANUAL", paymentStatus: "PAID", paymentMethod: "CASH", fulfilmentStatus: null },
+      { source: "STOREFRONT", paymentStatus: "PAID", paymentMethod: "UPI", fulfilmentStatus: "PLACED" },
+      { source: "STOREFRONT", paymentStatus: "PAID", paymentMethod: "UPI", fulfilmentStatus: "DELIVERED", delivered: "after" },
+      { source: "STOREFRONT", paymentStatus: "PAID", paymentMethod: "UPI", fulfilmentStatus: "DELIVERED", delivered: "before" },
+      { source: "STOREFRONT", paymentStatus: "PAID", paymentMethod: "UPI", fulfilmentStatus: "DELIVERED", delivered: "never" },
+      { source: "STOREFRONT", paymentStatus: "PAID", paymentMethod: "UPI", fulfilmentStatus: null, delivered: "after" },
+      { source: "STOREFRONT", paymentStatus: "PENDING", paymentMethod: "CASH", fulfilmentStatus: "CONFIRMED" },
+      { source: "STOREFRONT", paymentStatus: "PENDING", paymentMethod: "UPI", fulfilmentStatus: "PLACED" }, // lapsed hold
+      { source: "STOREFRONT", paymentStatus: "PAID", paymentMethod: "UPI", fulfilmentStatus: "CANCELLED" },
+      { source: "MANUAL", paymentStatus: "PAID", paymentMethod: "CASH", fulfilmentStatus: null, isSample: true },
+    ];
+    let n = 0;
+    for (let t = 48 * HOUR; t > 0; t -= 90 * MIN) {
+      const k = kinds[n % kinds.length];
+      const createdAt = new Date(now.getTime() - t);
+      const deliveredAt =
+        k.delivered === "after"
+          ? new Date(createdAt.getTime() + 20 * HOUR)
+          : k.delivered === "before"
+            ? new Date(createdAt.getTime() + 10 * MIN)
+            : null;
+      const lineItems = [items[n % N], items[(n * 7 + 3) % N]];
+      await prisma.transaction.create({
+        data: {
+          vendorId: vendor.id,
+          billNumber: `AWZ-MANY-${tag}-${n}`,
+          subtotalPaise: 20000,
+          totalPaise: 20000,
+          paymentMethod: k.paymentMethod,
+          paymentStatus: k.paymentStatus,
+          source: k.source,
+          fulfilmentStatus: k.fulfilmentStatus,
+          isSample: k.isSample ?? false,
+          createdAt,
+          deliveredAt,
+          orderItems: {
+            create: lineItems.map((m, j) => ({
+              menuItemId: m.id,
+              name: m.name,
+              priceInPaise: 10000,
+              qty: 1 + ((n + j) % 3),
+              totalPaise: 10000,
+            })),
+          },
+        },
+      });
+      n += 1;
+    }
+
+    const tracked = items.map((m) => ({ id: m.id, stockQty: m.stockQty!, stockCountedAt: m.stockCountedAt }));
+    const left = await inv.stockLeftByMenuItem(prisma, vendor.id, tracked, now);
+    for (const item of tracked) {
+      expect(left.get(item.id), `${item.id} counted ${item.stockCountedAt?.toISOString() ?? "never"}`).toBe(
+        await oracleLeft(vendor.id, item, now),
+      );
+    }
+  });
+
+  it("a store with hundreds of counted items gets its stock in one go (20/12/2026 out-of-memory)", async () => {
+    const tag = randomBytes(5).toString("hex");
+    const now = new Date();
+    const vendor = await prisma.vendor.create({
+      data: {
+        slug: `inv-big-${tag}`,
+        name: `Inventory Big ${tag}`,
+        ownerName: "Test Owner",
+        plan: "PRO",
+        menuItems: {
+          create: Array.from({ length: 400 }, (_, i) => ({
+            name: `Bead ${i}`,
+            priceInPaise: 9900,
+            stockQty: 10,
+            stockCountedAt: new Date(now.getTime() - (i + 1) * 61_000),
+          })),
+        },
+      },
+      include: { menuItems: true },
+    });
+    vendorIds.push(vendor.id);
+    const tracked = vendor.menuItems.map((m) => ({ id: m.id, stockQty: m.stockQty, stockCountedAt: m.stockCountedAt }));
+    const left = await inv.stockLeftByMenuItem(prisma, vendor.id, tracked, now);
+    expect(left.size).toBe(400);
+    expect([...left.values()].every((v) => v === 10)).toBe(true);
+  });
+
   it("a packed order cancelled after the count frees its pieces", async () => {
     const s = await seed(5);
     const waiting = await menuOrder(s, [{ menuItemId: s.tracked.id, qty: 2 }]);
