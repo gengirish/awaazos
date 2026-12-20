@@ -6,12 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { alertSellerOnlinePaid } from "@/lib/storefront-online-paid";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { applyRazorpayCapture } from "@/lib/storefront-payment-issue";
-import {
-  fetchRazorpayOrder,
-  findStorefrontOrderForPayment,
-  getVendorRazorpayCreds,
-  verifyCheckoutSignature,
-} from "@/lib/storefront-razorpay";
+import { findStorefrontOrderForPayment } from "@/lib/online-payment";
+import { fetchRazorpayOrder, getVendorRazorpayCreds, verifyCheckoutSignature } from "@/lib/storefront-razorpay";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

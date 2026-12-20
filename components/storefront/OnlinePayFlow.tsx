@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { CashfreePayButton } from "@/components/storefront/CashfreePayButton";
 import { RazorpayPayButton } from "@/components/storefront/RazorpayPayButton";
+import type { OnlineGateway } from "@/lib/online-gateway";
 import {
   directPayWasOpened,
   rememberDirectPayOpened,
@@ -10,7 +12,8 @@ import {
 } from "@/lib/storefront-direct-pay";
 
 /**
- * The pay step of an order on a store that takes Razorpay: the Razorpay button,
+ * The pay step of an order on a store that takes online payment: the store's
+ * gateway button (Razorpay, or Cashfree for a Connect Cashfree store),
  * with `directPay` (the UPI options) and `claim` ("Payment done?") kept back until
  * Razorpay fails or the buyer asks for them after closing its window. Both are
  * server-rendered and passed in.
@@ -23,6 +26,7 @@ import {
  * `autoStart` opens Razorpay on arrival from checkout (`?pay=1`), so paying is one tap.
  */
 export function OnlinePayFlow({
+  gateway,
   slug,
   token,
   amountLabel,
@@ -35,6 +39,7 @@ export function OnlinePayFlow({
   directPay,
   claim,
 }: {
+  gateway: OnlineGateway;
   slug: string;
   token: string;
   amountLabel: string;
@@ -62,17 +67,29 @@ export function OnlinePayFlow({
     <>
       <section aria-labelledby="pay-heading" className="space-y-4 p-4 sm:p-6">
         {heading}
-        <RazorpayPayButton
-          slug={slug}
-          token={token}
-          amountLabel={amountLabel}
-          prefillName={prefillName}
-          prefillContact={prefillContact}
-          fallback={fallback}
-          onOfferDirectPay={offerDirectPay}
-          directPayOpen={open}
-          autoStart={autoStart}
-        />
+        {gateway === "cashfree" ? (
+          <CashfreePayButton
+            slug={slug}
+            token={token}
+            amountLabel={amountLabel}
+            fallback={fallback}
+            onOfferDirectPay={offerDirectPay}
+            directPayOpen={open}
+            autoStart={autoStart}
+          />
+        ) : (
+          <RazorpayPayButton
+            slug={slug}
+            token={token}
+            amountLabel={amountLabel}
+            prefillName={prefillName}
+            prefillContact={prefillContact}
+            fallback={fallback}
+            onOfferDirectPay={offerDirectPay}
+            directPayOpen={open}
+            autoStart={autoStart}
+          />
+        )}
         {open && fallback === "upi" ? (
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             or pay directly with a UPI app

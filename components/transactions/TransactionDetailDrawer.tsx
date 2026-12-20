@@ -13,6 +13,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
+import type { OnlineGateway } from "@/lib/online-gateway";
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
 import { discountLabel } from "@/lib/offers";
@@ -29,8 +30,10 @@ export type TransactionDetailModel = {
   totalPaise: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
-  /** `refundLeftToSeller`: the badge says "Refund from Razorpay", not "Refunded". */
+  /** `refundLeftToSeller`: the badge says "Refund from Razorpay" (or Cashfree), not "Refunded". */
   refundFromRazorpay?: boolean;
+  /** Which gateway that refund is owed from (`paidOnlineVia`). */
+  refundGateway?: OnlineGateway | null;
   customerPhone: string | null;
   customerName: string | null;
   voiceTranscript: string | null;
@@ -84,7 +87,11 @@ export function TransactionDetailDrawer({ open, onOpenChange, transaction, vendo
         <ResponsiveDialogBody className="space-y-4">
           <div className="flex flex-wrap gap-2">
             <PaymentMethodBadge method={transaction.paymentMethod} />
-            <PaymentStatusBadge status={transaction.paymentStatus} refundFromRazorpay={transaction.refundFromRazorpay} />
+            <PaymentStatusBadge
+              status={transaction.paymentStatus}
+              refundFromRazorpay={transaction.refundFromRazorpay}
+              gateway={transaction.refundGateway}
+            />
           </div>
 
           <section aria-labelledby="tx-detail-items">

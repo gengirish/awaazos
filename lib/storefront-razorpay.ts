@@ -18,10 +18,7 @@
 import crypto from "node:crypto";
 
 import { configuredAppOrigin } from "@/lib/canonical-host";
-import { PLAN_LIMITS } from "@/lib/constants";
-import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import type { RefundFailure } from "@/lib/payment-issue";
-import { effectivePlan, type PlanFields } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
 import {
   isRazorpayOauthConfigured,
@@ -30,7 +27,7 @@ import {
   refreshTokens,
   revokeToken,
 } from "@/lib/razorpay-oauth";
-import { decryptSecret, encryptSecret, isSecretBoxConfigured } from "@/lib/secret-box";
+import { decryptSecret, encryptSecret } from "@/lib/secret-box";
 import { withTimeout } from "@/lib/with-timeout";
 
 const RAZORPAY_API = "https://api.razorpay.com/v1";
@@ -152,40 +149,6 @@ export function hasLiveOauthConnection(s: Partial<OauthFields> | null | undefine
 /** Usable credentials of either kind are saved (no decryption — cheap). */
 export function hasStoredRazorpayCreds(s: Partial<CredFields> | null | undefined, now: Date = new Date()): boolean {
   return hasStoredRazorpayKeys(s) || hasLiveOauthConnection(s, now);
-}
-
-/**
- * Plan flag (STARTER and up, incl. the free trial — lib/plan.ts) + usable creds + the
- * encryption key present on this deploy. An OAuth connection also needs the partner
- * app configured, because renewing its token needs the client secret.
- */
-export function isOnlinePaymentEnabled(
-  vendor: PlanFields,
-  s: Partial<CredFields> | null | undefined,
-  now: Date = new Date(),
-): boolean {
-  if (!PLAN_LIMITS[effectivePlan(vendor, now)].razorpayLinks || !isSecretBoxConfigured()) return false;
-  if (hasLiveOauthConnection(s, now) && isRazorpayOauthConfigured()) return true;
-  return hasStoredRazorpayKeys(s);
-}
-
-/**
- * Vendor `select` for `vendorTakesOnlinePayment`. It carries the encrypted secrets
- * (presence is all that's read), so never hand a row with it to a client or a log.
- */
-export const ONLINE_PAYMENT_VENDOR_SELECT = {
-  plan: true,
-  planExpiresAt: true,
-  trialEndsAt: true,
-  settings: { select: RAZORPAY_CRED_SELECT },
-} as const;
-
-/** `isOnlinePaymentEnabled` for a vendor loaded with `ONLINE_PAYMENT_VENDOR_SELECT`. */
-export function vendorTakesOnlinePayment(
-  vendor: PlanFields & { settings: Partial<CredFields> | null },
-  now: Date = new Date(),
-): boolean {
-  return isOnlinePaymentEnabled(vendor, vendor.settings, now);
 }
 
 /** Renew the access token once it has less than this left. */
@@ -600,43 +563,4 @@ export function appBaseUrl(): string {
 /** The URL a vendor pastes into Razorpay Dashboard → Webhooks. */
 export function vendorWebhookUrl(vendorId: string): string {
   return `${appBaseUrl()}/api/webhooks/razorpay-orders/${encodeURIComponent(vendorId)}`;
-}
-
-// ─── Storefront order lookup ────────────────────────────────────────
-
-/**
- * Buyer-side lookup for the public payment routes: 192-bit order token + the
- * storefront gate (active vendor, publishStorefront). No customer PII selected.
- */
-export async function findStorefrontOrderForPayment(slug: string, token: string) {
-  return prisma.transaction.findFirst({
-    where: {
-      orderToken: token,
-      source: "STOREFRONT",
-      vendor: { slug, isActive: true, settings: { is: { publishStorefront: true } }, ...notExpiredDemoWhere() },
-    },
-    select: {
-      id: true,
-      vendorId: true,
-      billNumber: true,
-      totalPaise: true,
-      paymentMethod: true,
-      paymentStatus: true,
-      fulfilmentStatus: true,
-      upiRef: true,
-      paymentClaimedAt: true,
-      createdAt: true,
-      razorpayOrderId: true,
-      vendor: {
-        select: {
-          name: true,
-          isDemo: true,
-          plan: true,
-          planExpiresAt: true,
-          trialEndsAt: true,
-          settings: { select: RAZORPAY_CRED_SELECT },
-        },
-      },
-    },
-  });
 }

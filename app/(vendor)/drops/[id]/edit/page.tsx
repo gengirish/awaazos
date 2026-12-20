@@ -11,7 +11,7 @@ import { dropStateLabel } from "@/lib/drop-state";
 import { effectiveDropStatus, remainingQty, soldQtyByDropItem } from "@/lib/drops";
 import { hasPaymentMethod } from "@/lib/payment-guard";
 import type { PlanFields } from "@/lib/plan";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 import { prisma } from "@/lib/prisma";
 import { AuthError, requireVendorRole } from "@/lib/rbac";
 import { storeVocabulary, type StoreVocabulary } from "@/lib/store-vocabulary";
@@ -65,7 +65,7 @@ export default async function EditDropPage(props: {
     }),
     soldQtyByDropItem(prisma, drop.id, now),
     prisma.transaction.count({ where: { vendorId: vendor.id, dropId: drop.id, ...liveDropOrderWhere } }),
-    prisma.vendorSettings.findUnique({ where: { vendorId: vendor.id }, select: { acceptMenuOrders: true, voiceLang: true, publishStorefront: true, acceptPayOnDelivery: true, ...RAZORPAY_CRED_SELECT } }),
+    prisma.vendorSettings.findUnique({ where: { vendorId: vendor.id }, select: { acceptMenuOrders: true, voiceLang: true, publishStorefront: true, acceptPayOnDelivery: true, ...ONLINE_CRED_SELECT } }),
   ]);
 
   const soldByMenuItem: Record<string, number> = {};

@@ -39,6 +39,8 @@ const PUBLIC: { prefix: string; why: string }[] = [
   { prefix: "/api/demo-claim", why: "claim token instead of a session" },
   { prefix: "/api/vendor/payments/razorpay/callback", why: "OAuth redirect target, state-checked" },
   { prefix: "/api/vendor/payments/razorpay/connect", why: "browser navigation: sends a signed-out seller to sign-in (checked below)" },
+  { prefix: "/api/vendor/payments/cashfree/callback", why: "OAuth redirect target: a missing or forged state is refused before any lookup (checked below)" },
+  { prefix: "/api/vendor/payments/cashfree/connect", why: "browser navigation: sends a signed-out seller to sign-in (checked below)" },
   { prefix: "/api/mcp", why: "store-builder MCP: Bearer API key instead of a session; POST without one is 401, GET/DELETE 405 (stateless)" },
   { prefix: "/api/preview/", why: "store-builder draft preview image, keyed on a signed preview token; every miss is 404" },
   { prefix: "/api/oauth/", why: "store-builder MCP OAuth: token/register/revoke are anonymous by protocol (PKCE, code, refresh token); mcp-oauth.spec.ts" },
@@ -111,7 +113,7 @@ test.describe("API auth sweep", () => {
     expect(failures, "these routes did not refuse an anonymous caller").toEqual([]);
   });
 
-  test("admin-invite accept needs a session; Connect Razorpay sends a signed-out seller to sign-in", async ({
+  test("admin-invite accept needs a session; Connect Razorpay and Cashfree send a signed-out seller to sign-in", async ({
     playwright,
   }) => {
     const anon = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
@@ -123,6 +125,19 @@ test.describe("API auth sweep", () => {
     const connect = await anon.get("/api/vendor/payments/razorpay/connect", { maxRedirects: 0 });
     expect(connect.status()).toBe(303);
     expect(new URL(connect.headers()["location"]).pathname).toBe("/sign-in");
+
+    // Connect Cashfree: a signed-out seller is sent to sign-in, never a 2xx or a Cashfree call.
+    const cfConnect = await anon.get("/api/vendor/payments/cashfree/connect", { maxRedirects: 0 });
+    expect(cfConnect.status()).toBe(303);
+    expect(new URL(cfConnect.headers()["location"]).pathname).toBe("/sign-in");
+    // The callback refuses a missing or unsigned state before any session or DB lookup.
+    const cfCallback = await anon.get("/api/vendor/payments/cashfree/callback?code=x&state=forged-state-0000", {
+      maxRedirects: 0,
+    });
+    expect(cfCallback.status()).toBe(303);
+    const back = new URL(cfCallback.headers()["location"]);
+    expect(back.pathname).toBe("/settings/payments");
+    expect(back.searchParams.get("cashfree")).toBe("expired");
     await anon.dispose();
   });
 

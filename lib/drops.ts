@@ -366,7 +366,7 @@ export type PlaceOrderInput = {
   customerId?: string | null;
   /** lib/order-channel.ts; decided by the route from the request. */
   orderChannel?: OrderChannel | null;
-  /** The store takes Razorpay: a UPI order alerts the seller once paid (lib/storefront-online-paid.ts). */
+  /** The store takes online payment (Razorpay or Cashfree): a UPI order alerts the seller once paid (lib/storefront-online-paid.ts). */
   takesOnlinePayment?: boolean;
   now?: Date;
 };
@@ -714,8 +714,8 @@ export async function placeStorefrontOrder(input: PlaceOrderInput): Promise<Plac
  *
  * Paid means accepted: a PLACED order is CONFIRMED in the same step, so the
  * seller never answers "Payment received" and then "Confirm" for one order.
- * Every payment path (seller tap, bulk, Razorpay webhook / verify, cash at
- * the door) comes through here. A DELIVERED order is left as it is.
+ * Every payment path (seller tap, bulk, Razorpay or Cashfree webhook / verify,
+ * cash at the door) comes through here. A DELIVERED order is left as it is.
  */
 export async function markOrderPaid(
   tx: Prisma.TransactionClient,
@@ -725,6 +725,8 @@ export async function markOrderPaid(
     upiRef?: string | null;
     razorpayOrderId?: string | null;
     razorpayPaymentId?: string | null;
+    cashfreeOrderId?: string | null;
+    cashfreePaymentId?: string | null;
     now?: Date;
   },
 ): Promise<boolean> {
@@ -742,6 +744,8 @@ export async function markOrderPaid(
       ...(args.upiRef ? { upiRef: args.upiRef } : {}),
       ...(args.razorpayOrderId ? { razorpayOrderId: args.razorpayOrderId } : {}),
       ...(args.razorpayPaymentId ? { razorpayPaymentId: args.razorpayPaymentId } : {}),
+      ...(args.cashfreeOrderId ? { cashfreeOrderId: args.cashfreeOrderId } : {}),
+      ...(args.cashfreePaymentId ? { cashfreePaymentId: args.cashfreePaymentId } : {}),
     },
   });
   if (res.count === 0) return false;
@@ -770,12 +774,13 @@ export async function markOrderPaid(
 
 /**
  * Cancel a storefront order. A paid order becomes REFUNDED and its revenue is
- * reversed on the day it was credited. The refund itself is either Razorpay's, already
- * accepted (`razorpayRefundId`, lib/storefront-order-refund.ts), or the vendor's out of band.
+ * reversed on the day it was credited. The refund itself is either the gateway's, already
+ * accepted (`razorpayRefundId` / `cashfreeRefundId`, lib/storefront-order-refund.ts), or the
+ * vendor's out of band.
  */
 export async function cancelOrder(
   tx: Prisma.TransactionClient,
-  args: { vendorId: string; transactionId: string; razorpayRefundId?: string; now?: Date },
+  args: { vendorId: string; transactionId: string; razorpayRefundId?: string; cashfreeRefundId?: string; now?: Date },
 ): Promise<boolean> {
   const now = args.now ?? new Date();
   const t = await tx.transaction.findFirst({
@@ -804,6 +809,7 @@ export async function cancelOrder(
       cancelledAt: now,
       ...(wasPaid ? { paymentStatus: "REFUNDED" as const } : {}),
       ...(args.razorpayRefundId ? { razorpayRefundId: args.razorpayRefundId } : {}),
+      ...(args.cashfreeRefundId ? { cashfreeRefundId: args.cashfreeRefundId } : {}),
     },
   });
   if (res.count === 0) return false;
@@ -826,7 +832,7 @@ export async function cancelOrder(
  * `markOrderPaid` booked. PAID → PENDING, `paidAt` cleared, and the revenue,
  * items and transaction it credited come off DailySummary on the IST day they
  * went on (the `paidAt` day, as `cancelOrder` does). Manual payments only: an
- * order Razorpay paid (`razorpayPaymentId`) is never touched. The PLACED →
+ * order a gateway paid (`razorpayPaymentId` / `cashfreePaymentId`) is never touched. The PLACED →
  * CONFIRMED step is not undone: the seller has accepted the order either way.
  * A buyer's claim or UTR still on the row comes back as "Payment to check".
  * Returns false when the order isn't a paid, live, manually paid storefront order.
@@ -842,6 +848,7 @@ export async function markOrderUnpaid(
     paymentStatus: "PAID",
     fulfilmentStatus: { not: "CANCELLED" },
     razorpayPaymentId: null,
+    cashfreePaymentId: null,
   };
   const t = await tx.transaction.findFirst({
     where,
@@ -873,7 +880,7 @@ export type ReopenOrderResult =
 /**
  * Reopen an order the seller cancelled (`uncancel`). Only the seller cancels a
  * storefront order (`cancelOrder`), so every CANCELLED row qualifies, except one
- * Razorpay paid (`paid_online`): its money is refunded or owed back, so it stays closed.
+ * Razorpay or Cashfree paid (`paid_online`): its money is refunded or owed back, so it stays closed.
  *
  * It holds stock again, so it must still fit, checked as placement does and
  * under the same locks in the same order (rule 2): the drop row (`FOR UPDATE`),
@@ -914,11 +921,12 @@ export async function reopenCancelledOrder(
       totalPaise: true,
       isSample: true,
       razorpayPaymentId: true,
+      cashfreePaymentId: true,
       orderItems: { select: { dropItemId: true, menuItemId: true, variantId: true, qty: true } },
     },
   });
   if (!t) return { ok: false, code: "invalid_state" };
-  if (t.razorpayPaymentId) return { ok: false, code: "paid_online" };
+  if (t.razorpayPaymentId || t.cashfreePaymentId) return { ok: false, code: "paid_online" };
 
   const lines = t.orderItems;
   const short = t.dropId ? "sold_out" : "out_of_stock";
@@ -975,7 +983,7 @@ export async function reopenCancelledOrder(
   // Cancel turns PAID into REFUNDED and nothing else does on a storefront order.
   const wasPaid = t.paymentStatus === "REFUNDED";
   const res = await tx.transaction.updateMany({
-    where: { ...where, razorpayPaymentId: null },
+    where: { ...where, razorpayPaymentId: null, cashfreePaymentId: null },
     data: {
       fulfilmentStatus: "CONFIRMED",
       cancelledAt: null,

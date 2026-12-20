@@ -5,13 +5,12 @@ import { orderHoldsStock, PENDING_HOLD_MINUTES } from "@/lib/drops";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, makeLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { classifyRazorpayRefusal, clearRazorpayIssue, recordRazorpayIssue } from "@/lib/razorpay-issue";
+import { findStorefrontOrderForPayment, onlineGateway } from "@/lib/online-payment";
 import {
   checkoutKey,
   createRazorpayOrder,
   fetchRazorpayOrder,
-  findStorefrontOrderForPayment,
   getVendorRazorpayCreds,
-  isOnlinePaymentEnabled,
   RazorpayApiError,
   type RazorpayCreds,
 } from "@/lib/storefront-razorpay";
@@ -84,8 +83,9 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
     }
     if (!orderHoldsStock(order, now)) return err("order_expired", 409);
 
-    // Same gate as the order page: effective plan (expiry, lib/plan.ts) + saved creds.
-    if (!isOnlinePaymentEnabled(order.vendor, order.vendor.settings, now)) {
+    // Same gate as the order page: effective plan (expiry, lib/plan.ts) + saved creds,
+    // and Razorpay is this store's gateway (a Cashfree store pays through …/cashfree).
+    if (onlineGateway(order.vendor, order.vendor.settings, now) !== "razorpay") {
       return err("online_payment_unavailable", 409);
     }
     const creds = await getVendorRazorpayCreds(order.vendorId);

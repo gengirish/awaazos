@@ -22,9 +22,10 @@ storefront surface** — unauthenticated, and no longer read-only (buyers place 
 | `/d/[token]` + `POST /api/d/[token]` | Rider's "Delivered" link (see "Delivery handoff"; not gated on `publishStorefront`) |
 | `/survey` + `POST /api/survey` | Public seller survey: collects answers; shows back only the visitor's own top pain, with its pain-point Reel (see "Owner survey"; no store involved) |
 | `/c/[slug]` | Community page: links to the listed stores of one housing society (see "Community pages") |
-| `/api/s/**` | Order placement, UTR submit, "I've received my order", order rating, vendor-Razorpay start/verify, buyer magic-link auth |
+| `/api/s/**` | Order placement, UTR submit, "I've received my order", order rating, vendor-Razorpay and vendor-Cashfree start/verify, buyer magic-link auth |
 | `/api/webhooks/razorpay-orders/[vendorId]` | Per-vendor Razorpay webhook (vendor's own secret) |
 | `/api/webhooks/razorpay-partner` | Partner-app webhook for "Connect Razorpay" stores (platform secret) |
+| `/api/webhooks/cashfree-partner` | Partner webhook for "Connect Cashfree" stores: payment success and unlink (platform secret) |
 
 Rules every one of them follows:
 

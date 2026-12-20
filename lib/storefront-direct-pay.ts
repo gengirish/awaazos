@@ -45,6 +45,7 @@ export function startErrorMessage(error: string | undefined, fallback: DirectPay
             : "Please try again later."
       }`;
     case "razorpay_unavailable":
+    case "cashfree_unavailable":
       return `Couldn't reach the payment service. Please try again${orElse(fallback)}`;
     default:
       return `Couldn't start the payment. Please try again${orElse(fallback)}`;

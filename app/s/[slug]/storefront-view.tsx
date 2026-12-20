@@ -105,7 +105,7 @@ import { itemSearchText } from "@/lib/store-search";
 import { storeKind, storeVocabulary } from "@/lib/store-vocabulary";
 import { paymentFactText, storeInfoFacts, type StoreFactKind } from "@/lib/store-info";
 import { dropDetailFacts, menuDetailFacts } from "@/lib/item-detail";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 import { dropItemStock, stockBadgeText, storefrontStock, type StorefrontStock } from "@/lib/storefront-stock";
 import { viewerIsStoreStaff } from "@/lib/storefront-viewer";
 import { viewerMadeTryStore } from "@/lib/try-store-creator";
@@ -277,7 +277,7 @@ export const loadStorefront = cache(async (slug: string) => {
       trialEndsAt: true,
       settings: {
         select: {
-          ...RAZORPAY_CRED_SELECT,
+          ...ONLINE_CRED_SELECT,
           theme: true,
           tagline: true,
           fssaiNumber: true,

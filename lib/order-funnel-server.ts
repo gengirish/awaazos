@@ -56,6 +56,7 @@ export async function loadOrderFunnel(
         paymentMethod: true,
         paymentStatus: true,
         razorpayOrderId: true,
+        cashfreeOrderId: true,
         paymentClaimedAt: true,
         paymentRejectedAt: true,
         fulfilmentStatus: true,
@@ -65,7 +66,11 @@ export async function loadOrderFunnel(
   ]);
 
   const funnel = buildOrderFunnel({
-    orders: rows.map(({ razorpayOrderId, ...o }) => ({ ...o, razorpayStarted: razorpayOrderId !== null })),
+    orders: rows.map(({ razorpayOrderId, cashfreeOrderId, ...o }) => ({
+      ...o,
+      // "Started online payment", through either gateway.
+      razorpayStarted: razorpayOrderId !== null || cashfreeOrderId !== null,
+    })),
     views,
     windowStart,
   });

@@ -4,7 +4,7 @@ import type { PlanFields } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
 import { checklistForRole, setupChecklist, type ChecklistItem } from "@/lib/settings-overview";
 import { storeKind } from "@/lib/store-vocabulary";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 
 // Server only (Prisma): import it from server components and route handlers.
 
@@ -69,7 +69,7 @@ export async function loadSetupChecklist({ vendor, role, known }: SetupChecklist
     !acceptPayOnDelivery &&
     isOnlinePaymentEnabled(
       vendor,
-      await prisma.vendorSettings.findUnique({ where: { vendorId: vendor.id }, select: RAZORPAY_CRED_SELECT }),
+      await prisma.vendorSettings.findUnique({ where: { vendorId: vendor.id }, select: ONLINE_CRED_SELECT }),
     );
   const items = checklistForRole(
     setupChecklist({

@@ -159,6 +159,17 @@ model VendorSettings {
   razorpayPublicToken      String? // Checkout key, rzp_(live|test)_oauth_… — public
   razorpayTokenExpiresAt   DateTime? // access token
   razorpayRefreshExpiresAt DateTime? // refresh token; past it the seller must reconnect
+  // The seller's own Cashfree account, linked by Cashfree partner OAuth ("Connect
+  // Cashfree", lib/cashfree-oauth.ts, docs/CASHFREE_CONNECT_PLAN.md). A store takes
+  // online payment through Razorpay OR Cashfree, never both: connecting one clears the
+  // other. Set together or not at all; tokens encrypted like the Razorpay ones.
+  // Not unique: one Cashfree account may run several stores.
+  cashfreeMerchantId       String?
+  cashfreeAccessTokenEnc   String?
+  cashfreeRefreshTokenEnc  String?
+  cashfreeTokenExpiresAt   DateTime? // access token (24 h)
+  cashfreeRefreshExpiresAt DateTime? // refresh token (90 days); past it the seller must reconnect
+  cashfreeMode             String?   @db.VarChar(10) // "sandbox" | "production", as connected
   // Platform SaaS subscription (AwaazDo's own Razorpay account, not the
   // vendor's). Written by the subscription webhook / verify route only.
   razorpaySubId            String?
@@ -171,6 +182,7 @@ model VendorSettings {
   costMethod               String         @default("AUTO") @db.VarChar(10)
 
   @@index([razorpayAccountId])
+  @@index([cashfreeMerchantId])
   @@map("vendor_settings")
 }
 
@@ -523,6 +535,11 @@ model Transaction {
   razorpayPaymentId String?
   // The last refund Razorpay accepted for this order (lib/storefront-order-refund.ts).
   razorpayRefundId  String?
+  // The same three for a store on Cashfree (lib/storefront-cashfree.ts). `cashfreeOrderId`
+  // is ours (random, never the bill number or this row's id), so it is unique.
+  cashfreeOrderId   String?       @unique
+  cashfreePaymentId String? // Cashfree's cf_payment_id
+  cashfreeRefundId  String? // our refund_id of the refund Cashfree accepted
   // A captured payment that needs the seller's answer (lib/payment-issue.ts). The
   // payment id outlives the answer, so a repeat of that payment isn't flagged again.
   paymentIssue          String?

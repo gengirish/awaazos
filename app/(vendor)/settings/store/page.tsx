@@ -16,7 +16,7 @@ import { StorefrontClient } from "@/components/settings/StorefrontClient";
 import { listVendorCommunities } from "@/lib/community-server";
 import { FSSAI_WARNING_TEXT, showFssaiWarning } from "@/lib/fssai";
 import { prisma } from "@/lib/prisma";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 
 import { requireSettingsContext } from "../_context";
 import { BRAND_NAME } from "@/lib/brand";
@@ -38,7 +38,7 @@ export default async function StoreSettingsPage() {
         whatsappCommunityUrl: true,
         theme: true,
         tagline: true,
-        ...RAZORPAY_CRED_SELECT,
+        ...ONLINE_CRED_SELECT,
       },
     }),
     prisma.menuItem.count({ where: { vendorId: vendor.id, isAvailable: true, archivedAt: null } }),

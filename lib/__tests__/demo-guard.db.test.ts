@@ -333,7 +333,7 @@ describe.skipIf(!ENABLED)("demo store guard — DB integration", () => {
 
     const { loadStoreApp } = await import("@/lib/store-app-server");
     expect(await loadStoreApp(vendor.slug)).toBeNull();
-    const { findStorefrontOrderForPayment } = await import("@/lib/storefront-razorpay");
+    const { findStorefrontOrderForPayment } = await import("@/lib/online-payment");
     expect(await findStorefrontOrderForPayment(vendor.slug, token)).toBeNull();
     const { loadStorefrontProduct } = await import("@/lib/storefront-product");
     expect(await loadStorefrontProduct(vendor.slug, vendor.menuItems[0]!.id)).toBeNull();

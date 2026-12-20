@@ -29,12 +29,19 @@ import { isValidStoreTagline, normaliseStoreTagline, STORE_TAGLINE_MAX, STORE_TA
 import { STORE_THEMES } from "@/lib/store-theme";
 import { storeNameSchema } from "@/lib/store-name";
 import { buyerWhatsappNumber } from "@/lib/storefront-order";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 import { UPI_ID_FORMAT_MESSAGE, UPI_ID_PATTERN } from "@/lib/upi";
 
-// Served to cashiers: the encrypted Razorpay secrets must never leave the server
-// (lib/storefront-razorpay.ts selects them explicitly where they are needed).
-const SETTINGS_SECRET_OMIT = { razorpayKeySecretEnc: true, razorpayWebhookSecretEnc: true } as const;
+// Served to cashiers: the encrypted payment secrets and tokens must never leave the
+// server (lib/storefront-razorpay.ts and lib/storefront-cashfree.ts select them where needed).
+const SETTINGS_SECRET_OMIT = {
+  razorpayKeySecretEnc: true,
+  razorpayWebhookSecretEnc: true,
+  razorpayAccessTokenEnc: true,
+  razorpayRefreshTokenEnc: true,
+  cashfreeAccessTokenEnc: true,
+  cashfreeRefreshTokenEnc: true,
+} as const;
 
 const patchSchema = z.object({
   // Store display name (Settings → Online store). Renaming never touches the
@@ -274,7 +281,7 @@ export async function PATCH(req: NextRequest) {
           select: {
             upiId: true,
             settings: {
-              select: { publishStorefront: true, acceptPayOnDelivery: true, acceptMenuOrders: true, ...RAZORPAY_CRED_SELECT },
+              select: { publishStorefront: true, acceptPayOnDelivery: true, acceptMenuOrders: true, ...ONLINE_CRED_SELECT },
             },
           },
         });

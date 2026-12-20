@@ -47,7 +47,8 @@ import { formatINR } from "@/lib/currency";
 import { discountLabel } from "@/lib/offers";
 import { RATING_WORDS } from "@/lib/order-feedback";
 import { photoThumbUrl } from "@/lib/order-line-product";
-import { REFUND_MANAGER_ONLY, REFUND_TERMS, refundFailedMessage } from "@/lib/payment-issue";
+import { onlineGatewayName } from "@/lib/online-gateway";
+import { REFUND_MANAGER_ONLY, refundFailedMessage, refundTerms } from "@/lib/payment-issue";
 import {
   balanceDuePaise,
   availableOrderActions,
@@ -82,7 +83,7 @@ const PaymentIssueNotice = dynamic(() =>
   import("@/components/drops/orders/PaymentIssueNotice").then((m) => m.PaymentIssueNotice),
 );
 
-/** `riderName` goes with "dispatch"; `refund: "manual"` is "Cancel anyway, I'll refund from Razorpay". */
+/** `riderName` goes with "dispatch"; `refund: "manual"` is "Cancel anyway, I'll refund from <gateway>". */
 export type OrderActionOpts = { riderName?: string; refund?: "razorpay" | "manual" };
 /** `refundFailed` is why Razorpay didn't take a refund: the card shows it beside the way out. */
 export type OrderActionResult = { ok: boolean; refundFailed?: string };
@@ -690,6 +691,7 @@ export function OrderCard({
       {order.paymentIssue && (
         <PaymentIssueNotice
           issue={order.paymentIssue}
+          gateway={order.onlineGateway}
           billNumber={order.billNumber}
           totalPaise={order.totalPaise}
           canRefund={canRefund}
@@ -975,8 +977,8 @@ export function OrderCard({
             <ResponsiveDialogDescription>
               {refundsOnline ? (
                 <>
-                  {order.billNumber} · {formatINR(order.totalPaise)}. This refunds them through Razorpay. {REFUND_TERMS} Let
-                  them know on WhatsApp.
+                  {order.billNumber} · {formatINR(order.totalPaise)}. This refunds them through{" "}
+                  {onlineGatewayName(order.onlineGateway)}. {refundTerms(order.onlineGateway)} Let them know on WhatsApp.
                 </>
               ) : (
                 <>
@@ -989,10 +991,10 @@ export function OrderCard({
           {refundsOnline && refundFailed && (
             <ResponsiveDialogBody>
               <Notice tone="danger" role="alert">
-                <p className="font-medium">{refundFailedMessage(refundFailed)}</p>
+                <p className="font-medium">{refundFailedMessage(refundFailed, order.onlineGateway)}</p>
                 <p className="mt-1">
-                  If you cancel anyway, the customer gets nothing back until you refund them from your Razorpay
-                  dashboard.
+                  If you cancel anyway, the customer gets nothing back until you refund them from your{" "}
+                  {onlineGatewayName(order.onlineGateway)} dashboard.
                 </p>
               </Notice>
             </ResponsiveDialogBody>
@@ -1022,7 +1024,7 @@ export function OrderCard({
                       void onAction(order.id, "cancel", { refund: "manual" });
                     }}
                   >
-                    Cancel anyway, I&rsquo;ll refund from Razorpay
+                    Cancel anyway, I&rsquo;ll refund from {onlineGatewayName(order.onlineGateway)}
                   </Button>
                 )}
                 <Button

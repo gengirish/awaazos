@@ -34,6 +34,7 @@ import { RadioOption } from "@/components/ui/radio-option";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { usePushAlerts } from "@/hooks/usePushAlerts";
+import { onlineGatewayName } from "@/lib/online-gateway";
 import type { DeliveryRider } from "@/lib/delivery-riders";
 import { formatINR } from "@/lib/currency";
 import { dropStateLabel } from "@/lib/drop-state";
@@ -564,7 +565,7 @@ export function OrdersBoard({
           toast.success("Order cancelled, refund sent");
         } else if (action === "cancel" && order.refundableOnline) {
           // "Cancel anyway": nothing went back, so say who sends it.
-          toast.success(`Order cancelled. Refund ${formatINR(order.totalPaise)} from your Razorpay dashboard.`, {
+          toast.success(`Order cancelled. Refund ${formatINR(order.totalPaise)} from your ${onlineGatewayName(order.onlineGateway)} dashboard.`, {
             duration: 8000,
           });
         } else {

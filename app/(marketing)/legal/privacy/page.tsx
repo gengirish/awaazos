@@ -27,8 +27,8 @@ export default function PrivacyPage() {
         <li>Account data: name, email, phone number, hashed password, and role.</li>
         <li>
           Business data: store profile and photos, menu or product list, pre-orders, offers, transactions, receipts, and
-          settings, including the store&apos;s UPI ID and, if connected, its Razorpay account (keys are stored
-          encrypted).
+          settings, including the store&apos;s UPI ID and, if connected, its Razorpay or Cashfree account (keys and
+          connection tokens are stored encrypted).
         </li>
         <li>Billing data: your {BRAND_NAME} plan and Razorpay subscription and payment references.</li>
         <li>Answers you give in the owner survey.</li>
@@ -174,6 +174,10 @@ export default function PrivacyPage() {
         <li>
           Razorpay ({BRAND_NAME} subscriptions; and, for sellers who connect their own Razorpay account, the buyer&apos;s
           online payment to that seller): India.
+        </li>
+        <li>
+          Cashfree Payments (for sellers who connect their own Cashfree account: the buyer&apos;s online payment to that
+          seller, with the buyer&apos;s phone number and the order amount): India.
         </li>
         <li>AgentMail (sending email): United States.</li>
         <li>Zoho Mail (our inbox, {SUPPORT_EMAIL}, including data requests): India.</li>

@@ -15,7 +15,7 @@ import { canTransition, effectiveDropStatus, soldQtyByDropItem } from "@/lib/dro
 import { hasPaymentMethod } from "@/lib/payment-guard";
 import { prisma } from "@/lib/prisma";
 import { requireVendorRole } from "@/lib/rbac";
-import { isOnlinePaymentEnabled, RAZORPAY_CRED_SELECT } from "@/lib/storefront-razorpay";
+import { isOnlinePaymentEnabled, ONLINE_CRED_SELECT } from "@/lib/online-payment";
 import { dropStatusChangeSchema } from "@/lib/zod-drops";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       if (deleted > 0) throw conflict("has_deleted_items");
       const settings = await prisma.vendorSettings.findUnique({
         where: { vendorId },
-        select: { acceptPayOnDelivery: true, publishStorefront: true, ...RAZORPAY_CRED_SELECT },
+        select: { acceptPayOnDelivery: true, publishStorefront: true, ...ONLINE_CRED_SELECT },
       });
       const payable = hasPaymentMethod({
         upiId: ctx.vendor.upiId,

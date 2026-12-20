@@ -1,7 +1,7 @@
 import { PaymentMethodBadge, PaymentStatusBadge } from "@/components/transactions/payment-badges";
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
-import { refundLeftToSeller } from "@/lib/payment-issue";
+import { paidOnlineVia, refundLeftToSeller } from "@/lib/payment-issue";
 import type { TransactionListRow } from "@/lib/transactions-list";
 
 type Props = {
@@ -44,7 +44,7 @@ export function TransactionCardList({ items, onOpen, className }: Props) {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <PaymentMethodBadge method={row.paymentMethod} />
-                  <PaymentStatusBadge status={row.paymentStatus} refundFromRazorpay={refundLeftToSeller(row)} />
+                  <PaymentStatusBadge status={row.paymentStatus} refundFromRazorpay={refundLeftToSeller(row)} gateway={paidOnlineVia(row)} />
                 </span>
               </span>
             </button>

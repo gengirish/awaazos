@@ -12,6 +12,7 @@ import {
 } from "@/lib/razorpay-oauth";
 import { AuthError, PlanGateError, requirePlan, requireVendorRole } from "@/lib/rbac";
 import { isSecretBoxConfigured } from "@/lib/secret-box";
+import { CLEARED_CASHFREE_COLUMNS, revokeVendorCashfree } from "@/lib/storefront-cashfree";
 import { appBaseUrl, CLEARED_KEY_COLUMNS, oauthColumnsFromTokens } from "@/lib/storefront-razorpay";
 
 import { backToPayments as backTo, connectReturnFrom, toSignIn } from "../_redirect";
@@ -29,7 +30,8 @@ export const runtime = "nodejs";
  * id is compared explicitly — a miss is the same "not found" as any other).
  * Only then is the code exchanged and the tokens stored, encrypted.
  *
- * Connecting replaces pasted API keys, so a store has one way in at a time.
+ * Connecting replaces pasted API keys and a Connect Cashfree link, so a store has one
+ * way in at a time (lib/online-payment.ts).
  * Every outcome is a redirect with a code to the page that started Connect
  * (Settings → Payments, or setup: the return cookie the connect route set); the
  * code, state and tokens are never logged.
@@ -56,7 +58,8 @@ export async function GET(req: NextRequest) {
     if (!cfg || !isSecretBoxConfigured()) return backToPayments("unavailable");
 
     const tokens = await exchangeCode(cfg, code, oauthRedirectUri(appBaseUrl()));
-    const data = { ...oauthColumnsFromTokens(vendorId, tokens), ...CLEARED_KEY_COLUMNS };
+    await revokeVendorCashfree(vendorId);
+    const data = { ...oauthColumnsFromTokens(vendorId, tokens), ...CLEARED_KEY_COLUMNS, ...CLEARED_CASHFREE_COLUMNS };
     await prisma.vendorSettings.upsert({ where: { vendorId }, create: { vendorId, ...data }, update: data });
     await clearRazorpayIssue(vendorId);
 
