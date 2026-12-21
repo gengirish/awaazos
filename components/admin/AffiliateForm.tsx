@@ -11,6 +11,7 @@ import { Notice } from "@/components/ui/notice";
 import {
   AFFILIATE_CODE_MAX,
   AFFILIATE_DEFAULT_MONTHS,
+  AFFILIATE_DEFAULT_NO_END,
   AFFILIATE_DEFAULT_SHARE_BPS,
   AFFILIATE_ERROR_FIELD,
   AFFILIATE_ERROR_TEXT,
@@ -72,7 +73,7 @@ function initialValues(initial?: AffiliateFormValues): Values {
     note: initial?.note ?? "",
     sharePercent: bpsToPercentText(initial?.shareBps ?? AFFILIATE_DEFAULT_SHARE_BPS),
     months: String(initial?.shareMonths ?? AFFILIATE_DEFAULT_MONTHS),
-    noEnd: initial ? initial.shareMonths === null : false,
+    noEnd: initial ? initial.shareMonths === null : AFFILIATE_DEFAULT_NO_END,
   };
 }
 

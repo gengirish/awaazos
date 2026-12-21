@@ -23,6 +23,7 @@ import {
 import { loadAffiliateReport, type PartnerReport } from "@/lib/affiliate-server";
 import { BRAND_NAME } from "@/lib/brand";
 import { siteOrigin } from "@/lib/canonical-host";
+import { TRIAL_DAYS } from "@/lib/constants";
 import { formatINR } from "@/lib/currency";
 import { formatIstDate } from "@/lib/datetime";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
@@ -60,7 +61,7 @@ export default async function AdminAffiliatesPage() {
         <h1 className="font-display text-3xl font-bold text-foreground">Partners</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           People who bring sellers through their own link, for a share of what those stores pay, excluding GST. A
-          seller who signs up through a partner&apos;s link gets the longer referral trial. Earnings become payable{" "}
+          seller who signs up through a partner&apos;s link gets the usual {TRIAL_DAYS}-day trial. Earnings become payable{" "}
           {AFFILIATE_HOLD_DAYS} days after each payment; pay balances of {formatINR(AFFILIATE_PAYOUT_MIN_PAISE)} or
           more, then record the payout here.
         </p>

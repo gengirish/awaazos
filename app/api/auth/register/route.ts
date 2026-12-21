@@ -108,9 +108,10 @@ export async function POST(req: Request) {
             phone: phoneE164,
             email,
             // Free trial with STARTER limits; billingAccess() (lib/plan.ts)
-            // evaluates it lazily — nothing runs when it ends. Longer when
-            // the store came through a referral or partner link.
-            trialEndsAt: signUpTrialEndsAt(source !== null, TRIAL_DAYS),
+            // evaluates it lazily — nothing runs when it ends. Longer only
+            // when another seller referred the store; a partner's link gives
+            // the usual trial.
+            trialEndsAt: signUpTrialEndsAt(source === "referrer", TRIAL_DAYS),
             referredByVendorId: referrer?.id ?? null,
           },
         });

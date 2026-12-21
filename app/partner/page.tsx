@@ -29,7 +29,6 @@ import { env } from "@/lib/env";
 import { PAIN_REEL_STORES, painReelLinks, painReelPath, type PainReelStore } from "@/lib/pain-reels";
 import { qrPngDataUrl, qrSvgDataUrl } from "@/lib/qr";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
-import { REFERRED_TRIAL_DAYS } from "@/lib/referral";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -146,7 +145,7 @@ export default async function PartnerPage() {
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             A seller who opens it and signs up within {AFFILIATE_COOKIE_DAYS} days is yours, and gets a{" "}
-            {REFERRED_TRIAL_DAYS}-day free trial instead of {TRIAL_DAYS}. You earn {affiliateTermsText(partner.terms)}{" "}
+            {TRIAL_DAYS}-day free trial with no card needed. You earn {affiliateTermsText(partner.terms)}{" "}
             of what each store pays us, excluding GST, from its first payment.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">

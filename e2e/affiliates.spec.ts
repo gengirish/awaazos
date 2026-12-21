@@ -80,7 +80,10 @@ test.describe("partners", () => {
     expect(await getAffiliateReferral(first.email)).toEqual({ affiliateId: data.id, shareBps: 2250, shareMonths: 6 });
     const row = await getVendorReferral(first.email);
     expect(row.referredByVendorId).toBeNull();
-    expect(((row.trialEndsAt?.getTime() ?? 0) - Date.now()) / DAY_MS).toBeGreaterThan(59);
+    // A partner's store gets the usual 30-day trial, not the seller referral's 60.
+    const trialDays = ((row.trialEndsAt?.getTime() ?? 0) - Date.now()) / DAY_MS;
+    expect(trialDays).toBeGreaterThan(29);
+    expect(trialDays).toBeLessThan(31);
     await seller.dispose();
 
     // New terms apply to the next store only.

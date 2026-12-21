@@ -96,7 +96,14 @@ test.describe("admin partners UI", () => {
     // Untouched: hints, no errors, and the generic preview hint only because a field is empty.
     await expect(share).not.toHaveAttribute("aria-invalid", "true");
     await expect(await messageOf(share)).toHaveText("0.01 to 50, up to two decimals.");
-    await expect(preview).toHaveText("Pays 20% for 12 months.");
+    // A new partner starts at 10% for as long as the store pays.
+    const forever = form.getByLabel("For as long as the store pays");
+    await expect(forever).toBeChecked();
+    await expect(months).toBeDisabled();
+    await expect(preview).toHaveText("Pays 10% for as long as the store pays.");
+    await forever.uncheck();
+    await expect(months).toHaveValue("12");
+    await expect(preview).toHaveText("Pays 10% for 12 months.");
     await share.fill("");
     await expect(preview).toHaveText("Enter a share and a number of months.");
 
