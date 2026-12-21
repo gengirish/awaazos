@@ -24,7 +24,8 @@
  *   uncancel   "Reopen order" (mistake fix): reopenCancelledOrder, CANCELLED →
  *              CONFIRMED (PAID again if it was paid), only while it still fits
  *              the drop's caps and the stock (409 sold_out / out_of_stock), never
- *              one Razorpay paid (409 paid_online). Not on a frozen drop.
+ *              one Razorpay paid (409 paid_online), never one the buyer cancelled
+ *              (409 buyer_cancelled). Not on a frozen drop.
  *   refund_payment_issue  Razorpay accepted a refund of the flagged payment: clears the
  *              issue. Fulfilment and DailySummary are untouched (that payment was never credited).
  *   keep_payment_issue    the seller keeps the order or sorts it out in Razorpay: clears the issue.
@@ -80,6 +81,8 @@ export type OrderActionErrorCode =
   | "refund_failed"
   /** mark_unpaid / uncancel on an order Razorpay paid. */
   | "paid_online"
+  /** uncancel: the buyer cancelled it (lib/buyer-cancel.ts rule 6). */
+  | "buyer_cancelled"
   /** uncancel: a drop order no longer fits the drop's caps or its stock. */
   | "sold_out"
   /** uncancel: a menu order no longer fits the stock. */

@@ -610,6 +610,12 @@ model Transaction {
   customerId       String?
   customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
   cancelledAt      DateTime?
+  // Who cancelled (lib/buyer-cancel.ts): "buyer" | "seller"; null = cancelled before 2026-12 (the seller).
+  cancelledBy      String?
+  // A code from BUYER_CANCEL_REASONS, set when the buyer cancels.
+  cancelReason     String?
+  // The buyer's own words with "Other" (≤ 200). PII-grade: never logged, pushed or sent to an LLM.
+  cancelNote       String?           @db.VarChar(200)
 
   // Counter cash sale: what the customer handed over and the change returned
   // (lib/cash-tender.ts). Null when the vendor didn't enter it, and for UPI.
