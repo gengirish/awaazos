@@ -153,6 +153,7 @@ export async function applyStorefrontOrderAction(
       razorpayPaymentId: true,
       cashfreePaymentId: true,
       paymentIssue: true,
+      cancelledBy: true,
       upiRef: true,
       paymentClaimedAt: true,
       createdAt: true,
@@ -174,6 +175,7 @@ export async function applyStorefrontOrderAction(
       onlineStore: vendorTakesOnlinePayment(order.vendor, now),
     }),
     paidOnline: paidOnlineVia(order) !== null,
+    cancelledBy: order.cancelledBy,
   });
   if (!check.ok) throw new OrderActionError(409, check.error);
 

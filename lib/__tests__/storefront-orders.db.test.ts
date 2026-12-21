@@ -45,6 +45,7 @@ describe.skipIf(!ENABLED)("storefront (menu) orders — vendor side, DB integrat
   let prisma: PrismaModule["prisma"];
   let menuOrders: typeof import("@/lib/menu-orders");
   let drops: typeof import("@/lib/drops");
+  let buyerCancel: typeof import("@/lib/buyer-cancel-server");
   let listRoute: typeof import("@/app/api/storefront-orders/route");
   let itemRoute: typeof import("@/app/api/storefront-orders/[orderId]/route");
   let dropItemRoute: typeof import("@/app/api/drops/[id]/orders/[orderId]/route");
@@ -60,6 +61,7 @@ describe.skipIf(!ENABLED)("storefront (menu) orders — vendor side, DB integrat
     ({ prisma } = await import("@/lib/prisma"));
     menuOrders = await import("@/lib/menu-orders");
     drops = await import("@/lib/drops");
+    buyerCancel = await import("@/lib/buyer-cancel-server");
     listRoute = await import("@/app/api/storefront-orders/route");
     itemRoute = await import("@/app/api/storefront-orders/[orderId]/route");
     dropItemRoute = await import("@/app/api/drops/[id]/orders/[orderId]/route");
@@ -628,5 +630,57 @@ describe.skipIf(!ENABLED)("storefront (menu) orders — vendor side, DB integrat
     // Holding its slot again: the drop is full.
     const remaining = await drops.remainingByDropItem(prisma, v.id, drop);
     expect(remaining.get(drop.items[0]!.id)).toBe(0);
+  }, 20_000);
+  // ─── Buyer cancel (lib/buyer-cancel-server.ts) ─────────────────────
+  it("buyer cancel: a PLACED unpaid order is CANCELLED by the buyer with the reason; the seller can't reopen it", async () => {
+    const v = await seedVendor();
+    const placed = await menuOrder(v, "CASH");
+    if (!placed.ok) throw new Error("seed failed");
+    const id = placed.order.id;
+    const token = (await prisma.transaction.findUniqueOrThrow({ where: { id }, select: { orderToken: true } })).orderToken!;
+
+    const r = await buyerCancel.cancelOrderAsBuyer({ slug: v.slug, orderToken: token, reason: "other", note: "Plans changed" });
+    expect(r).toMatchObject({ ok: true, vendorId: v.id });
+    expect(await prisma.transaction.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      fulfilmentStatus: "CANCELLED",
+      cancelledBy: "buyer",
+      cancelReason: "other",
+      cancelNote: "Plans changed",
+    });
+
+    // Once only.
+    const again = await buyerCancel.cancelOrderAsBuyer({ slug: v.slug, orderToken: token, reason: "mistake", note: null });
+    expect(again).toEqual({ ok: false, error: "not_cancellable" });
+
+    // The seller can't reopen what the buyer cancelled.
+    as(v);
+    const reopen = await patchMenu(id, "uncancel");
+    expect(reopen.status).toBe(409);
+    expect(((await reopen.json()) as { error: string }).error).toBe("buyer_cancelled");
+  }, 20_000);
+
+  it("buyer cancel: an accepted order answers already_accepted, a claimed one not_cancellable", async () => {
+    const v = await seedVendor();
+    const accepted = await menuOrder(v, "CASH");
+    const claimed = await menuOrder(v, "UPI");
+    if (!accepted.ok || !claimed.ok) throw new Error("seed failed");
+    const tokenOf = async (id: string) =>
+      (await prisma.transaction.findUniqueOrThrow({ where: { id }, select: { orderToken: true } })).orderToken!;
+
+    await prisma.transaction.update({ where: { id: accepted.order.id }, data: { fulfilmentStatus: "CONFIRMED" } });
+    expect(
+      await buyerCancel.cancelOrderAsBuyer({ slug: v.slug, orderToken: await tokenOf(accepted.order.id), reason: "mistake", note: null }),
+    ).toEqual({ ok: false, error: "already_accepted" });
+
+    await prisma.transaction.update({ where: { id: claimed.order.id }, data: { paymentClaimedAt: new Date() } });
+    expect(
+      await buyerCancel.cancelOrderAsBuyer({ slug: v.slug, orderToken: await tokenOf(claimed.order.id), reason: "mistake", note: null }),
+    ).toEqual({ ok: false, error: "not_cancellable" });
+
+    // Another store's slug never finds it.
+    const other = await seedVendor();
+    expect(
+      await buyerCancel.cancelOrderAsBuyer({ slug: other.slug, orderToken: await tokenOf(claimed.order.id), reason: "mistake", note: null }),
+    ).toEqual({ ok: false, error: "not_found" });
   }, 20_000);
 });

@@ -212,6 +212,15 @@ describe("orderStatusLine", () => {
     ).toBe("On the way with Ravi");
   });
 
+  it("a cancel by the buyer says so; the seller's and older cancels read Cancelled", () => {
+    expect(s({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED", cancelledBy: "buyer" })).toEqual({
+      kind: "cancelled",
+      label: "Cancelled by customer",
+    });
+    expect(s({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED", cancelledBy: "seller" }).label).toBe("Cancelled");
+    expect(s({ displayState: "CANCELLED", fulfilmentStatus: "CANCELLED", cancelledBy: null }).label).toBe("Cancelled");
+  });
+
   it("uses the store's words for an accepted order", () => {
     expect(s({}, "goods").label).toBe("Being packed");
     expect(s({}, "food").label).toBe("Being made");

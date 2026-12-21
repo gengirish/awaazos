@@ -43,6 +43,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
 import type { DeliveryRider } from "@/lib/delivery-riders";
+import { buyerCancelReasonLabel } from "@/lib/buyer-cancel";
 import { formatINR } from "@/lib/currency";
 import { discountLabel } from "@/lib/offers";
 import { RATING_WORDS } from "@/lib/order-feedback";
@@ -334,6 +335,7 @@ export function OrderCard({
   const firstItem = order.items[0];
   // Every card says where the order is first, then where its money stands.
   const status = orderStatusLine(order, storeKind);
+  const cancelReasonLabel = buyerCancelReasonLabel(order.cancelReason);
   const badge = paymentBadge(order);
   const progress = orderProgressSteps(order);
   // These statuses already say pickup or delivery, so the folded line doesn't repeat it.
@@ -757,6 +759,18 @@ export function OrderCard({
             <span className="font-bold">Note: </span>
             <span className="whitespace-pre-wrap">{order.notes}</span>
           </p>
+        </div>
+      )}
+
+      {order.cancelledBy === "buyer" && (cancelReasonLabel || order.cancelNote) && (
+        <div className="mt-3 rounded-md border bg-muted/40 p-3 text-sm">
+          {cancelReasonLabel && (
+            <p>
+              <span className="font-bold">Reason: </span>
+              {cancelReasonLabel}
+            </p>
+          )}
+          {order.cancelNote && <p className="mt-1 whitespace-pre-wrap">&ldquo;{order.cancelNote}&rdquo;</p>}
         </div>
       )}
 

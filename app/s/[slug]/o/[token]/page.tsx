@@ -18,6 +18,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { BuyerCancelButton } from "@/components/storefront/BuyerCancelButton";
 import { BuyerReceivedButton } from "@/components/storefront/BuyerReceivedButton";
 import { OrderAgainButton } from "@/components/storefront/OrderAgainButton";
 import { OrderFeedbackForm } from "@/components/storefront/OrderFeedbackForm";
@@ -33,6 +34,7 @@ import { SaveQrButton } from "@/components/storefront/SaveQrButton";
 import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
+import { buyerCanCancel, buyerCancelReasonLabel, cancelledByBuyer } from "@/lib/buyer-cancel";
 import { formatINR, paiseToRupees } from "@/lib/currency";
 import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderDisplayState, PENDING_HOLD_MINUTES } from "@/lib/drops";
@@ -146,6 +148,9 @@ const loadOrder = cache(async (slug: string, token: string) => {
       razorpayPaymentId: true,
       cashfreePaymentId: true,
       fulfilmentStatus: true,
+      paymentIssue: true,
+      cancelledBy: true,
+      cancelReason: true,
       fulfilmentType: true,
       outForDeliveryAt: true,
       readyAt: true,
@@ -167,6 +172,7 @@ const loadOrder = cache(async (slug: string, token: string) => {
           fulfilmentStartsAt: true,
           fulfilmentEndsAt: true,
           pickupNote: true,
+          closesAt: true,
         },
       },
       vendor: {
@@ -311,6 +317,7 @@ export default async function StorefrontOrderPage(props: {
   if (!order) notFound();
 
   const now = new Date();
+  const { vendor, drop } = order;
   const state = orderDisplayState(
     {
       fulfilmentStatus: order.fulfilmentStatus,
@@ -322,17 +329,22 @@ export default async function StorefrontOrderPage(props: {
     },
     now,
   );
-  const { vendor, drop } = order;
   // Handed to a rider and not yet delivered. Who the rider is stays with the seller.
   const onTheWay = order.fulfilmentType === "DELIVERY" && order.outForDeliveryAt !== null;
   // The seller tapped "Mark ready" on a pickup order (lib/drops-board.ts, stage Ready).
   const readyForPickup = order.fulfilmentType !== "DELIVERY" && order.readyAt !== null;
-  const status = orderStatusLabel(state, order.fulfilmentStatus, {
+  const baseStatus = orderStatusLabel(state, order.fulfilmentStatus, {
     menuOrder: !drop,
     fulfilmentType: order.fulfilmentType,
     outForDelivery: onTheWay,
     readyForPickup,
   });
+  // The buyer cancelled it themselves (lib/buyer-cancel.ts): say so, with their reason. A seller cancel keeps its wording.
+  const buyerCancelled = cancelledByBuyer(order);
+  const status = buyerCancelled
+    ? { ...baseStatus, label: "You cancelled this order", hint: buyerCancelReasonLabel(order.cancelReason) }
+    : baseStatus;
+  const canCancel = !vendor.isDemo && buyerCanCancel(order, drop, now);
   const pickupNote = drop ? drop.pickupNote : (vendor.settings?.menuPickupNote ?? null);
   const slug = vendor.slug;
   const theme = storeThemeAttribute(vendor.settings?.theme);
@@ -434,6 +446,10 @@ export default async function StorefrontOrderPage(props: {
             : { key: "ready", label: "Ready", done: readyForPickup || handedOver },
           { key: "handed", label: payOnDelivery ? `${lastStep} · pay then` : lastStep, done: handedOver },
         ];
+  const cancelLink = waNumber
+    ? whatsappChatLink(waNumber, `Hi, I'd like to cancel my order ${order.billNumber}.`)
+    : null;
+  const liveOrder = state !== "CANCELLED" && state !== "EXPIRED" && !handedOver;
   const storeHref = `/s/${slug}`;
 
   const payHeading = (
@@ -694,6 +710,22 @@ export default async function StorefrontOrderPage(props: {
               </>
             )}
           </div>
+        ) : null}
+
+        {canCancel ? <BuyerCancelButton slug={slug} token={params.token} /> : null}
+
+        {!canCancel && waLink && !waFirst && !vendor.isDemo && liveOrder ? (
+          <p className="text-center text-sm text-muted-foreground">
+            Need to cancel?{" "}
+            <a
+              href={cancelLink ?? waLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Message the store
+            </a>
+          </p>
         ) : null}
 
         {canAddReference || canAddScreenshot ? (

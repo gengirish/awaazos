@@ -37,6 +37,19 @@ describe("fixStatusActions (the card's Fix status list)", () => {
     ]);
   });
 
+  it("no Reopen for an order the buyer cancelled; the seller's own cancel still has it", () => {
+    const cancelled = { fulfilmentStatus: "CANCELLED" as FulfilmentStatus };
+    expect(fixStatusActions(card({ ...cancelled, cancelledBy: "buyer" }), false)).toEqual([]);
+    expect(fixStatusActions(card({ ...cancelled, cancelledBy: "seller" }), false)).toEqual(["uncancel"]);
+    expect(fixStatusActions(card({ ...cancelled, cancelledBy: null }), false)).toEqual(["uncancel"]);
+    const o = { fulfilmentStatus: "CANCELLED" as FulfilmentStatus, paymentStatus: "REFUNDED" as PaymentStatus };
+    expect(checkOrderAction("uncancel", "OPEN", { ...o, cancelledBy: "buyer" })).toEqual({
+      ok: false,
+      error: "buyer_cancelled",
+    });
+    expect(checkOrderAction("uncancel", "OPEN", { ...o, cancelledBy: "seller" })).toEqual({ ok: true });
+  });
+
   it("never for a Razorpay payment: no Not paid yet, no Reopen", () => {
     expect(fixStatusActions(card({ paymentStatus: "PAID", paidOnline: true }), false)).toEqual([]);
     expect(

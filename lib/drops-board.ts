@@ -18,6 +18,7 @@ import type {
 } from "@prisma/client";
 
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
+import type { CancelledBy } from "@/lib/buyer-cancel";
 import type { OnlineGateway } from "@/lib/online-gateway";
 import { issueOffersRefund, type PaymentIssue, refundFromLabel } from "@/lib/payment-issue";
 import { formatFulfilmentWindow } from "@/lib/drops-time";
@@ -66,6 +67,12 @@ export type BoardOrder = {
   /** The area part of the address (lib/delivery-address.ts); null on older orders. */
   deliveryLocality?: string | null;
   notes: string | null;
+  /** Who cancelled: null on an open order and on older cancels (the seller). */
+  cancelledBy?: CancelledBy | null;
+  /** The buyer's reason code (lib/buyer-cancel.ts); only on a buyer cancel. */
+  cancelReason?: string | null;
+  /** The buyer's free text with reason "other"; staff-only, never logged or pushed. */
+  cancelNote?: string | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   upiRef: string | null;
@@ -534,7 +541,7 @@ const FROZEN_ALLOWED: ReadonlySet<OrderAction> = new Set<OrderAction>([
   "keep_payment_issue",
 ]);
 
-export type ActionCheck = { ok: true } | { ok: false; error: "drop_frozen" | "invalid_state" | "paid_online" };
+export type ActionCheck = { ok: true } | { ok: false; error: "drop_frozen" | "invalid_state" | "paid_online" | "buyer_cancelled" };
 
 /**
  * Pre-flight for a vendor action. The route still uses conditional
@@ -556,6 +563,8 @@ export function checkOrderAction(
     awaitingOnlinePay?: boolean;
     /** Razorpay took the payment (`razorpayPaymentId`): mark_unpaid and uncancel never apply. */
     paidOnline?: boolean;
+    /** "buyer" = the buyer cancelled it: uncancel never applies (lib/buyer-cancel.ts rule 6). */
+    cancelledBy?: string | null;
   },
 ): ActionCheck {
   // A late payment that oversold a locked list can still come off it: that is the seller's answer.
@@ -567,6 +576,7 @@ export function checkOrderAction(
   // A Razorpay payment is Razorpay's record, not the seller's tap: it is never
   // taken back by hand, and its cancelled order (refunded or to be refunded) stays closed.
   if (o.paidOnline && (action === "mark_unpaid" || action === "uncancel")) return { ok: false, error: "paid_online" };
+  if (o.cancelledBy === "buyer" && action === "uncancel") return { ok: false, error: "buyer_cancelled" };
   const fs = o.fulfilmentStatus;
   const ok = (() => {
     switch (action) {
@@ -637,6 +647,8 @@ export function availableOrderActions(
     bucket?: BoardBucket;
     /** Razorpay took the payment: no "Not paid yet", no "Reopen order". */
     paidOnline?: boolean;
+    /** "buyer" = the buyer cancelled it: no "Reopen order". */
+    cancelledBy?: string | null;
   },
   frozen: boolean,
 ): Set<OrderAction> {
@@ -661,7 +673,7 @@ export function availableOrderActions(
   if (issueOffersRefund(o.paymentIssue)) out.add("refund_payment_issue");
   if (o.paymentIssue) out.add("keep_payment_issue");
   if (fs !== "CANCELLED" && o.paymentStatus === "PAID" && !o.paidOnline) out.add("mark_unpaid");
-  if (fs === "CANCELLED" && !frozen && !o.paidOnline) out.add("uncancel");
+  if (fs === "CANCELLED" && !frozen && !o.paidOnline && o.cancelledBy !== "buyer") out.add("uncancel");
   return out;
 }
 
@@ -897,6 +909,7 @@ export function orderStatusLine(
     outForDeliveryAt?: string | Date | null;
     riderName?: string | null;
     bucket?: BoardBucket;
+    cancelledBy?: string | null;
   },
   kind: StoreKind = "food",
 ): { kind: OrderStatusKind; label: string } {
@@ -904,7 +917,7 @@ export function orderStatusLine(
   if (o.bucket === "awaiting_online") return { kind: "waiting_online", label: "Waiting for online payment" };
   switch (o.displayState) {
     case "CANCELLED":
-      return { kind: "cancelled", label: "Cancelled" };
+      return { kind: "cancelled", label: o.cancelledBy === "buyer" ? "Cancelled by customer" : "Cancelled" };
     case "EXPIRED":
       return { kind: "lapsed", label: "Not paid in time" };
     case "DELIVERED":
