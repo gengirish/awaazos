@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PLAN_LIMITS, PLAN_PRICES_PAISE, PLAN_PRICES_YEARLY_PAISE, TRIAL_DAYS } from "@/lib/constants";
 import { formatINRCompact } from "@/lib/currency";
+import { MAX_ITEM_PHOTOS } from "@/lib/item-photos";
 import {
+  EVERY_PLAN_INCLUDES,
   MARKETED_PLANS,
   PLAN_COMPARISON,
   PLAN_MARKETING,
@@ -16,9 +18,33 @@ import {
 
 function allCopy(plan: MarketedPlan): string {
   const c = PLAN_MARKETING[plan];
-  return [c.label, c.price, c.yearlyPrice, c.yearlyNote, c.trial, c.cta, c.ctaNote, c.teaser, c.summary, ...c.bullets].join(
-    "\n",
-  );
+  return [
+    c.label,
+    c.price,
+    c.yearlyPrice,
+    c.yearlyNote,
+    c.trial,
+    c.cta,
+    c.ctaNote,
+    c.teaser,
+    c.summary,
+    c.includes ?? "",
+    ...c.bullets,
+  ].join("\n");
+}
+
+const everyPlanCopy = EVERY_PLAN_INCLUDES.flatMap((g) => [g.title, ...g.items]).join("\n");
+
+/** The plan a card builds on ("Everything in Lite, plus:"), or null for the base plan. */
+function basePlanOf(plan: MarketedPlan): MarketedPlan | null {
+  const i = MARKETED_PLANS.indexOf(plan);
+  return i === 0 ? null : MARKETED_PLANS[i - 1]!;
+}
+
+/** Every bullet a plan's card shows, its own and those it inherits. */
+function allBullets(plan: MarketedPlan): string[] {
+  const base = basePlanOf(plan);
+  return [...PLAN_MARKETING[plan].bullets, ...(base ? allBullets(base) : [])];
 }
 
 describe("plan marketing copy", () => {
@@ -48,7 +74,8 @@ describe("plan marketing copy", () => {
     expect(copy.cta).toBe(`Start ${TRIAL_DAYS} days free`);
     expect(copy.ctaNote).toBe(`No card needed. Then ${formatINRCompact(PLAN_PRICES_PAISE[plan])}/month + GST.`);
 
-    expect(copy.bullets).toContain(
+    // A limit a card doesn't repeat must be inherited unchanged from the plan below.
+    expect(allBullets(plan)).toContain(
       limits.monthlyTxnCap === null
         ? "Unlimited orders and bills"
         : `${limits.monthlyTxnCap} orders and bills a month`,
@@ -113,7 +140,8 @@ describe("plan marketing copy", () => {
     expect(row("Sales analytics")).toMatchObject({ lite: "30 days", starter: "90 days", pro: "365 days" });
     expect(row("Online payments (Razorpay)")).toMatchObject({ lite: "No", starter: "Yes", pro: "Yes" });
     expect(row("Counter billing by voice")).toMatchObject({ lite: "No", starter: "Yes", pro: "Yes" });
-    expect(row("CSV export")).toMatchObject({ lite: "No", starter: "Yes", pro: "Yes" });
+    expect(row("Voice in Kannada")).toMatchObject({ lite: "No", starter: "Yes", pro: "Yes" });
+    expect(row("CSV export of bills")).toMatchObject({ lite: "No", starter: "Yes", pro: "Yes" });
     expect(PLAN_LIMITS.LITE.aiImagesPerMonth).toBe(0);
     expect(PLAN_LIMITS.STARTER.aiImagesPerMonth).toBe(30);
     expect(PLAN_LIMITS.PRO.aiImagesPerMonth).toBe(100);
@@ -141,6 +169,22 @@ describe("plan marketing copy", () => {
     expect(on.PLAN_MARKETING.PRO.bullets).toContain("100 AI images a month");
   });
 
+  it.each(MARKETED_PLANS)("%s card says which plan it builds on, and repeats none of its bullets", (plan) => {
+    const base = basePlanOf(plan);
+    const copy = PLAN_MARKETING[plan];
+    if (base === null) {
+      expect(copy.includes).toBeNull();
+      return;
+    }
+    expect(copy.includes).toBe(`Everything in ${PLAN_LIMITS[base].label}, plus:`);
+    for (const b of copy.bullets) expect(allBullets(base)).not.toContain(b);
+  });
+
+  it("an inherited orders limit really is the same", () => {
+    // Pro doesn't repeat "Unlimited orders and bills": that holds only while Starter's cap is Pro's.
+    expect(PLAN_LIMITS.PRO.monthlyTxnCap).toBe(PLAN_LIMITS.STARTER.monthlyTxnCap);
+  });
+
   it("Starter mentions CSV iff PLAN_LIMITS.STARTER.csvExport", () => {
     expect(/csv/i.test(allCopy("STARTER"))).toBe(PLAN_LIMITS.STARTER.csvExport);
   });
@@ -161,5 +205,31 @@ describe("TRIAL_END_NOTE", () => {
     expect(TRIAL_END_NOTE).toBe(
       `Every store starts with ${TRIAL_DAYS} days free on Starter, no card needed. Nothing is charged when it ends: you pick Lite, Starter or Pro, monthly or yearly.`,
     );
+  });
+});
+
+describe("EVERY_PLAN_INCLUDES", () => {
+  it("names only what no plan gate holds back (no staff, voice languages in the picker, no dark features)", () => {
+    expect(everyPlanCopy).not.toMatch(/staff/i);
+    expect(everyPlanCopy).not.toMatch(/telugu|tamil|kannada/i); // Kannada is Starter and up
+    expect(everyPlanCopy).not.toMatch(/AI image/i); // NEXT_PUBLIC_AI_IMAGES_ENABLED, and capped per plan
+    expect(everyPlanCopy).not.toMatch(/\bsizes?\b/i); // ITEM_VARIANTS_ENABLED is off
+    expect(everyPlanCopy).not.toMatch(/razorpay|cashfree|online payment/i); // razorpayLinks is Starter and up
+    expect(everyPlanCopy).not.toMatch(/csv|unlimited/i);
+  });
+
+  it("every number in it is a real limit", () => {
+    for (const n of everyPlanCopy.match(/\d+/g) ?? []) expect(n).toBe(String(MAX_ITEM_PHOTOS));
+  });
+
+  it("lists nothing a plan card already lists", () => {
+    const cards = new Set(MARKETED_PLANS.flatMap((plan) => PLAN_MARKETING[plan].bullets));
+    for (const item of EVERY_PLAN_INCLUDES.flatMap((g) => g.items)) expect(cards.has(item)).toBe(false);
+  });
+
+  it("the comparison table points to it instead of repeating it", () => {
+    const row = PLAN_COMPARISON.find((r) => /Every plan includes/.test(r.label));
+    expect(row).toMatchObject({ lite: "Yes", starter: "Yes", pro: "Yes" });
+    expect(PLAN_COMPARISON.map((r) => r.label)).not.toContain("Store link");
   });
 });

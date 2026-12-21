@@ -23,14 +23,18 @@
  *   customer is an Instagram home kitchen (docs/ICP.md). Counter billing is
  *   one line, not the pitch.
  * - Voice is English, Hindi & Kannada — te/ta are dormant (`VOICE_LANGUAGES`).
+ * - A card lists only what its plan adds: Lite the basics, Starter and Pro
+ *   "Everything in <plan below>, plus" (`includes`). What no plan gate touches is
+ *   listed once, in `EVERY_PLAN_INCLUDES`, under the cards.
  * - `cta` is the ONE sign-up label on the marketing and sign-up surfaces.
  * - ENTERPRISE is not sold; it stays off the marketing surface.
  */
 import type { Plan } from "@prisma/client";
 
 import { AI_IMAGES_ENABLED } from "@/lib/ai-image-types";
-import { PLAN_LIMITS, TRIAL_DAYS } from "@/lib/constants";
+import { PLAN_LIMITS, PLAN_RANK, TRIAL_DAYS } from "@/lib/constants";
 import { formatINRCompact } from "@/lib/currency";
+import { MAX_ITEM_PHOTOS } from "@/lib/item-photos";
 import { subscriptionBasePaise } from "@/lib/subscription";
 
 /** Tiers shown on the marketing surface, in display order. FREE and PRO stay hidden. */
@@ -66,7 +70,9 @@ export type PlanMarketing = {
   teaser: string;
   /** Short tagline above the bullets on the pricing-page card (no numbers — those live in bullets). */
   summary: string;
-  /** Feature bullets for the pricing-page card. */
+  /** "Everything in Lite, plus:" above the bullets of a plan that builds on another; null on Lite. */
+  includes: string | null;
+  /** Feature bullets for the pricing-page card: what this plan adds. */
   bullets: string[];
   /** Visually emphasised tier. */
   emphasis: boolean;
@@ -135,7 +141,8 @@ export const PLAN_MARKETING: Record<MarketedPlan, PlanMarketing> = {
   LITE: {
     ...priceCopy("LITE"),
     teaser: `For your first few orders: ${billsPerMonth("LITE").toLowerCase()}, UPI or pay on delivery, and ${analyticsDays("LITE")}.`,
-    summary: "The basics, for a store just starting out.",
+    summary: "Try pre-orders with your first buyers.",
+    includes: null,
     bullets: [
       "Your own store link for your Instagram bio and WhatsApp",
       "Pre-orders with a cut-off and stock limits",
@@ -151,17 +158,12 @@ export const PLAN_MARKETING: Record<MarketedPlan, PlanMarketing> = {
   STARTER: {
     ...priceCopy("STARTER"),
     teaser: `${trial}, no card needed. Your store link, pre-orders with a cut-off, UPI orders on one board, receipts on WhatsApp, and ${billsPerMonth("STARTER").toLowerCase()}.`,
-    summary: "Our best value: unlimited orders, and online payments marked paid automatically.",
+    summary: "Run your store every day, with no limit on orders.",
+    includes: `Everything in ${PLAN_LIMITS.LITE.label}, plus:`,
     bullets: [
-      `${trial} — no card needed`,
-      "Your own store link for your Instagram bio and WhatsApp",
-      "Pre-orders with a cut-off and stock limits, so you never oversell",
-      "Online payments into your own Razorpay account, marked paid by themselves",
-      "UPI payments you confirm, or pay on delivery",
-      "One orders board, a prep sheet and order alerts on your phone",
-      "Receipts you send from your own WhatsApp",
       billsPerMonth("STARTER"),
-      "Counter billing by voice in English & Hindi, even offline",
+      "Online payments into your own Razorpay account, marked paid by themselves",
+      "Counter billing by voice in English, Hindi and Kannada",
       analyticsDays("STARTER"),
       ...(STARTER_CSV ? ["CSV export of your bills"] : []),
       ...aiImageBullets("STARTER"),
@@ -173,17 +175,69 @@ export const PLAN_MARKETING: Record<MarketedPlan, PlanMarketing> = {
     ...priceCopy("PRO"),
     teaser: `Everything in ${PLAN_LIMITS.STARTER.label}, with ${analyticsDays("PRO")} and a larger AI voice allowance.`,
     summary: "For a store that wants its whole year in one place.",
+    includes: `Everything in ${PLAN_LIMITS.STARTER.label}, plus:`,
     bullets: [
-      `Everything in ${PLAN_LIMITS.STARTER.label}`,
-      billsPerMonth("PRO"),
       analyticsDays("PRO"),
+      "The largest voice allowance, for busy counters and big menus",
       ...aiImageBullets("PRO"),
-      "A larger AI voice allowance",
     ],
     emphasis: false,
     badge: null,
   },
 };
+
+/**
+ * What every plan has, Lite included: nothing here is behind a plan gate. Listed
+ * once under the cards so they show only what differs. Only what ships with no
+ * flag: sizes and colours (`ITEM_VARIANTS_ENABLED`) and AI images stay off until
+ * they are on for everyone. No staff logins (see the rules above).
+ */
+export type IncludedGroup = { title: string; items: string[] };
+
+export const EVERY_PLAN_INCLUDES: IncludedGroup[] = [
+  {
+    title: "Your store",
+    items: [
+      `A page for every item, with up to ${MAX_ITEM_PHOTOS} photos and a link to share`,
+      "Categories, search and your own colour, banner, logo and background",
+      "Buyers can add your store to their Home Screen, like an app",
+      "A QR card for your store, and a share link and Instagram story image for each pre-order",
+      "Your WhatsApp group or channel on your store",
+    ],
+  },
+  {
+    title: "Taking orders",
+    items: [
+      "Everyday orders from your menu or product list, as well as pre-orders",
+      "Pickup and delivery times, delivery areas and their fees",
+      "Offers: a sale price, buy-more plans, a free gift, a minimum order",
+      "Buyer accounts, and order again from a past order",
+      "Ratings from your buyers",
+    ],
+  },
+  {
+    title: "Getting orders out",
+    items: [
+      "Accept, mark paid or mark ready many orders at once",
+      "A prep or packing sheet for each day, with who gets what",
+      "New orders read out loud as they come in",
+      "A link for your delivery rider, sent on WhatsApp",
+      "A WhatsApp message to the buyer at every step",
+      "Your orders as a sheet for Excel",
+    ],
+  },
+  {
+    title: "Your numbers",
+    items: [
+      "Stock for each item, and stock you buy in",
+      "Cost price, expenses and the profit you kept",
+    ],
+  },
+  {
+    title: "Build by voice",
+    items: ["Say your menu or a pre-order in English or Hindi, and it is typed out for you"],
+  },
+];
 
 export type ComparisonRow = { label: string; lite: string; starter: string; pro: string };
 
@@ -206,13 +260,12 @@ export const PLAN_COMPARISON: ComparisonRow[] = [
   ...(AI_IMAGES_ENABLED
     ? [comparisonRow("AI images a month", (plan) => String(PLAN_LIMITS[plan].aiImagesPerMonth || "None"))]
     : []),
-  comparisonRow("Store link", () => "Yes"),
-  comparisonRow("Pre-orders", () => "Yes"),
-  comparisonRow("UPI and pay on delivery", () => "Yes"),
-  comparisonRow("Order alerts", () => "Yes"),
   comparisonRow("Online payments (Razorpay)", (plan) => yesNo(PLAN_LIMITS[plan].razorpayLinks)),
   comparisonRow("Counter billing by voice", (plan) => yesNo(PLAN_LIMITS[plan].voiceBilling)),
-  comparisonRow("CSV export", (plan) => yesNo(PLAN_LIMITS[plan].csvExport)),
+  // Kannada records audio for /api/ai/transcribe, which is requirePlan(STARTER).
+  comparisonRow("Voice in Kannada", (plan) => yesNo(PLAN_RANK[plan] >= PLAN_RANK.STARTER)),
+  comparisonRow("CSV export of bills", (plan) => yesNo(PLAN_LIMITS[plan].csvExport)),
+  comparisonRow("Everything under “Every plan includes”", () => "Yes"),
 ];
 
 /** The cheapest marketed plan's monthly price before GST, for "from ₹X" lines. */

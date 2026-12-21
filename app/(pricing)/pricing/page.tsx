@@ -7,7 +7,13 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { auth } from "@/lib/auth";
 import { siteOrigin, siteUrl } from "@/lib/canonical-host";
 import { TRIAL_DAYS } from "@/lib/constants";
-import { MARKETED_PLANS, PLAN_COMPARISON, PLAN_MARKETING, YEARLY_DISCOUNT } from "@/lib/plan-copy";
+import {
+  EVERY_PLAN_INCLUDES,
+  MARKETED_PLANS,
+  PLAN_COMPARISON,
+  PLAN_MARKETING,
+  YEARLY_DISCOUNT,
+} from "@/lib/plan-copy";
 import { BRAND_NAME } from "@/lib/brand";
 import { pricingJsonLd } from "@/lib/structured-data";
 
@@ -42,6 +48,9 @@ export default async function PricingPage() {
             for {TRIAL_DAYS} days on {starter.label}, no card needed. Subscribe only if it earns its place in your
             business.
           </p>
+          <p className="mt-3 font-medium text-foreground">
+            No cut of your sales, on any plan: buyers pay you directly.
+          </p>
         </header>
 
         <div className="mx-auto grid max-w-md gap-6 md:max-w-none md:grid-cols-3">
@@ -67,7 +76,12 @@ export default async function PricingPage() {
                 Save {PLAN_MARKETING[tier].yearlySaving}, about {PLAN_MARKETING[tier].yearlyPerMonth} a month.
               </p>
               <p className="mt-4 text-sm text-muted-foreground">{PLAN_MARKETING[tier].summary}</p>
-              <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-foreground">
+              {PLAN_MARKETING[tier].includes ? (
+                <p className="mt-4 text-sm font-medium text-foreground">{PLAN_MARKETING[tier].includes}</p>
+              ) : null}
+              <ul
+                className={`${PLAN_MARKETING[tier].includes ? "mt-2" : "mt-4"} list-disc space-y-1 pl-5 text-sm text-foreground`}
+              >
                 {PLAN_MARKETING[tier].bullets.map((b) => (
                   <li key={b}>{b}</li>
                 ))}
@@ -78,6 +92,27 @@ export default async function PricingPage() {
             </section>
           ))}
         </div>
+
+        <section aria-labelledby="every-plan-heading" className="mt-12">
+          <h2 id="every-plan-heading" className="font-display text-2xl font-semibold text-foreground">
+            Every plan includes
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            On {PLAN_MARKETING.LITE.label}, {starter.label} and {PLAN_MARKETING.PRO.label} alike, and in your free trial.
+          </p>
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {EVERY_PLAN_INCLUDES.map((group) => (
+              <div key={group.title}>
+                <h3 className="font-display text-lg font-semibold text-foreground">{group.title}</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground">
+                  {group.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
 
         <section aria-labelledby="compare-plans-heading" className="mt-12">
           <h2 id="compare-plans-heading" className="font-display text-2xl font-semibold text-foreground">
