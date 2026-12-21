@@ -32,7 +32,7 @@ describe("publicProofStories", () => {
     ]);
   });
 
-  it("ships the real stores as live examples, each with a link, a short summary and any owner's words kept short", () => {
+  it("ships the real stores as live examples, each with a link, a short summary and the owner's words", () => {
     const shown = publicProofStories(PROOF_STORIES);
     expect(shown.map((s) => s.storeName)).toEqual([
       "Pravarha Holistic Services",
@@ -45,15 +45,10 @@ describe("publicProofStories", () => {
       expect(s.summary.trim()).not.toBe("");
       expect(s.summary.length).toBeLessThan(140);
       expect(s.city.trim()).not.toBe("");
+      expect(s.quote.trim()).not.toBe("");
       expect(s.quote.length).toBeLessThan(200);
       expect(s.quote).not.toBe(s.summary);
     }
-    // Accessories Aura has not sent words of their own yet: the card shows our summary and the link only.
-    expect(shown.filter((s) => s.quote.trim() !== "").map((s) => s.storeName)).toEqual([
-      "Pravarha Holistic Services",
-      "House of Kaara",
-      "Annie's Bakes & Kitchen",
-    ]);
     expect(new Set(shown.map((s) => s.storeSlug)).size).toBe(shown.length);
   });
 });
