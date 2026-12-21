@@ -52,10 +52,11 @@ Not partners: coupon and cashback sites, and anyone buying ads on our brand name
    and a PAN.
 2. They get a link, `awaazdo.store/go/<code>`, which opens the landing page, and one per Reel
    (`/go/<code>?to=/v/<id>`) to share with a short explainer.
-3. A seller who opens the link and signs up within 30 days is theirs. The seller gets a **60-day trial instead of
-   30**, the same perk as a store referral, so the partner has something to offer.
-4. Each time that store pays its subscription, the partner earns 20% of what we keep after GST, for 12 months from
-   the store's first charge.
+3. A seller who opens the link and signs up within 30 days is theirs. The seller gets the usual **30-day free
+   trial** with no card needed (changed 2026-12-21; it was the store referral's 60 days).
+4. Each time that store pays its subscription, the partner earns a share of what we keep after GST. A new partner
+   starts at **10% for as long as the store pays** (changed 2026-12-21; it was 20% for 12 months); terms stay
+   configurable per partner.
 5. Earnings become payable 30 days after the charge (so a refund can still take them back). On the 5th of each month
    we pay every balance of ₹500 or more by UPI / IMPS. Smaller balances carry over.
 
@@ -168,7 +169,7 @@ Money in integer paise, rounding with `Math.floor`, as everywhere.
   never wakes Neon and the static landing page and its bundle (193.2 of 194 kB) are untouched. Disallowed in
   robots.txt, kept out of the sitemap.
 - `POST /api/auth/register` reads the cookie, looks up an ACTIVE partner by code, applies the self-referral checks
-  and the "last link wins" rule against `?ref=`, then writes `AffiliateReferral` and the 60-day trial in the
+  and the "last link wins" rule against `?ref=`, then writes `AffiliateReferral` (and the usual 30-day trial) in the
   registration transaction. An unknown or ended code is ignored silently, as `?ref=` is.
 - **No click counting.** A click table would write on every visit, can be inflated by anyone, and would keep Neon
   awake. Partners see sign-ups and paying stores, which is what we pay on. If they want clicks, a UTM tag on the
@@ -201,7 +202,7 @@ person.
 
 Pure: commission per plan, 12-month window, yearly charge, refund netting, 30-day hold, negative carry-over, "last
 link wins", self-referral. E2E: `/go/<code>` sets the cookie without a DB read, sign-up through it records the
-partner and a 60-day trial, a demo-claimed store never attributes, `/admin/affiliates` refuses non-SUPER_ADMIN
+partner and a 30-day trial, a demo-claimed store never attributes, `/admin/affiliates` refuses non-SUPER_ADMIN
 (`e2e/api-auth-sweep`), and a partner can't see another partner's stores (404).
 
 ## Phases
@@ -218,9 +219,10 @@ change the offer if they bring sign-ups that don't pay.
 
 ## Decisions needed
 
-1. **Rate.** Recommended: 20% for 12 months. Alternatives: 25% for 12 months (easier to recruit, ₹1,947 per Starter
+1. **Rate.** Decided 2026-12-21: 10% for as long as the store pays. Was recommended: 20% for 12 months. Alternatives: 25% for 12 months (easier to recruit, ₹1,947 per Starter
    store), or 15% for as long as the store pays (better for partners who stay, open-ended for us).
-2. **Seller perk.** Recommended: the same 60-day trial as a store referral. Alternative: none (simpler, but the
+2. **Seller perk.** Decided 2026-12-21: none beyond the usual 30-day trial. Was recommended: the same 60-day trial
+   as a store referral. Alternative: none (simpler, but the
    partner has nothing to offer).
 3. **Pilot partners.** Who are the first five? A society admin in North Bengaluru and one Hyderabad creator would
    test the two strongest channels.

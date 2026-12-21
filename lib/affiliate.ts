@@ -12,8 +12,9 @@
  * 2. **Attribution, once.** `POST /api/auth/register` attributes the new store to
  *    the partner whose code is in the cookie when the partner exists, has not
  *    been stopped and is not the person signing up (`isSelfReferral`). It writes
- *    one `AffiliateReferral` (unique on the store, never changed) and gives the
- *    store the referral trial (`REFERRED_TRIAL_DAYS`). A store claimed from a demo
+ *    one `AffiliateReferral` (unique on the store, never changed). The store gets
+ *    the usual `TRIAL_DAYS` trial, not the seller referral's longer one
+ *    (`REFERRED_TRIAL_DAYS`), decided 2026-12-21. A store claimed from a demo
  *    never passes through sign-up, so it stays its intern's.
  * 3. **One source per store.** When the browser also carries a store's `?ref=`
  *    code, the link opened last wins (`pickSignUpSource`), so a store is either a
@@ -22,7 +23,8 @@
  *    AFFILIATE_MAX_SHARE_BPS) and a duration in months from the store's first
  *    charge (`shareMonths`, 1 to AFFILIATE_MAX_MONTHS, or null for as long as the
  *    store pays). Both are copied onto the `AffiliateReferral` at sign-up: a later
- *    change applies to stores that sign up after it, never to past earnings.
+ *    change applies to stores that sign up after it, never to past earnings. A new
+ *    partner starts at 10% for as long as the store pays (decided 2026-12-21).
  * 5. **Paid on money in only**, derived on read (`storeEarnings` in
  *    lib/sales-earnings.ts): the share of each `subscription.charged` amount ex-GST
  *    inside the store's window, net of referral free-month refunds.
@@ -68,7 +70,10 @@ import { isSelfReferral } from "@/lib/referral";
 
 export { isSelfReferral };
 
-export const AFFILIATE_DEFAULT_SHARE_BPS = 2000;
+/** The new-partner form's starting terms: 10% for as long as the store pays. */
+export const AFFILIATE_DEFAULT_SHARE_BPS = 1000;
+export const AFFILIATE_DEFAULT_NO_END = true;
+/** The months box when "For as long as the store pays" is unticked. */
 export const AFFILIATE_DEFAULT_MONTHS = 12;
 export const AFFILIATE_MAX_SHARE_BPS = 5000;
 export const AFFILIATE_MAX_MONTHS = 60;
