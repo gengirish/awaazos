@@ -38,6 +38,7 @@ describe("publicProofStories", () => {
       "Pravarha Holistic Services",
       "House of Kaara",
       "Annie's Bakes & Kitchen",
+      "Accessories Aura",
     ]);
     for (const s of shown) {
       expect(s.storeSlug).toMatch(/^[a-z0-9-]{3,40}$/);

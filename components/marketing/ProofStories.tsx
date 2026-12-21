@@ -14,7 +14,7 @@ export function ProofStories() {
         <h2 id="proof-heading" className="font-display text-3xl font-bold text-balance text-awaaz-charcoal sm:text-4xl">
           Sellers already using it
         </h2>
-        <ul className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
           {stories.map((s) => {
             const href = proofStoreHref(s);
             const place = [s.category, s.city].filter((part) => part.trim() !== "").join(", ");

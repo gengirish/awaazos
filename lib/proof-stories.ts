@@ -67,6 +67,17 @@ export const PROOF_STORIES: readonly ProofStory[] = [
     attribution: "Owner",
     permission: true,
   },
+  {
+    storeName: "Accessories Aura",
+    category: "Jewellery & accessories",
+    city: "Ships across India",
+    storeSlug: "accessories-aura",
+    screenshot: null,
+    summary: "Anti-tarnish bracelets, earrings and mangalsutras, shipped across India, paid by UPI or on delivery.",
+    quote: "Buyers anywhere in India pick a piece, pay by UPI and get 10% off on 4 or more items, without messaging me to ask prices.",
+    attribution: "Owner",
+    permission: true,
+  },
 ];
 
 /** The stores' public page. */
