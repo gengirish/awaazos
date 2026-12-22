@@ -35,6 +35,7 @@ import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
 import { buyerCanCancel, buyerCancelReasonLabel, cancelledByBuyer } from "@/lib/buyer-cancel";
+import { cancelledBySeller, sellerCancelBuyerLabel } from "@/lib/seller-cancel";
 import { formatINR, paiseToRupees } from "@/lib/currency";
 import { notExpiredDemoWhere } from "@/lib/demo-guard";
 import { orderDisplayState, PENDING_HOLD_MINUTES } from "@/lib/drops";
@@ -339,11 +340,14 @@ export default async function StorefrontOrderPage(props: {
     outForDelivery: onTheWay,
     readyForPickup,
   });
-  // The buyer cancelled it themselves (lib/buyer-cancel.ts): say so, with their reason. A seller cancel keeps its wording.
+  // Who cancelled it, with their reason: the buyer (lib/buyer-cancel.ts) or the store (lib/seller-cancel.ts).
+  // An older row (no cancelledBy) keeps the bare "Cancelled".
   const buyerCancelled = cancelledByBuyer(order);
   const status = buyerCancelled
     ? { ...baseStatus, label: "You cancelled this order", hint: buyerCancelReasonLabel(order.cancelReason) }
-    : baseStatus;
+    : cancelledBySeller(order)
+      ? { ...baseStatus, label: "The store cancelled this order", hint: sellerCancelBuyerLabel(order.cancelReason) }
+      : baseStatus;
   const canCancel = !vendor.isDemo && buyerCanCancel(order, drop, now);
   const pickupNote = drop ? drop.pickupNote : (vendor.settings?.menuPickupNote ?? null);
   const slug = vendor.slug;

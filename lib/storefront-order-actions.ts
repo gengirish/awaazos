@@ -9,7 +9,8 @@
  *              UTR), stamps paymentRejectedAt. mark_paid, reject_payment and cancel
  *              also drop the buyer's payment screenshot (lib/payment-proof.ts). The order stops holding stock once
  *              its 15-minute window has passed; a new claim then needs a UTR.
- *   cancel     cancelOrder (reverses revenue if it was paid; vendor refunds via UPI)
+ *   cancel     cancelOrder (reverses revenue if it was paid; vendor refunds via UPI), with the
+ *              seller's optional `cancelReason` (lib/seller-cancel.ts), which the buyer sees
  *   mark_ready packed and waiting ("Mark ready"): PLACED|CONFIRMED → CONFIRMED,
  *              stamps readyAt. Marking it again restamps.
  *   unready    "Not ready": clears readyAt and outForDeliveryAt (+ riderName) on a
@@ -62,6 +63,7 @@ import { boardOrderSelect, type BoardOrderRow } from "@/lib/drops-board-server";
 import { paidOnlineVia, parsePaymentIssue, type RefundFailure } from "@/lib/payment-issue";
 import { deletePaymentProofInBackground } from "@/lib/payment-proof";
 import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/online-payment";
+import type { SellerCancelReason } from "@/lib/seller-cancel";
 
 export { ORDER_ACTIONS, checkOrderAction, type OrderAction } from "@/lib/drops-board";
 
@@ -133,6 +135,8 @@ export async function applyStorefrontOrderAction(
     cashfreeRefundId?: string;
     /** cancel only: the seller chose "Cancel anyway, I'll refund it myself". */
     manualRefund?: boolean;
+    /** cancel only: the seller's reason code, already checked against SELLER_CANCEL_REASON_CODES. */
+    cancelReason?: SellerCancelReason;
     now?: Date;
   },
 ): Promise<BoardOrderRow> {
@@ -224,6 +228,7 @@ export async function applyStorefrontOrderAction(
         transactionId,
         razorpayRefundId: args.razorpayRefundId,
         cashfreeRefundId: args.cashfreeRefundId,
+        reason: args.cancelReason ?? null,
         now: args.now,
       });
       // Cancelling is the answer to a late payment. A second payment still needs its own.

@@ -683,4 +683,40 @@ describe.skipIf(!ENABLED)("storefront (menu) orders — vendor side, DB integrat
       await buyerCancel.cancelOrderAsBuyer({ slug: other.slug, orderToken: await tokenOf(claimed.order.id), reason: "mistake", note: null }),
     ).toEqual({ ok: false, error: "not_found" });
   }, 20_000);
+
+  // ─── Seller cancel reason (lib/seller-cancel.ts) ───────────────────
+  it("seller cancel: the optional reason is stored as the seller's; reopen clears it; a bad code is 400", async () => {
+    const v = await seedVendor();
+    const placed = await menuOrder(v, "CASH");
+    const bare = await menuOrder(v, "CASH");
+    if (!placed.ok || !bare.ok) throw new Error("seed failed");
+    const id = placed.order.id;
+    const rec = (txId: string) => prisma.transaction.findUniqueOrThrow({ where: { id: txId } });
+    as(v);
+
+    const bad = await patchMenu(id, "cancel", { cancelReason: "mistake" }); // a buyer code
+    expect(bad.status).toBe(400);
+    expect((await rec(id)).fulfilmentStatus).not.toBe("CANCELLED");
+
+    const res = await patchMenu(id, "cancel", { cancelReason: "sold_out" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: { cancelReason: string | null } }).data.cancelReason).toBe("sold_out");
+    expect(await prisma.transaction.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      fulfilmentStatus: "CANCELLED",
+      cancelledBy: "seller",
+      cancelReason: "sold_out",
+      cancelNote: null,
+    });
+
+    // A reason only ever goes with cancel.
+    expect((await patchMenu(bare.order.id, "confirm", { cancelReason: "sold_out" })).status).toBe(200);
+    expect((await rec(bare.order.id)).cancelReason).toBeNull();
+
+    // Without one, a cancel stores none (the old behaviour).
+    expect((await patchMenu(bare.order.id, "cancel")).status).toBe(200);
+    expect(await rec(bare.order.id)).toMatchObject({ cancelledBy: "seller", cancelReason: null });
+
+    expect((await patchMenu(id, "uncancel")).status).toBe(200);
+    expect(await rec(id)).toMatchObject({ fulfilmentStatus: "CONFIRMED", cancelledBy: null, cancelReason: null });
+  }, 20_000);
 });
