@@ -616,6 +616,13 @@ model Transaction {
   cancelReason     String?
   // The buyer's own words with "Other" (≤ 200). PII-grade: never logged, pushed or sent to an LLM.
   cancelNote       String?           @db.VarChar(200)
+  // The buyer asked the store to cancel after it was accepted (lib/cancel-request.ts). Stays set
+  // once asked: one request per order. Reason is a BUYER_CANCEL_REASONS code; the note is PII-grade.
+  cancelRequestedAt   DateTime?
+  cancelRequestReason String?
+  cancelRequestNote   String?       @db.VarChar(200)
+  // The seller answered "Keep order". Cancelling answers it too (the order is CANCELLED).
+  cancelRequestKeptAt DateTime?
 
   // Counter cash sale: what the customer handed over and the change returned
   // (lib/cash-tender.ts). Null when the vendor didn't enter it, and for UPI.
