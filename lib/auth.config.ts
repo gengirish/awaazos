@@ -91,6 +91,8 @@ export function isPublicPath(pathname: string): boolean {
   // A partner's sign-in links (/partner-invite/<token>, lib/partner-login-server.ts). Same rule.
   if (pathname.startsWith("/partner-invite/")) return true;
   if (pathname === "/pricing" || pathname.startsWith("/pricing/")) return true;
+  // Comparison pages (/compare/counter-billing): static marketing, data in lib/compare-counter-billing.ts.
+  if (pathname === "/compare" || pathname.startsWith("/compare/")) return true;
   // The public seller survey: it collects answers and shows nothing back.
   if (pathname === "/survey") return true;
   // "Make my demo store" (docs/TRY_STORE.md): no account by design; 404s while TRY_STORE_ENABLED is off.

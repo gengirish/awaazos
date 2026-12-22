@@ -49,6 +49,19 @@ test.describe("public surfaces", () => {
     await expect(page.getByText(/₹\s*0\b/)).toHaveCount(0);
   });
 
+  test("pricing links to the counter-billing comparison, which is public", async ({ page }) => {
+    await page.goto("/pricing");
+    await page.getByRole("link", { name: /compares with a POS machine/i }).click();
+    await expect(page).toHaveURL(/\/compare\/counter-billing$/);
+    await expect(page.getByRole("heading", { level: 1, name: /billing for a shop counter, compared/i })).toBeVisible();
+    const table = page.getByRole("table");
+    await expect(table.getByRole("columnheader", { name: new RegExp(BRAND_NAME) })).toBeVisible();
+    await expect(table.getByRole("row", { name: /^Price/ })).toContainText("₹649 a month");
+    // Rule 3 of lib/compare-counter-billing.ts: the page says where the others win.
+    await expect(page.getByRole("heading", { name: /choose another option if/i })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: /start 30 days free/i })).toHaveAttribute("href", "/sign-up");
+  });
+
   test("pricing shows whole-rupee prices, all exclusive of GST", async ({ page }) => {
     await page.goto("/pricing");
     await expect(page.getByText("₹649/mo + GST", { exact: true })).toBeVisible();
@@ -271,7 +284,7 @@ test.describe("protected API routes refuse unauthenticated", () => {
 });
 
 test.describe("canonicals and structured data", () => {
-  for (const path of ["/", "/pricing", "/contact"]) {
+  for (const path of ["/", "/pricing", "/contact", "/compare/counter-billing"]) {
     test(`${path} has its own absolute canonical`, async ({ request }) => {
       const html = await (await request.get(path)).text();
       expect(canonicalHref(html)).toMatch(new RegExp(`^https?://[^/]+${path === "/" ? "/?" : path}$`));

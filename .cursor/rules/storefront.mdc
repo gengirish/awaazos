@@ -169,6 +169,11 @@ lists our own pages, served `/v/` Reels, and every listed store (`isActive`, not
 plus one `/p/<itemId>` per item; never a `noindex` page. A new public page joins `STATIC_SITEMAP_PATHS` or stays out on
 purpose. robots.txt disallows the seller app and token pages but never a `noindex` page (Google must fetch it to see it).
 
+**Comparison page** (`/compare/counter-billing`, data and rules in the header of `lib/compare-counter-billing.ts`): us next to
+restaurant POS software, a card machine and a UPI speaker, for offline counters choosing a POS; linked from `/pricing`. A
+competitor fact comes only from that company's own page in `COMPARE_SOURCES`, as of `COMPARE_CHECKED_ON` (no official figure →
+"on request" / "not listed"); our prices from plan-copy; "Choose another option if…" stays. Recheck every 90 days.
+
 **Contact page** (`/contact`, rules in `lib/contact-message.ts`): business details from `lib/business-contact.ts` (also
 `BusinessDetails` on the legal pages) and a form; `POST /api/contact` (IP-limited, honeypot) emails `SUPPORT_EMAIL` and
 stores nothing, 503 `not_sent` when AgentMail didn't send.

@@ -31,6 +31,7 @@ export type SitemapStore = {
 export const STATIC_SITEMAP_PATHS: readonly string[] = [
   "/",
   "/pricing",
+  "/compare/counter-billing",
   "/contact",
   "/legal/privacy",
   "/legal/terms",
