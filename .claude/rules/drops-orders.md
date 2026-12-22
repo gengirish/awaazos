@@ -209,6 +209,15 @@ next step (`primaryOrderAction`: Accept order → Mark ready / Mark out for deli
 Mark delivered first once the buyer says it arrived); everything else is in the card's ⋯ menu. Search covers every stage. The
 summary is one line: Paid · To collect, plus "N payments to check" when a claim waits.
 
+**Buyer cancels** (`lib/buyer-cancel.ts`, read its header; `POST /api/s/[slug]/orders/[token]/cancel`): the buyer's order
+page offers "Cancel order" only while nobody has acted on it: PLACED, unpaid, no claim or UTR, no payment issue, and for a
+pre-order before its cut-off. Paid orders are always CONFIRMED, so a buyer cancel never refunds. A reason from
+`BUYER_CANCEL_REASONS` is required; a note (≤ 200) only with "Other", and it is PII-grade: never in a log, push or error body.
+`cancelOrderByBuyer` (`lib/drops.ts`) is one conditional write, so the seller's Accept at the same moment wins or loses
+cleanly (409 `already_accepted`). `Transaction.cancelledBy` is "buyer" / "seller" (null = older seller cancels); the board
+reads "Cancelled by customer" with the reason, and `uncancel` refuses it (409 `buyer_cancelled`). A capture after the cancel
+takes the `paid_after_cancel` path. Once accepted, the buyer messages the store; the page links WhatsApp when it can.
+
 **Fix status** (mistake fixes, per order only, never bulk or the big button): the card's ⋯ menu lists
 `fixStatusActions()` (`lib/drops-board.ts`, built on `availableOrderActions`), each behind an in-app confirm:
 `unready`, `undeliver`, `mark_unpaid` ("Undo paid": `markOrderUnpaid` reverses exactly what `markOrderPaid`

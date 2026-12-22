@@ -43,6 +43,7 @@ const FAILURE_CODE: Record<OrderActionErrorCode, BulkFailureCode> = {
   refund_failed: "error",
   // Corrective actions only, which bulk never runs.
   paid_online: "invalid_state",
+  buyer_cancelled: "invalid_state",
   sold_out: "invalid_state",
   out_of_stock: "invalid_state",
 };

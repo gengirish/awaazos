@@ -583,6 +583,8 @@ export function OrdersBoard({
         toast.error("Can't reopen: not enough left in stock.");
       } else if (body.error === "paid_online") {
         toast.error("Paid online, so this can't be changed.");
+      } else if (body.error === "buyer_cancelled") {
+        toast.error("The customer cancelled this order, so it can't be reopened.");
       } else if (body.error === "invalid_state") {
         toast.error("This order changed on another device. Refreshed.");
       } else if (res.status === 404) {

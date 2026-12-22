@@ -807,6 +807,7 @@ export async function cancelOrder(
     data: {
       fulfilmentStatus: "CANCELLED",
       cancelledAt: now,
+      cancelledBy: "seller",
       ...(wasPaid ? { paymentStatus: "REFUNDED" as const } : {}),
       ...(args.razorpayRefundId ? { razorpayRefundId: args.razorpayRefundId } : {}),
       ...(args.cashfreeRefundId ? { cashfreeRefundId: args.cashfreeRefundId } : {}),
@@ -825,6 +826,39 @@ export async function cancelOrder(
     });
   }
   return true;
+}
+
+/**
+ * The buyer cancels their own order (lib/buyer-cancel.ts). One conditional write on the
+ * rules there: still PLACED, unpaid, no claim or UTR, no open payment issue. So a seller's
+ * Accept at the same moment either lands first (count 0 here) or finds a CANCELLED row.
+ * No money moves: the order was never credited to DailySummary. The cut-off rule is the
+ * caller's (it has the drop); this only guards what a concurrent write could change.
+ */
+export async function cancelOrderByBuyer(
+  tx: Prisma.TransactionClient,
+  args: { vendorId: string; transactionId: string; reason: string; note: string | null; now?: Date },
+): Promise<boolean> {
+  const res = await tx.transaction.updateMany({
+    where: {
+      id: args.transactionId,
+      vendorId: args.vendorId,
+      source: "STOREFRONT",
+      fulfilmentStatus: "PLACED",
+      paymentStatus: "PENDING",
+      upiRef: null,
+      paymentClaimedAt: null,
+      paymentIssue: null,
+    },
+    data: {
+      fulfilmentStatus: "CANCELLED",
+      cancelledAt: args.now ?? new Date(),
+      cancelledBy: "buyer",
+      cancelReason: args.reason,
+      cancelNote: args.note,
+    },
+  });
+  return res.count === 1;
 }
 
 /**
@@ -875,7 +909,7 @@ export async function markOrderUnpaid(
 
 export type ReopenOrderResult =
   | { ok: true }
-  | { ok: false; code: "invalid_state" | "paid_online" | "sold_out" | "out_of_stock" };
+  | { ok: false; code: "invalid_state" | "paid_online" | "buyer_cancelled" | "sold_out" | "out_of_stock" };
 
 /**
  * Reopen an order the seller cancelled (`uncancel`). Only the seller cancels a
@@ -922,11 +956,15 @@ export async function reopenCancelledOrder(
       isSample: true,
       razorpayPaymentId: true,
       cashfreePaymentId: true,
+      cancelledBy: true,
       orderItems: { select: { dropItemId: true, menuItemId: true, variantId: true, qty: true } },
     },
   });
   if (!t) return { ok: false, code: "invalid_state" };
   if (t.razorpayPaymentId || t.cashfreePaymentId) return { ok: false, code: "paid_online" };
+  // The buyer withdrew it (lib/buyer-cancel.ts rule 6). cancelledBy only changes on the way
+  // out of PLACED, so this read can't go stale under a CANCELLED row.
+  if (t.cancelledBy === "buyer") return { ok: false, code: "buyer_cancelled" };
 
   const lines = t.orderItems;
   const short = t.dropId ? "sold_out" : "out_of_stock";
@@ -987,6 +1025,9 @@ export async function reopenCancelledOrder(
     data: {
       fulfilmentStatus: "CONFIRMED",
       cancelledAt: null,
+      cancelledBy: null,
+      cancelReason: null,
+      cancelNote: null,
       ...(wasPaid ? { paymentStatus: "PAID" as const } : {}),
     },
   });
