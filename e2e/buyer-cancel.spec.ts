@@ -11,7 +11,14 @@ import { createMenuItem, createVendorSession } from "./helpers/vendor";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
-type BoardOrder = { id: string; customerName: string | null; paymentStatus: string; fulfilmentStatus: string };
+type BoardOrder = {
+  id: string;
+  customerName: string | null;
+  paymentStatus: string;
+  fulfilmentStatus: string;
+  cancelledBy?: string | null;
+  cancelReason?: string | null;
+};
 
 async function cashStore(page: Page): Promise<{ slug: string; itemId: string }> {
   const item = await createMenuItem(page, { name: "Ragi Laddu", priceInRupees: 150, category: "Sweets" });
@@ -141,5 +148,54 @@ test.describe("buyer cancels their own order", () => {
 
     // None of the refusals touched the order.
     expect(await boardOrder(page, "Meera Refused")).toMatchObject({ fulfilmentStatus: "PLACED" });
+  });
+});
+
+test.describe("the store cancels with a reason the buyer sees", () => {
+  test("the seller picks a reason in Cancel; the buyer's page says it", async ({ page, request, browser }) => {
+    test.setTimeout(120_000);
+    await createVendorSession(page, request, "seller-cancel-reason", "/orders");
+    const { slug, itemId } = await cashStore(page);
+    const token = await placeOrder(request, slug, itemId, "Meena Sold Out");
+
+    await page.goto("/orders");
+    const card = page.getByRole("article", { name: /Meena Sold Out/ });
+    await card.getByRole("button", { name: /^More for/ }).click();
+    await page.getByRole("dialog", { name: /Meena Sold Out.s order/ }).getByRole("button", { name: "Cancel order" }).click();
+
+    const dialog = page.getByRole("dialog", { name: /Cancel Meena Sold Out.s order\?/ });
+    await expect(dialog).toBeVisible();
+    // A pickup order is never "Can't deliver there".
+    await expect(dialog.getByLabel("Can't deliver there")).toHaveCount(0);
+    await dialog.getByLabel("Sold out").check();
+    await dialog.getByRole("button", { name: "Yes, cancel order" }).click();
+    await expect(page.getByText("Order cancelled")).toBeVisible();
+    expect(await boardOrder(page, "Meena Sold Out")).toMatchObject({
+      fulfilmentStatus: "CANCELLED",
+      cancelledBy: "seller",
+      cancelReason: "sold_out",
+    });
+
+    const buyer = await browser.newContext();
+    try {
+      const buyerPage = await buyer.newPage();
+      await buyerPage.goto(`/s/${slug}/o/${token}`);
+      await expect(buyerPage.getByRole("heading", { name: "The store cancelled this order" })).toBeVisible();
+      await expect(buyerPage.getByText("Sold out", { exact: true })).toBeVisible();
+    } finally {
+      await buyer.close();
+    }
+  });
+
+  test("a reason that isn't on the seller's list is refused", async ({ page, request }) => {
+    await createVendorSession(page, request, "seller-cancel-bad-reason", "/orders");
+    const { slug, itemId } = await cashStore(page);
+    await placeOrder(request, slug, itemId, "Nikhil Bad Reason");
+    const res = await page.request.patch(`/api/storefront-orders/${(await boardOrder(page, "Nikhil Bad Reason")).id}`, {
+      data: { action: "cancel", cancelReason: "because" },
+      headers: JSON_HEADERS,
+    });
+    expect(res.status()).toBe(400);
+    expect(await boardOrder(page, "Nikhil Bad Reason")).not.toMatchObject({ fulfilmentStatus: "CANCELLED" });
   });
 });

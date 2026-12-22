@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/responsive-dialog";
 import type { DeliveryRider } from "@/lib/delivery-riders";
 import { buyerCancelReasonLabel } from "@/lib/buyer-cancel";
+import { sellerCancelReasonLabel, type SellerCancelReason } from "@/lib/seller-cancel";
 import { formatINR } from "@/lib/currency";
 import { discountLabel } from "@/lib/offers";
 import { RATING_WORDS } from "@/lib/order-feedback";
@@ -79,13 +80,21 @@ import { cn } from "@/lib/utils";
  */
 export type OrderSource = { kind: "menu" | "drop"; label: string };
 
+// Loaded on the first "Cancel", so it stays out of the board's first load (perf budget).
+const CancelOrderDialog = dynamic(() =>
+  import("@/components/drops/orders/CancelOrderDialog").then((m) => m.CancelOrderDialog),
+);
+
 // Only a flagged Razorpay payment shows it, so it stays out of the board's first load (perf budget).
 const PaymentIssueNotice = dynamic(() =>
   import("@/components/drops/orders/PaymentIssueNotice").then((m) => m.PaymentIssueNotice),
 );
 
-/** `riderName` goes with "dispatch"; `refund: "manual"` is "Cancel anyway, I'll refund from <gateway>". */
-export type OrderActionOpts = { riderName?: string; refund?: "razorpay" | "manual" };
+/**
+ * `riderName` goes with "dispatch"; `refund: "manual"` is "Cancel anyway, I'll refund from <gateway>";
+ * `cancelReason` is the seller's optional reason, which the buyer sees (lib/seller-cancel.ts).
+ */
+export type OrderActionOpts = { riderName?: string; refund?: "razorpay" | "manual"; cancelReason?: SellerCancelReason };
 /** `refundFailed` is why Razorpay didn't take a refund: the card shows it beside the way out. */
 export type OrderActionResult = { ok: boolean; refundFailed?: string };
 
@@ -299,8 +308,13 @@ export function OrderCard({
   storeKind = "food",
 }: Props) {
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // Bumped on every "Cancel": mounts a fresh CancelOrderDialog (empty reason, no stale refund failure).
+  const [cancelSession, setCancelSession] = useState(0);
+  const openCancel = () => {
+    setCancelSession((n) => n + 1);
+    setConfirmCancel(true);
+  };
   const [confirmPaid, setConfirmPaid] = useState(false);
-  const [refundFailed, setRefundFailed] = useState<string | null>(null);
   // "Fix status": the corrective action waiting for its confirm. Kept after close
   // so the dialog's words don't change while it animates out.
   const [fixing, setFixing] = useState<FixStatusAction>("unready");
@@ -335,7 +349,13 @@ export function OrderCard({
   const firstItem = order.items[0];
   // Every card says where the order is first, then where its money stands.
   const status = orderStatusLine(order, storeKind);
-  const cancelReasonLabel = buyerCancelReasonLabel(order.cancelReason);
+  // Whoever cancelled it gave the reason: the buyer (with maybe a note) or the seller.
+  const cancelReasonLabel =
+    order.cancelledBy === "buyer"
+      ? buyerCancelReasonLabel(order.cancelReason)
+      : order.cancelledBy === "seller"
+        ? sellerCancelReasonLabel(order.cancelReason)
+        : null;
   const badge = paymentBadge(order);
   const progress = orderProgressSteps(order);
   // These statuses already say pickup or delivery, so the folded line doesn't repeat it.
@@ -704,7 +724,7 @@ export function OrderCard({
           }
           onRefund={async () => (await onAction(order.id, "refund_payment_issue")).refundFailed ?? null}
           onKeep={() => void onAction(order.id, "keep_payment_issue")}
-          onCancelAndRefund={() => setConfirmCancel(true)}
+          onCancelAndRefund={openCancel}
         />
       )}
 
@@ -762,7 +782,7 @@ export function OrderCard({
         </div>
       )}
 
-      {order.cancelledBy === "buyer" && (cancelReasonLabel || order.cancelNote) && (
+      {order.displayState === "CANCELLED" && (cancelReasonLabel || order.cancelNote) && (
         <div className="mt-3 rounded-md border bg-muted/40 p-3 text-sm">
           {cancelReasonLabel && (
             <p>
@@ -938,8 +958,7 @@ export function OrderCard({
                     className="min-h-12 w-full justify-start text-sm font-medium text-destructive hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => {
                       setMoreOpen(false);
-                      setRefundFailed(null);
-                      setConfirmCancel(true);
+                      openCancel();
                     }}
                   >
                     <Ban aria-hidden />
@@ -984,96 +1003,18 @@ export function OrderCard({
         onConfirm={() => void onAction(order.id, "mark_paid")}
       />
 
-      <ResponsiveDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
-        <ResponsiveDialogContent>
-          <ResponsiveDialogHeader>
-            <ResponsiveDialogTitle>Cancel {order.customerName?.trim() || "this"}&rsquo;s order?</ResponsiveDialogTitle>
-            <ResponsiveDialogDescription>
-              {refundsOnline ? (
-                <>
-                  {order.billNumber} · {formatINR(order.totalPaise)}. This refunds them through{" "}
-                  {onlineGatewayName(order.onlineGateway)}. {refundTerms(order.onlineGateway)} Let them know on WhatsApp.
-                </>
-              ) : (
-                <>
-                  {order.billNumber} · {formatINR(order.totalPaise)}. If they paid, refund them from your UPI app. Let
-                  them know on WhatsApp.
-                </>
-              )}
-            </ResponsiveDialogDescription>
-          </ResponsiveDialogHeader>
-          {refundsOnline && refundFailed && (
-            <ResponsiveDialogBody>
-              <Notice tone="danger" role="alert">
-                <p className="font-medium">{refundFailedMessage(refundFailed, order.onlineGateway)}</p>
-                <p className="mt-1">
-                  If you cancel anyway, the customer gets nothing back until you refund them from your{" "}
-                  {onlineGatewayName(order.onlineGateway)} dashboard.
-                </p>
-              </Notice>
-            </ResponsiveDialogBody>
-          )}
-          {order.paymentStatus === "PAID" && !refundsOnline && (
-            <ResponsiveDialogBody>
-              <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm font-medium">
-                This order is marked paid. Cancelling removes {formatINR(order.totalPaise)} from your sales; you
-                must refund the buyer yourself.
-              </p>
-            </ResponsiveDialogBody>
-          )}
-          <ResponsiveDialogFooter>
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmCancel(false)}>
-              Keep order
-            </Button>
-            {refundsOnline ? (
-              <>
-                {refundFailed && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11"
-                    disabled={busy}
-                    onClick={() => {
-                      setConfirmCancel(false);
-                      void onAction(order.id, "cancel", { refund: "manual" });
-                    }}
-                  >
-                    Cancel anyway, I&rsquo;ll refund from {onlineGatewayName(order.onlineGateway)}
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="min-h-11"
-                  disabled={busy}
-                  aria-busy={pendingAction === "cancel"}
-                  onClick={async () => {
-                    setRefundFailed(null);
-                    const result = await onAction(order.id, "cancel", { refund: "razorpay" });
-                    if (result.refundFailed) setRefundFailed(result.refundFailed);
-                    else setConfirmCancel(false);
-                  }}
-                >
-                  {pendingAction === "cancel" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden />}
-                  Cancel and refund {formatINR(order.totalPaise)}
-                </Button>
-              </>
-            ) : (
-              <Button
-                type="button"
-                variant="destructive"
-                className="min-h-11"
-                onClick={() => {
-                  setConfirmCancel(false);
-                  void onAction(order.id, "cancel");
-                }}
-              >
-                Yes, cancel order
-              </Button>
-            )}
-          </ResponsiveDialogFooter>
-        </ResponsiveDialogContent>
-      </ResponsiveDialog>
+      {cancelSession > 0 && (
+        <CancelOrderDialog
+          key={cancelSession}
+          open={confirmCancel}
+          onOpenChange={setConfirmCancel}
+          order={order}
+          refundsOnline={refundsOnline}
+          busy={busy}
+          pendingAction={pendingAction}
+          onAction={onAction}
+        />
+      )}
     </article>
   );
 }

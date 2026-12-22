@@ -539,6 +539,7 @@ export function OrdersBoard({
           action,
           ...(opts?.riderName ? { riderName: opts.riderName } : {}),
           ...(opts?.refund ? { refund: opts.refund } : {}),
+          ...(action === "cancel" && opts?.cancelReason ? { cancelReason: opts.cancelReason } : {}),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { data?: BoardOrder; error?: string; reason?: string };

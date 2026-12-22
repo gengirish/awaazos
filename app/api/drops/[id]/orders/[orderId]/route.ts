@@ -12,6 +12,7 @@ import {
   applyStorefrontOrderAction,
   storefrontOrderScope,
 } from "@/lib/storefront-order-actions";
+import { SELLER_CANCEL_REASON_CODES } from "@/lib/seller-cancel";
 import { prepareOrderMoney } from "@/lib/storefront-order-refund";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +20,12 @@ export const runtime = "nodejs";
 
 // `riderName` goes with dispatch only: the saved rider it was sent to. `refund` goes
 // with cancel only: "manual" is the seller's "Cancel anyway, I'll refund from Razorpay".
+// `cancelReason` goes with cancel only: the seller's code, shown to the buyer (lib/seller-cancel.ts).
 const bodySchema = z.object({
   action: z.enum(ORDER_ACTIONS),
   riderName: z.string().trim().max(RIDER_NAME_MAX).optional(),
   refund: z.enum(["razorpay", "manual"]).optional(),
+  cancelReason: z.enum(SELLER_CANCEL_REASON_CODES).optional(),
 });
 
 function withVendorCookie(res: NextResponse, slug: string | null) {
@@ -61,7 +64,7 @@ export async function PATCH(
   const params = await props.params;
   try {
     const ctx = await requireVendorRole("CASHIER", undefined, req);
-    const { action, riderName, refund } = bodySchema.parse(await req.json());
+    const { action, riderName, refund, cancelReason } = bodySchema.parse(await req.json());
     const vendorId = ctx.vendor.id;
     const dropId = params.id;
     const orderId = params.orderId;
@@ -72,7 +75,14 @@ export async function PATCH(
     const updated = await prisma.$transaction(async (tx) => {
       const drop = await tx.drop.findFirst({ where: { id: dropId, vendorId }, select: { status: true } });
       if (!drop) throw new OrderActionError(404, "Not found");
-      return applyStorefrontOrderAction(tx, { scope, action, riderName, dropStatus: drop.status, ...money });
+      return applyStorefrontOrderAction(tx, {
+        scope,
+        action,
+        riderName,
+        dropStatus: drop.status,
+        ...money,
+        ...(action === "cancel" ? { cancelReason } : {}),
+      });
     });
 
     // Let the vendor's other phones notice the change. Fire-and-forget.

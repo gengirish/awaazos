@@ -19,6 +19,7 @@ import type {
 
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
 import type { CancelledBy } from "@/lib/buyer-cancel";
+import { sellerCancelBuyerLabel } from "@/lib/seller-cancel";
 import type { OnlineGateway } from "@/lib/online-gateway";
 import { issueOffersRefund, type PaymentIssue, refundFromLabel } from "@/lib/payment-issue";
 import { formatFulfilmentWindow } from "@/lib/drops-time";
@@ -787,11 +788,12 @@ export function whatsappHref(phoneE164: string, text?: string): string {
  * `ready` is the pickup message: there is no "ready" status, the seller just
  * says so. Holds the buyer's first name, so it only ever leaves the device
  * through the seller's own WhatsApp. An open-ended message stops mid-sentence
- * for the seller to finish, so it carries no link.
+ * for the seller to finish, so it carries no link. A cancel the seller gave a
+ * reason for says it (lib/seller-cancel.ts rule 5) and ends there.
  */
 export function buyerUpdateMessage(
   o: Pick<BoardOrder, "billNumber" | "customerName" | "fulfilmentType" | "fulfilmentStatus" | "outForDeliveryAt"> &
-    Partial<Pick<BoardOrder, "fulfilAt" | "fulfilUntil">>,
+    Partial<Pick<BoardOrder, "fulfilAt" | "fulfilUntil" | "cancelledBy" | "cancelReason">>,
   vendorName: string,
   orderUrl: string | null,
   ready = false,
@@ -800,7 +802,10 @@ export function buyerUpdateMessage(
   const order = `Hi ${name}, your order ${o.billNumber} from ${vendorName}`;
   const withLink = (text: string) => (orderUrl ? `${text}\nYour order: ${orderUrl}` : text);
   if (ready) return withLink(`${order} is ready for pickup.`);
-  if (o.fulfilmentStatus === "CANCELLED") return `${order} has been cancelled: `;
+  if (o.fulfilmentStatus === "CANCELLED") {
+    const reason = o.cancelledBy === "seller" ? sellerCancelBuyerLabel(o.cancelReason) : null;
+    return reason ? `${order} has been cancelled: ${reason.toLowerCase()}.` : `${order} has been cancelled: `;
+  }
   if (o.fulfilmentStatus === "DELIVERED") {
     return withLink(`${order} was ${o.fulfilmentType === "PICKUP" ? "picked up" : "delivered"}. Thank you!`);
   }

@@ -776,11 +776,19 @@ export async function markOrderPaid(
  * Cancel a storefront order. A paid order becomes REFUNDED and its revenue is
  * reversed on the day it was credited. The refund itself is either the gateway's, already
  * accepted (`razorpayRefundId` / `cashfreeRefundId`, lib/storefront-order-refund.ts), or the
- * vendor's out of band.
+ * vendor's out of band. `reason` is the seller's optional code (lib/seller-cancel.ts), shown to
+ * the buyer; the caller has checked it is on the list.
  */
 export async function cancelOrder(
   tx: Prisma.TransactionClient,
-  args: { vendorId: string; transactionId: string; razorpayRefundId?: string; cashfreeRefundId?: string; now?: Date },
+  args: {
+    vendorId: string;
+    transactionId: string;
+    razorpayRefundId?: string;
+    cashfreeRefundId?: string;
+    reason?: string | null;
+    now?: Date;
+  },
 ): Promise<boolean> {
   const now = args.now ?? new Date();
   const t = await tx.transaction.findFirst({
@@ -808,6 +816,8 @@ export async function cancelOrder(
       fulfilmentStatus: "CANCELLED",
       cancelledAt: now,
       cancelledBy: "seller",
+      cancelReason: args.reason ?? null,
+      cancelNote: null,
       ...(wasPaid ? { paymentStatus: "REFUNDED" as const } : {}),
       ...(args.razorpayRefundId ? { razorpayRefundId: args.razorpayRefundId } : {}),
       ...(args.cashfreeRefundId ? { cashfreeRefundId: args.cashfreeRefundId } : {}),
