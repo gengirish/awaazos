@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { PROOF_STORIES, proofStoreHref, publicProofStories, type ProofStory } from "@/lib/proof-stories";
@@ -50,6 +53,15 @@ describe("publicProofStories", () => {
       expect(s.quote).not.toBe(s.summary);
     }
     expect(new Set(shown.map((s) => s.storeSlug)).size).toBe(shown.length);
+  });
+
+  it("gives every shown store a screenshot that ships in public/proof/, so the cards stay even", () => {
+    const shown = publicProofStories(PROOF_STORIES);
+    expect(shown.filter((s) => s.screenshot === null).map((s) => s.storeName)).toEqual([]);
+    for (const s of shown) {
+      expect(s.screenshot).toMatch(/^\/proof\/[a-z0-9-]+\.(webp|png)$/);
+      expect(existsSync(path.join(process.cwd(), "public", s.screenshot as string))).toBe(true);
+    }
   });
 });
 
