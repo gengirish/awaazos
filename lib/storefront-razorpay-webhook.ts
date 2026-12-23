@@ -14,6 +14,8 @@
  * from Razorpay". Only a refund that covers the whole order, only onto an order with
  * no refund of ours yet. A refund of an order that is still live changes nothing: the
  * seller cancels it on the board, and that cancel finds the refund instead of paying again.
+ * Only pasted-keys stores receive this event: Razorpay doesn't offer refund events on a
+ * partner app's webhook, so Connect stores never send it (the Refund button covers them).
  */
 
 import { bumpOrderSignal } from "@/lib/drops-signal";

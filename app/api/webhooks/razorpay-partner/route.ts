@@ -11,7 +11,10 @@ export const runtime = "nodejs";
 /**
  * App-level webhook of AwaazOS's Razorpay Technology Partner app: one URL for
  * every store connected with "Connect Razorpay" (lib/razorpay-oauth.ts).
- * Events: payment.captured, order.paid, refund.processed, account.app.authorization_revoked.
+ * Events: payment.captured, order.paid, account.app.authorization_revoked. Razorpay
+ * offers no refund event on a partner app's webhook, so a dashboard refund of a
+ * Connect store's order is recorded when the seller taps Refund on it; the
+ * refund.processed handling below stays for the day Razorpay sends it.
  *
  * The secret is platform-wide (RAZORPAY_PARTNER_WEBHOOK_SECRET), so the HMAC is
  * verified BEFORE ANY database read — stricter than the per-vendor route, which
