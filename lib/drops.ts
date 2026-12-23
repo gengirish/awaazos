@@ -872,6 +872,32 @@ export async function cancelOrderByBuyer(
 }
 
 /**
+ * The buyer asks the store to cancel (lib/cancel-request.ts). One conditional write: still
+ * PLACED or CONFIRMED and never asked before, so a second tap finds nothing. Nothing else moves
+ * (rule 3). Which orders may ask (rule 1) is the caller's: it has the drop and the live state.
+ */
+export async function requestCancelByBuyer(
+  tx: Prisma.TransactionClient,
+  args: { vendorId: string; transactionId: string; reason: string; note: string | null; now?: Date },
+): Promise<boolean> {
+  const res = await tx.transaction.updateMany({
+    where: {
+      id: args.transactionId,
+      vendorId: args.vendorId,
+      source: "STOREFRONT",
+      fulfilmentStatus: { in: ["PLACED", "CONFIRMED"] },
+      cancelRequestedAt: null,
+    },
+    data: {
+      cancelRequestedAt: args.now ?? new Date(),
+      cancelRequestReason: args.reason,
+      cancelRequestNote: args.note,
+    },
+  });
+  return res.count === 1;
+}
+
+/**
  * Undo a wrong "Payment received" (`mark_unpaid`): the exact reverse of what
  * `markOrderPaid` booked. PAID → PENDING, `paidAt` cleared, and the revenue,
  * items and transaction it credited come off DailySummary on the IST day they
@@ -967,6 +993,8 @@ export async function reopenCancelledOrder(
       razorpayPaymentId: true,
       cashfreePaymentId: true,
       cancelledBy: true,
+      cancelRequestedAt: true,
+      cancelRequestKeptAt: true,
       orderItems: { select: { dropItemId: true, menuItemId: true, variantId: true, qty: true } },
     },
   });
@@ -975,6 +1003,8 @@ export async function reopenCancelledOrder(
   // The buyer withdrew it (lib/buyer-cancel.ts rule 6). cancelledBy only changes on the way
   // out of PLACED, so this read can't go stale under a CANCELLED row.
   if (t.cancelledBy === "buyer") return { ok: false, code: "buyer_cancelled" };
+  // Cancelled while the buyer's request to cancel was open (lib/cancel-request.ts rule 5).
+  if (t.cancelRequestedAt && !t.cancelRequestKeptAt) return { ok: false, code: "buyer_cancelled" };
 
   const lines = t.orderItems;
   const short = t.dropId ? "sold_out" : "out_of_stock";

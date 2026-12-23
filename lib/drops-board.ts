@@ -20,6 +20,7 @@ import type {
 import type { EffectiveDropStatus, OrderDisplayState } from "@/lib/drops";
 import type { CancelledBy } from "@/lib/buyer-cancel";
 import { sellerCancelBuyerLabel } from "@/lib/seller-cancel";
+import { cancelRequestOpen } from "@/lib/cancel-request";
 import type { OnlineGateway } from "@/lib/online-gateway";
 import { issueOffersRefund, type PaymentIssue, refundFromLabel } from "@/lib/payment-issue";
 import { formatFulfilmentWindow } from "@/lib/drops-time";
@@ -74,6 +75,14 @@ export type BoardOrder = {
   cancelReason?: string | null;
   /** The buyer's free text with reason "other"; staff-only, never logged or pushed. */
   cancelNote?: string | null;
+  /** The buyer asked the store to cancel (ISO; lib/cancel-request.ts); null = never asked. */
+  cancelRequestedAt?: string | null;
+  /** The buyer's reason code for the request; staff-only. */
+  cancelRequestReason?: string | null;
+  /** The buyer's free text with reason "other"; staff-only, never logged or pushed. */
+  cancelRequestNote?: string | null;
+  /** The seller answered "Keep order" (ISO); null = not answered that way. */
+  cancelRequestKeptAt?: string | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   upiRef: string | null;
@@ -196,11 +205,15 @@ export function boardBucket(o: {
   onlineStore?: boolean;
   readyAt?: string | Date | null;
   outForDeliveryAt?: string | Date | null;
+  cancelRequestedAt?: string | Date | null;
+  cancelRequestKeptAt?: string | Date | null;
 }): BoardBucket {
   // Razorpay has the money, whatever became of the order: even a cancelled one needs an answer,
   // so it waits under To accept with the seller's other answers.
   if (o.paymentIssue) return "new";
   if (isAwaitingOnlinePay({ ...o, onlineStore: o.onlineStore ?? false })) return "awaiting_online";
+  // The buyer asked to cancel and the seller hasn't answered: it waits under To accept, whatever its stage.
+  if (cancelRequestOpen(o) && o.displayState !== "EXPIRED") return "new";
   switch (o.displayState) {
     case "CANCELLED":
     case "EXPIRED":
@@ -229,6 +242,7 @@ export function countByFilter(orders: { bucket: BoardBucket }[]): Record<BoardFi
 }
 
 export type BoardSectionId =
+  | "cancel_requests"
   | "to_accept"
   | "waiting_online"
   | "to_make"
@@ -252,9 +266,13 @@ type SectionOrder = {
   fulfilmentType: FulfilmentType | null;
   readyAt?: string | Date | null;
   outForDeliveryAt?: string | Date | null;
+  fulfilmentStatus?: FulfilmentStatus | null;
+  cancelRequestedAt?: string | Date | null;
+  cancelRequestKeptAt?: string | Date | null;
 };
 
 const SECTION_HEADING: Record<BoardSectionId, string> = {
+  cancel_requests: "Asks to cancel",
   to_accept: "To accept",
   waiting_online: "Waiting for online payment",
   to_make: "To make",
@@ -273,7 +291,7 @@ function sectionOf(o: SectionOrder): BoardSectionId {
     case "awaiting_online":
       return "waiting_online";
     case "new":
-      return "to_accept";
+      return cancelRequestOpen({ fulfilmentStatus: o.fulfilmentStatus ?? null, cancelRequestedAt: o.cancelRequestedAt, cancelRequestKeptAt: o.cancelRequestKeptAt }) ? "cancel_requests" : "to_accept";
     case "preparing":
       return "to_make";
     case "ready":
@@ -285,6 +303,7 @@ function sectionOf(o: SectionOrder): BoardSectionId {
 }
 
 const SECTION_ORDER: BoardSectionId[] = [
+  "cancel_requests",
   "to_accept",
   "waiting_online",
   "to_make",
@@ -525,6 +544,7 @@ export const ORDER_ACTIONS = [
   "uncancel",
   "refund_payment_issue",
   "keep_payment_issue",
+  "keep_order",
 ] as const;
 export type OrderAction = (typeof ORDER_ACTIONS)[number];
 
@@ -538,6 +558,19 @@ const FROZEN_ALLOWED: ReadonlySet<OrderAction> = new Set<OrderAction>([
   "deliver",
   "undeliver",
   "mark_unpaid",
+  "refund_payment_issue",
+  "keep_payment_issue",
+]);
+
+/**
+ * While a cancel request is open, the only answers (lib/cancel-request.ts rule 4). `deliver` is
+ * also accepted, though no card offers it: a rider's "Delivered" link at the door must still work,
+ * and a handover closes the request (the order is no longer live).
+ */
+const REQUEST_OPEN_ALLOWED: ReadonlySet<OrderAction> = new Set<OrderAction>([
+  "cancel",
+  "keep_order",
+  "deliver",
   "refund_payment_issue",
   "keep_payment_issue",
 ]);
@@ -566,6 +599,9 @@ export function checkOrderAction(
     paidOnline?: boolean;
     /** "buyer" = the buyer cancelled it: uncancel never applies (lib/buyer-cancel.ts rule 6). */
     cancelledBy?: string | null;
+    /** The buyer's cancel request (lib/cancel-request.ts): while it is open only cancel / keep_order and the payment answers apply. */
+    cancelRequestedAt?: string | Date | null;
+    cancelRequestKeptAt?: string | Date | null;
   },
 ): ActionCheck {
   // A late payment that oversold a locked list can still come off it: that is the seller's answer.
@@ -579,6 +615,13 @@ export function checkOrderAction(
   if (o.paidOnline && (action === "mark_unpaid" || action === "uncancel")) return { ok: false, error: "paid_online" };
   if (o.cancelledBy === "buyer" && action === "uncancel") return { ok: false, error: "buyer_cancelled" };
   const fs = o.fulfilmentStatus;
+  // Cancelled while the buyer's request was open: they withdrew it (mirrors reopenCancelledOrder).
+  if (action === "uncancel" && fs === "CANCELLED" && o.cancelRequestedAt && !o.cancelRequestKeptAt) {
+    return { ok: false, error: "buyer_cancelled" };
+  }
+  const requestOpen = cancelRequestOpen(o);
+  if (action === "keep_order") return requestOpen ? { ok: true } : { ok: false, error: "invalid_state" };
+  if (requestOpen && !REQUEST_OPEN_ALLOWED.has(action)) return { ok: false, error: "invalid_state" };
   const ok = (() => {
     switch (action) {
       case "confirm":
@@ -650,12 +693,22 @@ export function availableOrderActions(
     paidOnline?: boolean;
     /** "buyer" = the buyer cancelled it: no "Reopen order". */
     cancelledBy?: string | null;
+    cancelRequestedAt?: string | Date | null;
+    cancelRequestKeptAt?: string | Date | null;
   },
   frozen: boolean,
 ): Set<OrderAction> {
   const fs = o.fulfilmentStatus;
   const live = fs === "PLACED" || fs === "CONFIRMED";
   const out = new Set<OrderAction>();
+  if (cancelRequestOpen(o)) {
+    // Until the seller answers, nothing else moves the order (lib/cancel-request.ts rule 4).
+    if (live && (!frozen || o.paymentIssue === "paid_late_oversold")) out.add("cancel");
+    if (!frozen) out.add("keep_order");
+    if (issueOffersRefund(o.paymentIssue)) out.add("refund_payment_issue");
+    if (o.paymentIssue) out.add("keep_payment_issue");
+    return out;
+  }
   if (o.bucket === "awaiting_online") {
     if (!frozen) out.add("cancel");
     return out;
@@ -674,7 +727,9 @@ export function availableOrderActions(
   if (issueOffersRefund(o.paymentIssue)) out.add("refund_payment_issue");
   if (o.paymentIssue) out.add("keep_payment_issue");
   if (fs !== "CANCELLED" && o.paymentStatus === "PAID" && !o.paidOnline) out.add("mark_unpaid");
-  if (fs === "CANCELLED" && !frozen && !o.paidOnline && o.cancelledBy !== "buyer") out.add("uncancel");
+  if (fs === "CANCELLED" && !frozen && !o.paidOnline && o.cancelledBy !== "buyer" && !(o.cancelRequestedAt && !o.cancelRequestKeptAt)) {
+    out.add("uncancel");
+  }
   return out;
 }
 
@@ -710,6 +765,8 @@ type CardOrder = Parameters<typeof availableOrderActions>[0];
  *   - Done but still unpaid → "Payment received".
  */
 export function primaryOrderAction(o: CardOrder, frozen: boolean): OrderAction | null {
+  // An open cancel request carries its own two buttons (CancelRequestNotice).
+  if (cancelRequestOpen(o)) return null;
   const actions = availableOrderActions(o, frozen);
   if (o.displayState === "PAYMENT_SUBMITTED" && actions.has("mark_paid")) return "mark_paid";
   if (actions.has("confirm")) return "confirm";
@@ -887,6 +944,7 @@ export function newOrdersTab(unseen: { bucket: BoardBucket }[]): "new" | "prepar
 // ─── What a card says ───────────────────────────────────────────────
 
 export type OrderStatusKind =
+  | "cancel_request"
   | "waiting_online"
   | "check_payment"
   | "to_accept"
@@ -915,10 +973,13 @@ export function orderStatusLine(
     riderName?: string | null;
     bucket?: BoardBucket;
     cancelledBy?: string | null;
+    cancelRequestedAt?: string | Date | null;
+    cancelRequestKeptAt?: string | Date | null;
   },
   kind: StoreKind = "food",
 ): { kind: OrderStatusKind; label: string } {
   const isPickup = o.fulfilmentType === "PICKUP";
+  if (cancelRequestOpen(o) && o.displayState !== "EXPIRED") return { kind: "cancel_request", label: "Customer asks to cancel" };
   if (o.bucket === "awaiting_online") return { kind: "waiting_online", label: "Waiting for online payment" };
   switch (o.displayState) {
     case "CANCELLED":

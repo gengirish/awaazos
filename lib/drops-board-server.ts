@@ -42,6 +42,10 @@ export const boardOrderSelect = {
   cancelledBy: true,
   cancelReason: true,
   cancelNote: true,
+  cancelRequestedAt: true,
+  cancelRequestReason: true,
+  cancelRequestNote: true,
+  cancelRequestKeptAt: true,
   paymentMethod: true,
   paymentStatus: true,
   upiRef: true,
@@ -119,6 +123,11 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
     cancelReason: row.cancelReason,
     // The buyer's own words: staff-only, never logged, pushed or put in an error body.
     cancelNote: row.cancelNote,
+    cancelRequestedAt: row.cancelRequestedAt?.toISOString() ?? null,
+    cancelRequestReason: row.cancelRequestReason,
+    // The buyer's own words: staff-only, never logged, pushed or put in an error body.
+    cancelRequestNote: row.cancelRequestNote,
+    cancelRequestKeptAt: row.cancelRequestKeptAt?.toISOString() ?? null,
     paymentMethod: row.paymentMethod,
     paymentStatus: row.paymentStatus,
     upiRef: row.upiRef,
@@ -159,6 +168,8 @@ export function toBoardOrder(row: BoardOrderRow, now: Date = new Date()): BoardO
       onlineStore: vendorTakesOnlinePayment(row.vendor, now),
       readyAt: row.readyAt,
       outForDeliveryAt: row.outForDeliveryAt,
+      cancelRequestedAt: row.cancelRequestedAt,
+      cancelRequestKeptAt: row.cancelRequestKeptAt,
     }),
     items: row.orderItems.map(({ menuItem, variant, ...line }) => ({
       ...line,

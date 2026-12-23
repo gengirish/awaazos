@@ -198,6 +198,8 @@ function actionDone(action: OrderAction, kind: StoreKind): string {
       return "Refund sent";
     case "keep_payment_issue":
       return "Done";
+    case "keep_order":
+      return "Order kept";
   }
 }
 

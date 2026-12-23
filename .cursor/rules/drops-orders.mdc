@@ -221,6 +221,15 @@ first tap for the `/orders` budget) offers an optional reason from `SELLER_CANCE
 sent as `cancelReason` on the cancel action and stored in `cancelReason` with `cancelledBy` "seller". A fixed list, no free
 text, so nothing a seller types reaches a buyer through us. The buyer's page reads "The store cancelled this order" with the
 buyer's words; the card shows "Reason: …"; the WhatsApp text ends with the reason. Reopen clears it.
+**Cancel requests** (`lib/cancel-request.ts`, read its header; `POST /api/s/[slug]/orders/[token]/cancel-request`): once a
+buyer can't cancel directly (accepted, paid, claimed, past cut-off) but the order is still live, they can ask the store,
+once per order (`cancelRequestedAt` stays set), with a buyer reason and optional note (PII-grade). Asking moves nothing:
+no stock, money or stage. An open request (`cancelRequestOpen`) waits under To accept in its own "Asks to cancel" group with
+"Customer asks to cancel" and `CancelRequestNotice` (lazy, for the `/orders` budget): Cancel order (the normal cancel, refund
+included, reason preset "Customer asked to cancel") or Keep order (`keep_order`, stamps `cancelRequestKeptAt`). Until
+answered nothing else is offered and `checkOrderAction` agrees, except `deliver` on the server for the rider's link (a
+handover closes it). Reopen refuses an order cancelled while its request was open (409 `buyer_cancelled`). The push carries
+the bill number only.
 
 **Fix status** (mistake fixes, per order only, never bulk or the big button): the card's ⋯ menu lists
 `fixStatusActions()` (`lib/drops-board.ts`, built on `availableOrderActions`), each behind an in-app confirm:

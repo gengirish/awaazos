@@ -31,6 +31,8 @@ type Props = {
   busy: boolean;
   pendingAction: OrderAction | null;
   onAction: (orderId: string, action: OrderAction, opts?: OrderActionOpts) => Promise<OrderActionResult>;
+  /** Preselected reason: "buyer_asked" when answering the buyer's cancel request. */
+  initialReason?: SellerCancelReason;
 };
 
 /**
@@ -38,9 +40,9 @@ type Props = {
  * The card mounts a fresh one per opening, so the reason and a refund failure start empty.
  * The reason is optional and the buyer sees it (lib/seller-cancel.ts).
  */
-export function CancelOrderDialog({ open, onOpenChange, order, refundsOnline, busy, pendingAction, onAction }: Props) {
+export function CancelOrderDialog({ open, onOpenChange, order, refundsOnline, busy, pendingAction, onAction, initialReason }: Props) {
   const [refundFailed, setRefundFailed] = useState<string | null>(null);
-  const [reason, setReason] = useState<SellerCancelReason | null>(null);
+  const [reason, setReason] = useState<SellerCancelReason | null>(initialReason ?? null);
   const reasons = sellerCancelReasonsFor(order);
   const withReason = (opts: OrderActionOpts = {}): OrderActionOpts => (reason ? { ...opts, cancelReason: reason } : opts);
 

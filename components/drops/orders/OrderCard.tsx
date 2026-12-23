@@ -29,7 +29,6 @@ import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
 import { BuyerWhatsAppLinks } from "@/components/drops/orders/BuyerWhatsAppLinks";
-import { RiderHandoffButton } from "@/components/drops/orders/RiderHandoffButton";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
@@ -88,6 +87,17 @@ const CancelOrderDialog = dynamic(() =>
 // Only a flagged Razorpay payment shows it, so it stays out of the board's first load (perf budget).
 const PaymentIssueNotice = dynamic(() =>
   import("@/components/drops/orders/PaymentIssueNotice").then((m) => m.PaymentIssueNotice),
+);
+
+// Delivery cards only ("Copy for rider", "Send to <rider>"), so the handoff text builder stays out
+// of the board's first load too (perf budget).
+const RiderHandoffButton = dynamic(() =>
+  import("@/components/drops/orders/RiderHandoffButton").then((m) => m.RiderHandoffButton),
+);
+
+// Only an open cancel request shows it (lib/cancel-request.ts), same reason.
+const CancelRequestNotice = dynamic(() =>
+  import("@/components/drops/orders/CancelRequestNotice").then((m) => m.CancelRequestNotice),
 );
 
 /**
@@ -310,7 +320,9 @@ export function OrderCard({
   const [confirmCancel, setConfirmCancel] = useState(false);
   // Bumped on every "Cancel": mounts a fresh CancelOrderDialog (empty reason, no stale refund failure).
   const [cancelSession, setCancelSession] = useState(0);
-  const openCancel = () => {
+  const [presetBuyerAsked, setPresetBuyerAsked] = useState(false);
+  const openCancel = (fromRequest = false) => {
+    setPresetBuyerAsked(fromRequest);
     setCancelSession((n) => n + 1);
     setConfirmCancel(true);
   };
@@ -724,7 +736,20 @@ export function OrderCard({
           }
           onRefund={async () => (await onAction(order.id, "refund_payment_issue")).refundFailed ?? null}
           onKeep={() => void onAction(order.id, "keep_payment_issue")}
-          onCancelAndRefund={openCancel}
+          onCancelAndRefund={() => openCancel()}
+        />
+      )}
+
+      {order.cancelRequestedAt && !order.cancelRequestKeptAt && actions.has("keep_order") && (
+        <CancelRequestNotice
+          reason={order.cancelRequestReason}
+          note={order.cancelRequestNote}
+          canCancel={canCancel}
+          needsManager={cancelNeedsManager}
+          busy={busy}
+          keeping={pendingAction === "keep_order"}
+          onCancel={() => openCancel(true)}
+          onKeep={() => void onAction(order.id, "keep_order")}
         />
       )}
 
@@ -1013,6 +1038,7 @@ export function OrderCard({
           busy={busy}
           pendingAction={pendingAction}
           onAction={onAction}
+          initialReason={presetBuyerAsked || actions.has("keep_order") ? "buyer_asked" : undefined}
         />
       )}
     </article>

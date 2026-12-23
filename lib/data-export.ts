@@ -192,7 +192,8 @@ export const STORE_TABLES: readonly ExportTable[] = [
       "paymentLinkUrl", "cashReceivedPaise", "changeGivenPaise",
       "fulfilmentType", "fulfilmentStatus", "fulfilAt", "fulfilUntil", "deliveryAddress",
       "deliveryLocality", "deliveryLandmark", "deliveryPincode", "readyAt", "outForDeliveryAt",
-      "riderName", "buyerReceivedAt", "deliveredAt", "cancelledAt", "cancelledBy", "cancelReason", "cancelNote", "archivedAt", "notes",
+      "riderName", "buyerReceivedAt", "deliveredAt", "cancelledAt", "cancelledBy", "cancelReason", "cancelNote",
+      "cancelRequestedAt", "cancelRequestReason", "cancelRequestNote", "cancelRequestKeptAt", "archivedAt", "notes",
       "voiceTranscript", "isSample", "updatedAt",
     ],
     notExported: {
