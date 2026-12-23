@@ -91,6 +91,16 @@ test.describe("Razorpay payment issues on the orders board", () => {
 
     await page.getByRole("tab", { name: /^Done/ }).click();
     await expect(page.getByText("Refund from Razorpay").first()).toBeVisible();
+
+    // Refund later, from the card: still refused here (no Razorpay keys), and it says so.
+    await page.getByRole("button", { name: /Show details/ }).click();
+    const due = page.getByTestId("refund-due");
+    await expect(due.getByText("Not refunded yet")).toBeVisible();
+    await due.getByRole("button", { name: "Refund ₹40.00" }).click();
+    await page.getByRole("dialog", { name: "Refund ₹40.00?" }).getByRole("button", { name: "Refund ₹40.00" }).click();
+    await expect(due.getByRole("alert")).toContainText("No money has moved");
+    board = (await (await page.request.get("/api/storefront-orders")).json()) as Board;
+    expect(board.data.find((o) => o.id === id)?.refundFromRazorpay).toBe(true);
   });
 
   test("a cashier reads what happened but can't send money back", async ({ page, request }) => {
@@ -113,7 +123,12 @@ test.describe("Razorpay payment issues on the orders board", () => {
     await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Cancel and refund/ })).toHaveCount(0);
 
-    for (const data of [{ action: "cancel" }, { action: "refund_payment_issue" }, { action: "keep_payment_issue" }]) {
+    for (const data of [
+      { action: "cancel" },
+      { action: "refund_payment_issue" },
+      { action: "keep_payment_issue" },
+      { action: "refund_now" },
+    ]) {
       const res = await page.request.patch(`/api/storefront-orders/${id}`, {
         data,
         headers: { "Content-Type": "application/json" },

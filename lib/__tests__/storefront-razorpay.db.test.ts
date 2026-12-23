@@ -360,7 +360,7 @@ describe.skipIf(!ENABLED)("storefront razorpay — DB integration", { timeout: 3
   /** The two steps a PATCH route runs for one action, as a MANAGER unless told otherwise. */
   async function act(
     s: Parameters<typeof scopeOf>[0],
-    action: "cancel" | "refund_payment_issue" | "keep_payment_issue",
+    action: "cancel" | "refund_payment_issue" | "keep_payment_issue" | "refund_now",
     opts: { refund?: "razorpay" | "manual"; role?: "CASHIER" | "MANAGER" | "OWNER"; scope?: ReturnType<typeof scopeOf> } = {},
   ) {
     const { prepareOrderMoney } = await import("@/lib/storefront-order-refund");
@@ -619,6 +619,118 @@ describe.skipIf(!ENABLED)("storefront razorpay — DB integration", { timeout: 3
     const row = await prisma.transaction.findUniqueOrThrow({ where: { id: s.txn.id } });
     expect(row).toMatchObject({ fulfilmentStatus: "CANCELLED", paymentStatus: "REFUNDED", razorpayRefundId: null });
     expect((await summary(s.vendor.id))[0]?.totalRevenuePaise).toBe(0);
+  });
+
+  /** Cancelled with "I'll refund it myself" after Razorpay refused for want of balance. */
+  async function cancelledRefundOwed(paymentId: string) {
+    const s = await seed();
+    await capture(s, paymentId);
+    refundRefusal = "Your account does not have enough balance to carry out the refund operation.";
+    expect(await failure(act(s, "cancel"))).toMatchObject({ code: "refund_failed", reason: "insufficient_balance" });
+    await act(s, "cancel", { refund: "manual" });
+    refundRefusal = null;
+    refundPosts = [];
+    return s;
+  }
+
+  /** A `refund.processed` delivery to the store's own webhook. */
+  async function refundEvent(
+    s: { vendor: { id: string } },
+    refund: { id: string; paymentId: string; amount: number; status?: string },
+    amountRefunded: number | null,
+  ) {
+    const body = JSON.stringify({
+      event: "refund.processed",
+      payload: {
+        refund: {
+          entity: {
+            id: refund.id,
+            payment_id: refund.paymentId,
+            amount: refund.amount,
+            currency: "INR",
+            status: refund.status ?? "processed",
+          },
+        },
+        ...(amountRefunded === null
+          ? {}
+          : { payment: { entity: { id: refund.paymentId, amount: 24_550, amount_refunded: amountRefunded, currency: "INR" } } }),
+      },
+    });
+    const r = await webhook(post("http://t/x", body, { "x-razorpay-signature": hmac(WEBHOOK_SECRET, body) }), {
+      params: Promise.resolve({ vendorId: s.vendor.id }),
+    });
+    expect(r.status).toBe(200);
+  }
+
+  it("refund now: a refund left to the seller is made once the balance allows, exactly once", async () => {
+    const s = await cancelledRefundOwed("pay_RefundNow00001");
+    const { refundLeftToSeller } = await import("@/lib/payment-issue");
+    expect(refundLeftToSeller(await prisma.transaction.findUniqueOrThrow({ where: { id: s.txn.id } }))).toBe(true);
+
+    // Still not enough balance: says why, nothing moves, the refund stays owed.
+    refundRefusal = "Your account does not have enough balance to carry out the refund operation.";
+    expect(await failure(act(s, "refund_now"))).toEqual({ status: 409, code: "refund_failed", reason: "insufficient_balance" });
+    refundRefusal = null;
+    expect(await failure(act(s, "refund_now", { role: "CASHIER" }))).toMatchObject({ status: 403, code: "manager_required" });
+
+    refundPosts = [];
+    const results = await Promise.all([failure(act(s, "refund_now")), failure(act(s, "refund_now"))]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(refundsOn("pay_RefundNow00001")).toHaveLength(1);
+    const row = await prisma.transaction.findUniqueOrThrow({ where: { id: s.txn.id } });
+    expect(row).toMatchObject({ fulfilmentStatus: "CANCELLED", paymentStatus: "REFUNDED" });
+    expect(row.razorpayRefundId).toBe(refundsOn("pay_RefundNow00001")[0]?.id);
+    expect(refundLeftToSeller(row)).toBe(false);
+    // Revenue was reversed at cancel and is not touched again.
+    expect((await summary(s.vendor.id))[0]?.totalRevenuePaise).toBe(0);
+
+    // Nothing left to refund now, and a live paid order has no "Refund now".
+    expect(await failure(act(s, "refund_now"))).toMatchObject({ status: 409, code: "invalid_state" });
+    const live = await seed();
+    await capture(live, "pay_LiveOrder00001");
+    expect(await failure(act(live, "refund_now"))).toMatchObject({ status: 409, code: "invalid_state" });
+    expect(refundsOn("pay_LiveOrder00001")).toHaveLength(0);
+  });
+
+  it("refund now: a refund already made on the dashboard is recorded, never paid again", async () => {
+    const s = await cancelledRefundOwed("pay_DashRefund0001");
+    refunds.set("pay_DashRefund0001", [{ id: "rfnd_DashboardMade01", amount: 24_550, status: "processed", receipt: "" }]);
+    await act(s, "refund_now");
+    expect(refundPosts).toHaveLength(0);
+    expect((await prisma.transaction.findUniqueOrThrow({ where: { id: s.txn.id } })).razorpayRefundId).toBe("rfnd_DashboardMade01");
+  });
+
+  it("webhook refund.processed: records a whole dashboard refund on an owed order only", async () => {
+    const s = await cancelledRefundOwed("pay_HookRefund0001");
+    const read = () => prisma.transaction.findUniqueOrThrow({ where: { id: s.txn.id } });
+
+    // Part of it, or not processed yet: still owed.
+    await refundEvent(s, { id: "rfnd_HookPart000001", paymentId: "pay_HookRefund0001", amount: 10_000 }, 10_000);
+    await refundEvent(s, { id: "rfnd_HookPend000001", paymentId: "pay_HookRefund0001", amount: 24_550, status: "pending" }, null);
+    expect((await read()).razorpayRefundId).toBeNull();
+
+    // The rest: the payment is now refunded in full.
+    await refundEvent(s, { id: "rfnd_HookRest000001", paymentId: "pay_HookRefund0001", amount: 14_550 }, 24_550);
+    expect((await read()).razorpayRefundId).toBe("rfnd_HookRest000001");
+    // A replay or a later event never overwrites it.
+    await refundEvent(s, { id: "rfnd_HookLater00001", paymentId: "pay_HookRefund0001", amount: 24_550 }, 24_550);
+    expect((await read()).razorpayRefundId).toBe("rfnd_HookRest000001");
+    expect(refundPosts).toHaveLength(0);
+
+    // Another store's webhook can't touch it.
+    const other = await cancelledRefundOwed("pay_HookOther00001");
+    await refundEvent(s, { id: "rfnd_HookCross00001", paymentId: "pay_HookOther00001", amount: 24_550 }, 24_550);
+    expect((await prisma.transaction.findUniqueOrThrow({ where: { id: other.txn.id } })).razorpayRefundId).toBeNull();
+
+    // A refund of an order still live changes nothing: the seller cancels it on the board.
+    const live = await seed();
+    await capture(live, "pay_HookLive000001");
+    await refundEvent(live, { id: "rfnd_HookLive000001", paymentId: "pay_HookLive000001", amount: 24_550 }, 24_550);
+    expect(await prisma.transaction.findUniqueOrThrow({ where: { id: live.txn.id } })).toMatchObject({
+      fulfilmentStatus: "CONFIRMED",
+      paymentStatus: "PAID",
+      razorpayRefundId: null,
+    });
   });
 
   it("a payment landing between the refund check and the cancel doesn't read as refunded", async () => {

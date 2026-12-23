@@ -89,6 +89,11 @@ const PaymentIssueNotice = dynamic(() =>
   import("@/components/drops/orders/PaymentIssueNotice").then((m) => m.PaymentIssueNotice),
 );
 
+// Only a cancelled order whose online refund is still owed shows it (perf budget).
+const RefundDueNotice = dynamic(() =>
+  import("@/components/drops/orders/RefundDueNotice").then((m) => m.RefundDueNotice),
+);
+
 // Delivery cards only ("Copy for rider", "Send to <rider>"), so the handoff text builder stays out
 // of the board's first load too (perf budget).
 const RiderHandoffButton = dynamic(() =>
@@ -737,6 +742,18 @@ export function OrderCard({
           onRefund={async () => (await onAction(order.id, "refund_payment_issue")).refundFailed ?? null}
           onKeep={() => void onAction(order.id, "keep_payment_issue")}
           onCancelAndRefund={() => openCancel()}
+        />
+      )}
+
+      {actions.has("refund_now") && (
+        <RefundDueNotice
+          gateway={order.onlineGateway}
+          billNumber={order.billNumber}
+          totalPaise={order.totalPaise}
+          canRefund={canRefund}
+          busy={busy}
+          pending={pendingAction === "refund_now"}
+          onRefund={async () => (await onAction(order.id, "refund_now")).refundFailed ?? null}
         />
       )}
 

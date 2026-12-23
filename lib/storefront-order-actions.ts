@@ -33,6 +33,9 @@
  *   keep_order  "Keep order": the seller's answer to the buyer's cancel request (lib/cancel-request.ts):
  *              stamps cancelRequestKeptAt, only while the request is open. Until a request is
  *              answered only cancel, keep_order and the payment-issue answers apply (never bulk).
+ *   refund_now  "Refund now" on a cancelled order whose refund was left to the seller: records the
+ *              refund the gateway made or already had (lib/storefront-order-refund.ts), so the order
+ *              reads "Refunded". Nothing else changes: it was REFUNDED and DailySummary reversed at cancel.
  *
  * Money leaving through Razorpay happens before this, in lib/storefront-order-refund.ts.
  *
@@ -63,7 +66,7 @@ import {
 } from "@/lib/drops";
 import { checkOrderAction, isAwaitingOnlinePay, type OrderAction } from "@/lib/drops-board";
 import { boardOrderSelect, type BoardOrderRow } from "@/lib/drops-board-server";
-import { paidOnlineVia, parsePaymentIssue, type RefundFailure } from "@/lib/payment-issue";
+import { paidOnlineVia, parsePaymentIssue, refundLeftToSeller, type RefundFailure } from "@/lib/payment-issue";
 import { deletePaymentProofInBackground } from "@/lib/payment-proof";
 import { ONLINE_PAYMENT_VENDOR_SELECT, vendorTakesOnlinePayment } from "@/lib/online-payment";
 import type { SellerCancelReason } from "@/lib/seller-cancel";
@@ -158,7 +161,9 @@ export async function applyStorefrontOrderAction(
       riderToken: true,
       paymentProofUrl: true,
       razorpayPaymentId: true,
+      razorpayRefundId: true,
       cashfreePaymentId: true,
+      cashfreeRefundId: true,
       paymentIssue: true,
       cancelledBy: true,
       cancelRequestedAt: true,
@@ -187,6 +192,7 @@ export async function applyStorefrontOrderAction(
     cancelledBy: order.cancelledBy,
     cancelRequestedAt: order.cancelRequestedAt,
     cancelRequestKeptAt: order.cancelRequestKeptAt,
+    refundLeft: refundLeftToSeller(order),
   });
   if (!check.ok) throw new OrderActionError(409, check.error);
 
@@ -329,6 +335,24 @@ export async function applyStorefrontOrderAction(
           cancelRequestKeptAt: null,
         },
         data: { cancelRequestKeptAt: args.now ?? new Date() },
+      });
+      applied = r.count === 1;
+      break;
+    }
+    case "refund_now": {
+      // Exactly one gateway's refund id, and only onto an order that still has neither:
+      // two phones tapping at once record one refund, the other gets a 409.
+      if (!args.razorpayRefundId === !args.cashfreeRefundId) throw new OrderActionError(409, "invalid_state");
+      const r = await tx.transaction.updateMany({
+        where: {
+          ...scope,
+          fulfilmentStatus: "CANCELLED",
+          paymentStatus: "REFUNDED",
+          razorpayRefundId: null,
+          cashfreeRefundId: null,
+          ...(args.razorpayRefundId ? { razorpayPaymentId: { not: null } } : { cashfreePaymentId: { not: null } }),
+        },
+        data: args.razorpayRefundId ? { razorpayRefundId: args.razorpayRefundId } : { cashfreeRefundId: args.cashfreeRefundId },
       });
       applied = r.count === 1;
       break;

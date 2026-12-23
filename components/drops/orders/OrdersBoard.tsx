@@ -200,6 +200,8 @@ function actionDone(action: OrderAction, kind: StoreKind): string {
       return "Done";
     case "keep_order":
       return "Order kept";
+    case "refund_now":
+      return "Refunded";
   }
 }
 

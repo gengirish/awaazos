@@ -371,7 +371,8 @@ export function RazorpayKeysClient({
               </li>
               <li>
                 Go to <strong>Webhooks → Add New Webhook</strong>, paste the URL above, type any secret you like, and
-                tick the events <strong>payment.captured</strong> and <strong>order.paid</strong>.
+                tick the events <strong>payment.captured</strong>, <strong>order.paid</strong> and{" "}
+                <strong>refund.processed</strong> (so a refund you make on the dashboard shows on your orders).
               </li>
               <li>Paste all three below and save. Keep payment auto-capture on (Razorpay&apos;s default).</li>
             </ol>

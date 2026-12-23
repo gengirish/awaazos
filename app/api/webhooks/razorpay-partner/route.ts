@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 /**
  * App-level webhook of AwaazOS's Razorpay Technology Partner app: one URL for
  * every store connected with "Connect Razorpay" (lib/razorpay-oauth.ts).
- * Events: payment.captured, order.paid, account.app.authorization_revoked.
+ * Events: payment.captured, order.paid, refund.processed, account.app.authorization_revoked.
  *
  * The secret is platform-wide (RAZORPAY_PARTNER_WEBHOOK_SECRET), so the HMAC is
  * verified BEFORE ANY database read — stricter than the per-vendor route, which

@@ -206,6 +206,14 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "undo wrong status change edit mistake reopen uncancel unpaid not paid undo delivered not ready",
   },
   {
+    id: "refund-cancelled-order",
+    group: "orders",
+    title: "Refund an order paid online",
+    steps: "Cancelling an order paid through Razorpay or Cashfree refunds it from your balance there. If the refund fails, for example because your balance is too low, you can cancel anyway and refund later: the order says Refund from Razorpay (or Cashfree) and shows Not refunded yet. Once there is enough balance, open the order in Done and tap Refund. If you already refunded it on your Razorpay or Cashfree dashboard, Refund finds that refund and doesn't pay again. Only a manager or the owner can refund.",
+    nav: "orders",
+    keywords: "refund money back cancelled paid online razorpay cashfree balance too low not refunded refund failed",
+  },
+  {
     id: "rider-handoff",
     group: "orders",
     title: "Send a delivery to Porter, Rapido or your rider",
