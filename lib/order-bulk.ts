@@ -34,6 +34,9 @@ type ActionableOrder = {
   paymentStatus: PaymentStatus;
   paymentMethod: PaymentMethod;
   bucket?: BoardBucket;
+  /** An open cancel request holds the order's other steps, so it is never bulk (lib/cancel-request.ts). */
+  cancelRequestedAt?: string | Date | null;
+  cancelRequestKeptAt?: string | Date | null;
 };
 
 /**

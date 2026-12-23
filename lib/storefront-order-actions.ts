@@ -30,6 +30,9 @@
  *   refund_payment_issue  Razorpay accepted a refund of the flagged payment: clears the
  *              issue. Fulfilment and DailySummary are untouched (that payment was never credited).
  *   keep_payment_issue    the seller keeps the order or sorts it out in Razorpay: clears the issue.
+ *   keep_order  "Keep order": the seller's answer to the buyer's cancel request (lib/cancel-request.ts):
+ *              stamps cancelRequestKeptAt, only while the request is open. Until a request is
+ *              answered only cancel, keep_order and the payment-issue answers apply (never bulk).
  *
  * Money leaving through Razorpay happens before this, in lib/storefront-order-refund.ts.
  *
@@ -158,6 +161,8 @@ export async function applyStorefrontOrderAction(
       cashfreePaymentId: true,
       paymentIssue: true,
       cancelledBy: true,
+      cancelRequestedAt: true,
+      cancelRequestKeptAt: true,
       upiRef: true,
       paymentClaimedAt: true,
       createdAt: true,
@@ -180,6 +185,8 @@ export async function applyStorefrontOrderAction(
     }),
     paidOnline: paidOnlineVia(order) !== null,
     cancelledBy: order.cancelledBy,
+    cancelRequestedAt: order.cancelRequestedAt,
+    cancelRequestKeptAt: order.cancelRequestKeptAt,
   });
   if (!check.ok) throw new OrderActionError(409, check.error);
 
@@ -309,6 +316,19 @@ export async function applyStorefrontOrderAction(
       const r = await tx.transaction.updateMany({
         where: { ...scope, paymentIssue: { not: null } },
         data: { paymentIssue: null, paymentIssueAt: null },
+      });
+      applied = r.count === 1;
+      break;
+    }
+    case "keep_order": {
+      const r = await tx.transaction.updateMany({
+        where: {
+          ...scope,
+          fulfilmentStatus: { in: ["PLACED", "CONFIRMED"] },
+          cancelRequestedAt: { not: null },
+          cancelRequestKeptAt: null,
+        },
+        data: { cancelRequestKeptAt: args.now ?? new Date() },
       });
       applied = r.count === 1;
       break;

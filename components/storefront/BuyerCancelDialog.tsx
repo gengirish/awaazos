@@ -18,10 +18,18 @@ import {
 } from "@/components/ui/responsive-dialog";
 import { BUYER_CANCEL_REASONS, CANCEL_NOTE_MAX, type BuyerCancelReason } from "@/lib/buyer-cancel";
 
-type Props = { slug: string; token: string; open: boolean; onOpenChange: (open: boolean) => void };
+type Props = {
+  slug: string;
+  token: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** "request" asks the store to cancel (lib/cancel-request.ts); "cancel" cancels directly. */
+  mode?: "cancel" | "request";
+};
 
 /** The reason picker behind "Cancel order" (lazy-loaded by BuyerCancelButton). */
-export function BuyerCancelDialog({ slug, token, open, onOpenChange }: Props) {
+export function BuyerCancelDialog({ slug, token, open, onOpenChange, mode = "cancel" }: Props) {
+  const request = mode === "request";
   const router = useRouter();
   const noteId = useId();
   const [reason, setReason] = useState<BuyerCancelReason | null>(null);
@@ -34,7 +42,7 @@ export function BuyerCancelDialog({ slug, token, open, onOpenChange }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(token)}/cancel`, {
+      const res = await fetch(`/api/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(token)}/${request ? "cancel-request" : "cancel"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason, ...(reason === "other" && note.trim() ? { note: note.trim() } : {}) }),
@@ -49,6 +57,19 @@ export function BuyerCancelDialog({ slug, token, open, onOpenChange }: Props) {
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (request) {
+        if (body?.error === "can_cancel") {
+          setError("You can cancel this order yourself now.");
+          router.refresh();
+        } else {
+          setError(
+            body?.error === "already_requested"
+              ? "You already asked the store about this order."
+              : "This order can't be changed any more.",
+          );
+        }
+        return;
+      }
       setError(
         body?.error === "already_accepted"
           ? "The store has already accepted your order. Message them if you need to cancel."
@@ -65,14 +86,16 @@ export function BuyerCancelDialog({ slug, token, open, onOpenChange }: Props) {
     <ResponsiveDialog open={open} onOpenChange={(o) => (busy ? undefined : onOpenChange(o))}>
       <ResponsiveDialogContent hideClose>
         <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>Cancel this order?</ResponsiveDialogTitle>
+          <ResponsiveDialogTitle>{request ? "Ask the store to cancel?" : "Cancel this order?"}</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            The store won&apos;t make it. You can order again any time.
+            {request
+              ? "The store decides. If they cancel and you paid, they refund you."
+              : "The store won't make it. You can order again any time."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="space-y-4">
           <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-semibold">Why are you cancelling?</legend>
+            <legend className="mb-2 text-sm font-semibold">{request ? "Why do you want to cancel?" : "Why are you cancelling?"}</legend>
             {BUYER_CANCEL_REASONS.map((r) => (
               <RadioOption
                 key={r.code}
@@ -114,13 +137,13 @@ export function BuyerCancelDialog({ slug, token, open, onOpenChange }: Props) {
           </Button>
           <Button
             type="button"
-            variant="destructive"
+            variant={request ? "default" : "destructive"}
             onClick={() => void submit()}
             disabled={!reason || busy}
             aria-busy={busy}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
-            Cancel order
+            {request ? "Send request" : "Cancel order"}
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>

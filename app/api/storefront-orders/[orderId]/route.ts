@@ -43,7 +43,7 @@ function withVendorCookie(res: NextResponse, slug: string | null) {
 /**
  * PATCH /api/storefront-orders/[orderId] — `{ action }` on an "order from
  * menu" order (confirm | mark_paid | cancel | dispatch | deliver | undeliver |
- * refund_payment_issue | keep_payment_issue; see
+ * refund_payment_issue | keep_payment_issue | keep_order; see
  * lib/storefront-order-actions.ts). Scoped to `{ id, vendorId, source:
  * STOREFRONT, dropId: null }`: a drop order, a counter sale or another
  * vendor's order is a 404. No frozen rule — there is no drop. Refunds need MANAGER

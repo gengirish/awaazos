@@ -20,6 +20,7 @@ vi.mock("web-push", () => ({
 import {
   __resetPushConfigForTest,
   buyerCancelledPayload,
+  cancelRequestPayload,
   isPushConfigured,
   newOrderPayload,
   newPaidOrderPayload,
@@ -74,6 +75,16 @@ describe("push payload builders", () => {
       tag: "cancelled-AWZ-5",
     });
     expect(buyerCancelledPayload({ billNumber: "AWZ-5", dropId: null }).url).toBe("/orders");
+  });
+
+  it("cancel request: bill number only, drop link, no reason or name", () => {
+    expect(cancelRequestPayload({ billNumber: "AWZ-6", dropId: "d1" })).toEqual({
+      title: "Customer asks to cancel",
+      body: "AWZ-6 — open the order to cancel or keep it",
+      url: "/orders?drop=d1",
+      tag: "cancel-request-AWZ-6",
+    });
+    expect(cancelRequestPayload({ billNumber: "AWZ-6", dropId: null }).url).toBe("/orders");
   });
 
   it("builders accept no buyer fields, and extra fields never leak into the payload", () => {

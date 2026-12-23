@@ -719,4 +719,74 @@ describe.skipIf(!ENABLED)("storefront (menu) orders — vendor side, DB integrat
     expect((await patchMenu(id, "uncancel")).status).toBe(200);
     expect(await rec(id)).toMatchObject({ fulfilmentStatus: "CONFIRMED", cancelledBy: null, cancelReason: null });
   }, 20_000);
+
+  // ─── Cancel request (lib/cancel-request-server.ts) ─────────────────
+  it("cancel request: an accepted order records the request once; other states refuse", async () => {
+    const v = await seedVendor();
+    const accepted = await menuOrder(v, "CASH");
+    const unpaid = await menuOrder(v, "CASH");
+    const delivered = await menuOrder(v, "CASH");
+    if (!accepted.ok || !unpaid.ok || !delivered.ok) throw new Error("seed failed");
+    const tokenOf = async (id: string) =>
+      (await prisma.transaction.findUniqueOrThrow({ where: { id }, select: { orderToken: true } })).orderToken!;
+    const { requestCancelAsBuyer } = await import("@/lib/cancel-request-server");
+
+    await prisma.transaction.update({ where: { id: accepted.order.id }, data: { fulfilmentStatus: "CONFIRMED" } });
+    const token = await tokenOf(accepted.order.id);
+    const r = await requestCancelAsBuyer({ slug: v.slug, orderToken: token, reason: "timing", note: null });
+    expect(r).toMatchObject({ ok: true, vendorId: v.id });
+    const row = await prisma.transaction.findUniqueOrThrow({ where: { id: accepted.order.id } });
+    expect(row.cancelRequestedAt).toBeTruthy();
+    expect(row).toMatchObject({ cancelRequestReason: "timing", cancelRequestNote: null, cancelRequestKeptAt: null });
+    expect(row.fulfilmentStatus).toBe("CONFIRMED");
+
+    expect(await requestCancelAsBuyer({ slug: v.slug, orderToken: token, reason: "other", note: "again" })).toEqual({
+      ok: false,
+      error: "already_requested",
+    });
+
+    // The buyer can still cancel this one themselves.
+    expect(
+      await requestCancelAsBuyer({ slug: v.slug, orderToken: await tokenOf(unpaid.order.id), reason: "timing", note: null }),
+    ).toEqual({ ok: false, error: "can_cancel" });
+
+    // Handed over: nothing to cancel.
+    await prisma.transaction.update({ where: { id: delivered.order.id }, data: { fulfilmentStatus: "DELIVERED" } });
+    expect(
+      await requestCancelAsBuyer({ slug: v.slug, orderToken: await tokenOf(delivered.order.id), reason: "timing", note: null }),
+    ).toEqual({ ok: false, error: "not_requestable" });
+
+    // Another store's slug never finds it.
+    const other = await seedVendor();
+    expect(await requestCancelAsBuyer({ slug: other.slug, orderToken: token, reason: "timing", note: null })).toEqual({
+      ok: false,
+      error: "not_found",
+    });
+  }, 30_000);
+
+  it("cancel request: the seller cancelling an open request can't reopen it; a kept one can be reopened", async () => {
+    const v = await seedVendor();
+    const open = await menuOrder(v, "CASH");
+    const kept = await menuOrder(v, "CASH");
+    if (!open.ok || !kept.ok) throw new Error("seed failed");
+    const now = new Date();
+    await prisma.transaction.update({
+      where: { id: open.order.id },
+      data: { fulfilmentStatus: "CONFIRMED", cancelRequestedAt: now, cancelRequestReason: "timing" },
+    });
+    await prisma.transaction.update({
+      where: { id: kept.order.id },
+      data: { fulfilmentStatus: "CONFIRMED", cancelRequestedAt: now, cancelRequestReason: "timing", cancelRequestKeptAt: now },
+    });
+    as(v);
+
+    expect((await patchMenu(open.order.id, "cancel")).status).toBe(200);
+    const reopen = await patchMenu(open.order.id, "uncancel");
+    expect(reopen.status).toBe(409);
+    expect(((await reopen.json()) as { error: string }).error).toBe("buyer_cancelled");
+
+    expect((await patchMenu(kept.order.id, "cancel")).status).toBe(200);
+    expect((await patchMenu(kept.order.id, "uncancel")).status).toBe(200);
+    expect((await prisma.transaction.findUniqueOrThrow({ where: { id: kept.order.id } })).fulfilmentStatus).toBe("CONFIRMED");
+  }, 30_000);
 });

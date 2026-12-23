@@ -168,6 +168,16 @@ export function buyerCancelledPayload(o: { billNumber: string; dropId: string | 
   };
 }
 
+/** A buyer asks to cancel an accepted order. Bill number only: never the reason, note or name. */
+export function cancelRequestPayload(o: { billNumber: string; dropId: string | null }): PushPayload {
+  return {
+    title: "Customer asks to cancel",
+    body: `${o.billNumber} — open the order to cancel or keep it`,
+    url: o.dropId ? dropOrdersHref(o.dropId) : "/orders",
+    tag: `cancel-request-${o.billNumber}`,
+  };
+}
+
 /** A buyer rated an order. Never the comment: lock screens are public. Older orders have left the board. */
 export function orderRatedPayload(o: { billNumber: string; rating: number }): PushPayload {
   return {

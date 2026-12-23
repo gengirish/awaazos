@@ -890,3 +890,75 @@ describe("orderProgressSteps", () => {
     ).toBeNull();
   });
 });
+
+describe("a buyer's open cancel request", () => {
+  const asked = "2026-12-21T10:00:00.000Z";
+  const open = { cancelRequestedAt: asked, cancelRequestKeptAt: null };
+  const kept = { cancelRequestedAt: asked, cancelRequestKeptAt: "2026-12-21T11:00:00.000Z" };
+  const confirmed = { fulfilmentStatus: "CONFIRMED" as const, paymentStatus: "PAID" as PaymentStatus, paymentMethod: "UPI" as PaymentMethod };
+
+  it("lists a confirmed order under To accept, until kept", () => {
+    const b = (x: object) => boardBucket({ displayState: "PAID", fulfilmentStatus: "CONFIRMED", ...x });
+    expect(b({})).toBe("preparing");
+    expect(b(open)).toBe("new");
+    expect(b({ ...open, readyAt: asked })).toBe("new");
+    expect(b(kept)).toBe("preparing");
+  });
+
+  it("groups requests first inside To accept", () => {
+    const o = (id: string, extra: object) => ({
+      id,
+      bucket: "new" as const,
+      displayState: "PAID" as OrderDisplayState,
+      fulfilmentType: "PICKUP" as const,
+      fulfilmentStatus: "CONFIRMED" as const,
+      ...extra,
+    });
+    const s = boardSections([o("a", {}), o("r", open)]);
+    expect(s.map((x) => [x.id, x.showHeading, x.orders.map((y) => y.id)])).toEqual([
+      ["cancel_requests", true, ["r"]],
+      ["to_accept", true, ["a"]],
+    ]);
+    expect(boardSections([o("r", open)]).map((x) => x.showHeading)).toEqual([false]);
+  });
+
+  it("the status line says so first", () => {
+    const l = orderStatusLine({ displayState: "PAID", fulfilmentStatus: "CONFIRMED", fulfilmentType: "PICKUP", readyAt: asked, ...open });
+    expect(l).toEqual({ kind: "cancel_request", label: "Customer asks to cancel" });
+    expect(orderStatusLine({ displayState: "PAID", fulfilmentStatus: "CONFIRMED", fulfilmentType: "PICKUP", ...kept }).kind).toBe("preparing");
+  });
+
+  it("offers only cancel and keep_order (and payment answers) while open", () => {
+    expect([...availableOrderActions({ ...confirmed, ...open }, false)].sort()).toEqual(["cancel", "keep_order"]);
+    const issue = availableOrderActions({ ...confirmed, ...open, paymentIssue: "paid_twice" }, false);
+    expect(issue.has("keep_payment_issue")).toBe(true);
+    expect(issue.has("deliver")).toBe(false);
+    expect(availableOrderActions({ ...confirmed, ...kept }, false).has("keep_order")).toBe(false);
+    expect(availableOrderActions({ ...confirmed, ...kept }, false).has("deliver")).toBe(true);
+    expect(availableOrderActions(confirmed, false).has("keep_order")).toBe(false);
+  });
+
+  it("no big button while open", () => {
+    expect(primaryOrderAction({ ...confirmed, ...open }, false)).toBeNull();
+  });
+
+  it("checkOrderAction agrees", () => {
+    const base = { fulfilmentStatus: "CONFIRMED" as const, paymentStatus: "PAID" as const };
+    expect(checkOrderAction("keep_order", "OPEN", { ...base, ...open })).toEqual({ ok: true });
+    expect(checkOrderAction("cancel", "OPEN", { ...base, ...open })).toEqual({ ok: true });
+    expect(checkOrderAction("keep_order", "OPEN", base)).toEqual({ ok: false, error: "invalid_state" });
+    expect(checkOrderAction("keep_order", "OPEN", { ...base, ...kept })).toEqual({ ok: false, error: "invalid_state" });
+    // The rider's "Delivered" link still works: a handover closes the request (rule 4).
+    expect(checkOrderAction("deliver", "OPEN", { ...base, ...open })).toEqual({ ok: true });
+    expect(availableOrderActions({ ...base, paymentMethod: "UPI", ...open }, false).has("deliver")).toBe(false);
+    expect(checkOrderAction("mark_ready", null, { ...base, ...open })).toEqual({ ok: false, error: "invalid_state" });
+    expect(checkOrderAction("deliver", "OPEN", { ...base, ...kept })).toEqual({ ok: true });
+  });
+
+  it("refuses to reopen an order cancelled with the request open", () => {
+    const c = { fulfilmentStatus: "CANCELLED" as const, paymentStatus: "PENDING" as const };
+    expect(checkOrderAction("uncancel", null, { ...c, ...open })).toEqual({ ok: false, error: "buyer_cancelled" });
+    expect(checkOrderAction("uncancel", null, { ...c, ...kept })).toEqual({ ok: true });
+    expect(availableOrderActions({ ...c, paymentMethod: "UPI", ...open }, false).has("uncancel")).toBe(false);
+  });
+});

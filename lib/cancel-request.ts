@@ -15,7 +15,8 @@
  *    cancel" and two answers: Cancel order (the normal cancel, refund included, reason preset to
  *    "Customer asked to cancel") or Keep order (`keep_order`, stamps `cancelRequestKeptAt`).
  *    Until it is answered the order's other steps wait (`availableOrderActions` offers only
- *    cancel and keep_order, and `checkOrderAction` agrees), so bulk actions skip it too.
+ *    cancel and keep_order, and `checkOrderAction` agrees), so bulk actions skip it too. The one
+ *    exception is `deliver` on the server, for the rider's "Delivered" link: a handover closes it.
  * 5. "Reopen order" refuses an order cancelled while the buyer's request was open
  *    (409 `buyer_cancelled`, as for a buyer's own cancel): the buyer withdrew it.
  *

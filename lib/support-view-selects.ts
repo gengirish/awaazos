@@ -32,6 +32,7 @@ export const SUPPORT_ORDER_LIST_SELECT = {
   buyerReceivedAt: true,
   cancelledAt: true,
   cancelledBy: true,
+  cancelRequestedAt: true,
   subtotalPaise: true,
   discountPaise: true,
   offerName: true,

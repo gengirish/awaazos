@@ -53,6 +53,7 @@ function withVendorCookie(res: NextResponse, slug: string | null) {
  *   mark_unpaid  undo a manual "Payment received" (409 paid_online for Razorpay)
  *   uncancel   reopen a cancelled order if it still fits (409 sold_out / paid_online)
  *   refund_payment_issue / keep_payment_issue  answer a flagged payment, MANAGER only
+ *   keep_order  answer the buyer's cancel request with "Keep order" (CASHIER; the other answer is cancel)
  *
  * FROZEN / FULFILLED drops allow only payment and handover bookkeeping (no confirm, cancel, uncancel).
  * The action logic is shared with menu orders: lib/storefront-order-actions.ts.

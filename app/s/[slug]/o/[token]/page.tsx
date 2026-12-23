@@ -35,6 +35,7 @@ import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
 import { buyerCanCancel, buyerCancelReasonLabel, cancelledByBuyer } from "@/lib/buyer-cancel";
+import { buyerCanRequestCancel, cancelRequestState } from "@/lib/cancel-request";
 import { cancelledBySeller, sellerCancelBuyerLabel } from "@/lib/seller-cancel";
 import { formatINR, paiseToRupees } from "@/lib/currency";
 import { notExpiredDemoWhere } from "@/lib/demo-guard";
@@ -152,6 +153,8 @@ const loadOrder = cache(async (slug: string, token: string) => {
       paymentIssue: true,
       cancelledBy: true,
       cancelReason: true,
+      cancelRequestedAt: true,
+      cancelRequestKeptAt: true,
       fulfilmentType: true,
       outForDeliveryAt: true,
       readyAt: true,
@@ -454,6 +457,12 @@ export default async function StorefrontOrderPage(props: {
     ? whatsappChatLink(waNumber, `Hi, I'd like to cancel my order ${order.billNumber}.`)
     : null;
   const liveOrder = state !== "CANCELLED" && state !== "EXPIRED" && !handedOver;
+  // Phase 3: once the buyer can't cancel directly, they may ask the store, once (lib/cancel-request.ts).
+  const canRequest = !vendor.isDemo && buyerCanRequestCancel(order, drop, liveOrder, now);
+  const requestState = liveOrder ? cancelRequestState(order) : null;
+  const askedLink = waNumber
+    ? whatsappChatLink(waNumber, `Hi, I asked to cancel my order ${order.billNumber}.`)
+    : null;
   const storeHref = `/s/${slug}`;
 
   const payHeading = (
@@ -577,6 +586,9 @@ export default async function StorefrontOrderPage(props: {
               {status.label}
             </h2>
             {status.hint ? <p className="text-sm">{status.hint}</p> : null}
+            {requestState === "kept" ? (
+              <p className="text-sm text-muted-foreground">The store is keeping your order</p>
+            ) : null}
             {state === "PAYMENT_SUBMITTED" ? (
               <p className="text-sm">
                 The store checks its UPI app, then confirms here.
@@ -718,7 +730,26 @@ export default async function StorefrontOrderPage(props: {
 
         {canCancel ? <BuyerCancelButton slug={slug} token={params.token} /> : null}
 
-        {!canCancel && waLink && !waFirst && !vendor.isDemo && liveOrder ? (
+        {canRequest ? <BuyerCancelButton slug={slug} token={params.token} mode="request" /> : null}
+
+        {requestState === "asked" && !vendor.isDemo ? (
+          <div className="space-y-1 rounded-2xl border border-border/60 bg-background p-4 text-center text-sm shadow-xs">
+            <p className="font-semibold">You asked the store to cancel this order</p>
+            <p className="text-muted-foreground">They&apos;ll let you know. If you paid, they&apos;ll refund you.</p>
+            {askedLink ? (
+              <a
+                href={askedLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                Message the store
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!canCancel && !canRequest && requestState !== "asked" && waLink && !waFirst && !vendor.isDemo && liveOrder ? (
           <p className="text-center text-sm text-muted-foreground">
             Need to cancel?{" "}
             <a

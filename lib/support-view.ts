@@ -256,6 +256,7 @@ export type SupportOrderTimes = {
   buyerReceivedAt: Date | null;
   cancelledAt: Date | null;
   cancelledBy?: string | null;
+  cancelRequestedAt?: Date | null;
   fulfilmentStatus: FulfilmentStatus | null;
   fulfilmentType: FulfilmentType | null;
 };
@@ -275,6 +276,7 @@ export function supportOrderEvents(row: SupportOrderTimes): { label: string; at:
     { label: "Out for delivery", at: row.outForDeliveryAt },
     { label: "Buyer said received", at: row.buyerReceivedAt },
     { label: pickup ? "Picked up" : "Handed over", at: row.deliveredAt },
+    { label: "Customer asked to cancel", at: row.cancelRequestedAt ?? null },
     { label: row.cancelledBy === "buyer" ? "Cancelled by buyer" : "Cancelled", at: row.cancelledAt },
   ];
   return events
