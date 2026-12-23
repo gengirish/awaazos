@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -43,5 +44,32 @@ test.describe("instant demo store, switched off", () => {
       headers: { "Content-Type": "application/json" },
     });
     expect(keep.status()).toBe(404);
+  });
+});
+
+/**
+ * /offer (app/offer/page.tsx): the one-offer landing page. Same flag as /try. When on, its
+ * only links are the skip link and "Make my demo store" → /try, and its text passes contrast.
+ */
+test.describe("offer page", () => {
+  test("/offer is a 404 while TRY_STORE_ENABLED is off", async ({ page }) => {
+    test.skip(process.env.TRY_STORE_ENABLED === "1", "the page is on in this environment");
+    expect((await page.goto("/offer"))?.status()).toBe(404);
+  });
+
+  test("/offer has one call to action, to /try, and passes contrast", async ({ page }) => {
+    test.skip(process.env.TRY_STORE_ENABLED !== "1", "needs TRY_STORE_ENABLED=1");
+    expect((await page.goto("/offer"))?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1, name: "See your online store in about a minute." })).toBeVisible();
+
+    const hrefs = await page.locator("a[href]").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    expect(hrefs).toEqual(["#main", "/try", "/try"]);
+    await expect(page.getByRole("link", { name: "Make my demo store" })).toHaveCount(2);
+
+    const { violations } = await new AxeBuilder({ page }).withRules(["color-contrast"]).exclude("[aria-hidden='true']").analyze();
+    expect(violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ")))).toEqual([]);
+
+    await page.getByRole("link", { name: "Make my demo store" }).first().click();
+    await expect(page).toHaveURL(/\/try$/);
   });
 });

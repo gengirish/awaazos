@@ -77,6 +77,7 @@ describe("countTryEvent → readTryFunnel", () => {
 
     expect(await readTryFunnel([new Date(TODAY_IST.getTime() - DAY), TODAY_IST])).toEqual({
       try_page_view: 2,
+      offer_page_view: 0,
       generate_started: 1,
       edit_saved: 0,
       share_tapped: 0,

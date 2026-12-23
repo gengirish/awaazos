@@ -1,6 +1,6 @@
 ---
 description: Store builder — chat / image → demo store, served over MCP and the admin chat page
-globs: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**","lib/try-store*.ts","app/api/try-store/**","app/api/admin/demo-stores/generate/**","components/admin/GenerateDemoStoreCard.tsx","app/(marketing)/try/**","components/try/**","lib/try-funnel.ts"]
+globs: ["lib/store-builder/**","app/api/mcp/**","app/approve/**","app/preview/**","app/api/preview/**","app/admin/store-builder/**","app/api/admin/store-builder/**","app/admin/mcp-keys/**","app/api/admin/mcp-keys/**","scripts/store-builder/**","tests/store-builder/**","app/oauth/**","app/api/oauth/**","app/.well-known/**","lib/try-store*.ts","app/api/try-store/**","app/api/admin/demo-stores/generate/**","components/admin/GenerateDemoStoreCard.tsx","app/(marketing)/try/**","app/offer/**","components/try/**","lib/try-funnel.ts"]
 alwaysApply: false
 ---
 
@@ -78,6 +78,8 @@ card on `/admin/demo-stores/new` (`POST /api/admin/demo-stores/generate`, SALES+
   It 404s with the flag off, like the route, and stays its own route so `/` doesn't carry the form or Turnstile.
   Turnstile needs `challenges.cloudflare.com` in the CSP's script-src and frame-src (`next.config.mjs`). The store
   not-found page offers `/try` on every miss while the flag is on, never only on an expired demo.
+- **`/offer`** (`app/offer/page.tsx`): one-offer landing page whose only link is `/try`; no marketing chrome, same flag,
+  `noindex`. Its numbers come from `tryStoreTtlDays()`, `TRIAL_DAYS` and `TRIAL_THEN_NOTE`, never literals.
 - **Funnel counts** (`lib/try-funnel.ts`): an Upstash hash per IST day, event names only, no IP, store or prompt.
 - **Keep this store** (`keepSelfServeDemoStore`, `lib/demo-store.ts`; page `/try/keep/<slug>`, `POST /api/try-store/keep`):
   the creator token is the proof, so the store-builder merchant check is skipped for these stores only. Anything that
