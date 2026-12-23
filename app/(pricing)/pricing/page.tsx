@@ -159,6 +159,15 @@ export default async function PricingPage() {
           </Link>
           .
         </p>
+        <p className="mt-3 text-center text-sm text-muted-foreground">
+          Choosing billing for a shop counter?{" "}
+          <Link
+            href="/compare/counter-billing"
+            className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4 hover:text-primary"
+          >
+            See how {BRAND_NAME} compares with a POS machine
+          </Link>
+        </p>
 
         <Faq className="mt-16" />
 
