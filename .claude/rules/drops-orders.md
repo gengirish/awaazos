@@ -86,6 +86,13 @@ file on the second (iOS drops the gesture across a fetch). Shared Satori parts: 
   cancel and says the seller must refund. It still stores REFUNDED, so `refundLeftToSeller` (`lib/payment-issue.ts`:
   REFUNDED + payment id + no `razorpayRefundId`) makes every screen say "Refund from Razorpay" instead of "Refunded"
   (board badge, toast, `/transactions`). An order marked paid by hand has no payment id and keeps the old cancel.
+  **Refund later** (`refund_now`, MANAGER, per order, never bulk or the big button): such an order's card shows "Not refunded
+  yet" (`RefundDueNotice`, lazy) with "Refund ₹X"; the refund calls read existing refunds first, so one the seller made on the
+  gateway's dashboard is recorded, never paid again, and a refusal says why (`refundFailedMessage`). Nothing else moves: the
+  cancel already stored REFUNDED and reversed DailySummary. Razorpay's `refund.processed` webhook (both order webhooks,
+  `applyRazorpayRefundEvent`) records a whole dashboard refund the same way, only onto an order still owed; a refund of a live
+  order changes nothing (the seller's later cancel finds it). Sellers on pasted keys tick that event (Settings → Payments steps);
+  the partner app's webhook needs it added in Razorpay's partner dashboard. Cashfree has no refund webhook here: Refund finds it.
   Refunding a flagged second payment never touches `DailySummary`: it was never credited.
 - **A Razorpay store's seller hears about paid orders** (`lib/storefront-online-paid.ts`). Placing a UPI order there
   only moves the board signal; verify or the webhook, whichever wins `markOrderPaid`, sends the one "New paid order" push (a flagged payment sends its issue push instead).

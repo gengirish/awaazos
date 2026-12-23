@@ -14,7 +14,8 @@ export const runtime = "nodejs";
  *
  * Each vendor registers `/api/webhooks/razorpay-orders/<vendorId>` in HER OWN
  * Razorpay dashboard with her own webhook secret (events: payment.captured,
- * order.paid). The path picks which secret to verify against.
+ * order.paid, and refund.processed for refunds made on the dashboard). The path
+ * picks which secret to verify against.
  *
  * HMAC before DB: the only read before verification is the vendor's encrypted
  * webhook secret (a single-column select — unavoidable, the secret is per

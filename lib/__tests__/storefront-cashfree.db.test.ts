@@ -35,6 +35,10 @@ describe.skipIf(!ENABLED)("storefront cashfree — DB integration", { timeout: 3
   /** Cashfree orders the fake API knows: id → amount (rupees) and status. */
   const cfOrders = new Map<string, { amount: number; status: string }>();
   let createCalls = 0;
+  /** Refunds the fake API has made, by Cashfree order (amounts in rupees), and a refusal to give. */
+  const cfRefunds = new Map<string, { refund_id: string; refund_amount: number; refund_status: string }[]>();
+  let cfRefundPosts = 0;
+  let cfRefundRefusal: string | null = null;
 
   beforeAll(async () => {
     const url = process.env.DATABASE_URL ?? "";
@@ -79,6 +83,18 @@ describe.skipIf(!ENABLED)("storefront cashfree — DB integration", { timeout: 3
             o?.status === "PAID" ? [{ payment_status: "SUCCESS", cf_payment_id: 777001, payment_amount: o.amount }] : [],
           );
         }
+        const refundPath = /^\/pg\/orders\/([\w-]+)\/refunds$/.exec(u.pathname);
+        if (refundPath) {
+          const orderId = refundPath[1] ?? "";
+          const rows = cfRefunds.get(orderId) ?? [];
+          if (init?.method !== "POST") return Response.json(rows);
+          cfRefundPosts++;
+          if (cfRefundRefusal) return Response.json({ message: cfRefundRefusal }, { status: 400 });
+          const body = JSON.parse(String(init.body)) as { refund_id: string; refund_amount: number };
+          const row = { refund_id: body.refund_id, refund_amount: body.refund_amount, refund_status: "PENDING" };
+          cfRefunds.set(orderId, [...rows, row]);
+          return Response.json(row);
+        }
         const m = /^\/pg\/orders\/([\w-]+)$/.exec(u.pathname);
         if (m) {
           const o = cfOrders.get(m[1] ?? "");
@@ -98,6 +114,8 @@ describe.skipIf(!ENABLED)("storefront cashfree — DB integration", { timeout: 3
 
   afterEach(() => {
     createCalls = 0;
+    cfRefundPosts = 0;
+    cfRefundRefusal = null;
   });
 
   afterAll(async () => {
@@ -267,5 +285,48 @@ describe.skipIf(!ENABLED)("storefront cashfree — DB integration", { timeout: 3
       select: { cashfreeMerchantId: true, cashfreeAccessTokenEnc: true },
     });
     expect(s).toEqual({ cashfreeMerchantId: null, cashfreeAccessTokenEnc: null });
+  });
+
+  it("refund now: a Cashfree refund the seller had to leave is made later, exactly once", async () => {
+    const { vendor, txn, slug, token } = await seed();
+    const url = `http://localhost/api/s/${slug}/orders/${token}/cashfree`;
+    await startPayment(post(url), ctx(slug, token));
+    const { cashfreeOrderId } = await prisma.transaction.findUniqueOrThrow({ where: { id: txn.id }, select: { cashfreeOrderId: true } });
+    cfOrders.get(cashfreeOrderId!)!.status = "PAID";
+    expect((await verify(post(`${url}/verify`), ctx(slug, token))).status).toBe(200);
+
+    const { prepareOrderMoney } = await import("@/lib/storefront-order-refund");
+    const { applyStorefrontOrderAction } = await import("@/lib/storefront-order-actions");
+    const { refundLeftToSeller } = await import("@/lib/payment-issue");
+    const scope = { id: txn.id, vendorId: vendor.id, source: "STOREFRONT" as const, dropId: null };
+    const act = async (action: "cancel" | "refund_now", refund?: "manual") => {
+      const money = await prepareOrderMoney({ scope, action, refund, canRefund: true });
+      return prisma.$transaction((tx) => applyStorefrontOrderAction(tx, { scope, action, dropStatus: null, ...money }));
+    };
+    const failure = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: { status?: number; code?: string; reason?: string }) => ({ status: e.status, code: e.code, reason: e.reason }),
+      );
+
+    cfRefundRefusal = "Insufficient balance in your account to process refund";
+    expect(await failure(act("cancel"))).toMatchObject({ code: "refund_failed", reason: "insufficient_balance" });
+    await act("cancel", "manual");
+    const read = () => prisma.transaction.findUniqueOrThrow({ where: { id: txn.id } });
+    expect(refundLeftToSeller(await read())).toBe(true);
+
+    expect(await failure(act("refund_now"))).toEqual({ status: 409, code: "refund_failed", reason: "insufficient_balance" });
+    cfRefundRefusal = null;
+    cfRefundPosts = 0;
+    await act("refund_now");
+    const row = await read();
+    expect(cfRefundPosts).toBe(1);
+    expect(row.cashfreeRefundId).toBe(cfRefunds.get(cashfreeOrderId!)?.[0]?.refund_id);
+    expect(row.razorpayRefundId).toBeNull();
+    expect(refundLeftToSeller(row)).toBe(false);
+    expect(await failure(act("refund_now"))).toMatchObject({ status: 409, code: "invalid_state" });
+    expect(cfRefundPosts).toBe(1);
+    // Revenue was reversed at cancel and is not touched again.
+    expect((await summary(vendor.id)).reduce((sum, r) => sum + r.totalRevenuePaise, 0)).toBe(0);
   });
 });

@@ -545,6 +545,7 @@ export const ORDER_ACTIONS = [
   "refund_payment_issue",
   "keep_payment_issue",
   "keep_order",
+  "refund_now",
 ] as const;
 export type OrderAction = (typeof ORDER_ACTIONS)[number];
 
@@ -560,6 +561,7 @@ const FROZEN_ALLOWED: ReadonlySet<OrderAction> = new Set<OrderAction>([
   "mark_unpaid",
   "refund_payment_issue",
   "keep_payment_issue",
+  "refund_now",
 ]);
 
 /**
@@ -602,6 +604,8 @@ export function checkOrderAction(
     /** The buyer's cancel request (lib/cancel-request.ts): while it is open only cancel / keep_order and the payment answers apply. */
     cancelRequestedAt?: string | Date | null;
     cancelRequestKeptAt?: string | Date | null;
+    /** `refundLeftToSeller`: cancelled, paid online, and no refund of ours recorded. */
+    refundLeft?: boolean;
   },
 ): ActionCheck {
   // A late payment that oversold a locked list can still come off it: that is the seller's answer.
@@ -656,6 +660,9 @@ export function checkOrderAction(
         return issueOffersRefund(o.paymentIssue);
       case "keep_payment_issue":
         return !!o.paymentIssue;
+      case "refund_now":
+        // "Refund now" on a cancelled order whose refund is still owed (lib/storefront-order-refund.ts).
+        return fs === "CANCELLED" && !!o.refundLeft;
     }
   })();
   return ok ? { ok: true } : { ok: false, error: "invalid_state" };
@@ -695,6 +702,8 @@ export function availableOrderActions(
     cancelledBy?: string | null;
     cancelRequestedAt?: string | Date | null;
     cancelRequestKeptAt?: string | Date | null;
+    /** Cancelled, paid online, refund still owed (`refundLeftToSeller`): offers "Refund now". */
+    refundFromRazorpay?: boolean;
   },
   frozen: boolean,
 ): Set<OrderAction> {
@@ -726,6 +735,7 @@ export function availableOrderActions(
   if (live && (!frozen || o.paymentIssue === "paid_late_oversold")) out.add("cancel");
   if (issueOffersRefund(o.paymentIssue)) out.add("refund_payment_issue");
   if (o.paymentIssue) out.add("keep_payment_issue");
+  if (fs === "CANCELLED" && o.refundFromRazorpay) out.add("refund_now");
   if (fs !== "CANCELLED" && o.paymentStatus === "PAID" && !o.paidOnline) out.add("mark_unpaid");
   if (fs === "CANCELLED" && !frozen && !o.paidOnline && o.cancelledBy !== "buyer" && !(o.cancelRequestedAt && !o.cancelRequestKeptAt)) {
     out.add("uncancel");

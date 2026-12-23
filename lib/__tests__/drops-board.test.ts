@@ -450,6 +450,42 @@ describe("availableOrderActions: out for delivery", () => {
   });
 });
 
+describe("Refund now: a cancelled online payment still owed", () => {
+  const cancelled = (over: Partial<Parameters<typeof availableOrderActions>[0]> = {}) => ({
+    fulfilmentStatus: "CANCELLED" as FulfilmentStatus,
+    paymentStatus: "REFUNDED" as PaymentStatus,
+    paymentMethod: "UPI" as PaymentMethod,
+    paidOnline: true,
+    refundFromRazorpay: true,
+    ...over,
+  });
+
+  it("is offered only while the refund is owed, frozen drop or not", () => {
+    expect(availableOrderActions(cancelled(), false).has("refund_now")).toBe(true);
+    expect(availableOrderActions(cancelled(), true).has("refund_now")).toBe(true);
+    expect(availableOrderActions(cancelled({ refundFromRazorpay: false }), false).has("refund_now")).toBe(false);
+    expect(
+      availableOrderActions(cancelled({ fulfilmentStatus: "CONFIRMED", paymentStatus: "PAID" }), false).has("refund_now"),
+    ).toBe(false);
+  });
+
+  it("is never the big button, a status fix or a bulk action", () => {
+    expect(primaryOrderAction(cancelled(), false)).toBeNull();
+    expect(availableOrderActions(cancelled(), false).has("uncancel")).toBe(false);
+  });
+
+  it("checkOrderAction agrees", () => {
+    const o = { fulfilmentStatus: "CANCELLED" as FulfilmentStatus, paymentStatus: "REFUNDED" as PaymentStatus };
+    expect(checkOrderAction("refund_now", null, { ...o, refundLeft: true })).toEqual({ ok: true });
+    expect(checkOrderAction("refund_now", "FROZEN", { ...o, refundLeft: true })).toEqual({ ok: true });
+    expect(checkOrderAction("refund_now", null, { ...o, refundLeft: false })).toEqual({ ok: false, error: "invalid_state" });
+    expect(checkOrderAction("refund_now", null, o)).toEqual({ ok: false, error: "invalid_state" });
+    expect(
+      checkOrderAction("refund_now", null, { fulfilmentStatus: "CONFIRMED", paymentStatus: "PAID", refundLeft: true }),
+    ).toEqual({ ok: false, error: "invalid_state" });
+  });
+});
+
 describe("availableOrderActions: Mark ready and Not ready", () => {
   const card = (over: Partial<Parameters<typeof availableOrderActions>[0]> = {}) => ({
     fulfilmentStatus: "CONFIRMED" as FulfilmentStatus,

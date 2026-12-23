@@ -6,6 +6,11 @@
  *   cancel                a paid order with an online payment: refund, then cancel
  *   refund_payment_issue  refund the flagged payment; the order itself is untouched
  *   keep_payment_issue    no money moves, but the same people decide it
+ *   refund_now            a cancelled order whose refund is still owed (`refundLeftToSeller`):
+ *                         the seller chose "I'll refund it myself", often because the gateway
+ *                         refused (balance too low). The refund calls read existing refunds first,
+ *                         so one the seller already made on the gateway's dashboard is found and
+ *                         recorded, never paid again; otherwise the refund is made now.
  *
  * All of it needs MANAGER, though a plain cancel is CASHIER. The order is read with
  * the action's compound scope, so another tenant's id is a 404 before the role check.
@@ -17,7 +22,13 @@
  */
 
 import { checkOrderAction, type OrderAction } from "@/lib/drops-board";
-import { cashfreePaymentKey, issueOffersRefund, paidOnlineVia, parsePaymentIssue } from "@/lib/payment-issue";
+import {
+  cashfreePaymentKey,
+  issueOffersRefund,
+  paidOnlineVia,
+  parsePaymentIssue,
+  refundLeftToSeller,
+} from "@/lib/payment-issue";
 import { prisma } from "@/lib/prisma";
 import { OrderActionError, type StorefrontOrderScope } from "@/lib/storefront-order-actions";
 import {
@@ -106,7 +117,9 @@ export async function prepareOrderMoney(args: {
   canRefund: boolean;
 }): Promise<PreparedMoney> {
   const { scope, action } = args;
-  if (action !== "cancel" && action !== "refund_payment_issue" && action !== "keep_payment_issue") return {};
+  if (action !== "cancel" && action !== "refund_payment_issue" && action !== "keep_payment_issue" && action !== "refund_now") {
+    return {};
+  }
 
   const order = await prisma.transaction.findFirst({
     where: scope,
@@ -115,8 +128,10 @@ export async function prepareOrderMoney(args: {
       paymentStatus: true,
       fulfilmentStatus: true,
       razorpayPaymentId: true,
+      razorpayRefundId: true,
       cashfreeOrderId: true,
       cashfreePaymentId: true,
+      cashfreeRefundId: true,
       paymentIssue: true,
       paymentIssuePaymentId: true,
       drop: { select: { status: true } },
@@ -131,17 +146,14 @@ export async function prepareOrderMoney(args: {
   if (!args.canRefund) throw new OrderActionError(403, "manager_required");
 
   const paymentIssue = parsePaymentIssue(order.paymentIssue);
-  const check = checkOrderAction(action, order.drop?.status ?? null, { ...order, paymentIssue });
+  const refundLeft = refundLeftToSeller(order);
+  const check = checkOrderAction(action, order.drop?.status ?? null, { ...order, paymentIssue, refundLeft });
   if (!check.ok) throw new OrderActionError(409, check.error);
 
   if (action === "keep_payment_issue") return {};
-  if (action === "cancel") {
-    if (args.refund === "manual") return { manualRefund: true };
-    const target: RefundTarget | null = order.razorpayPaymentId
-      ? { gateway: "razorpay", paymentId: order.razorpayPaymentId }
-      : order.cashfreeOrderId
-        ? { gateway: "cashfree", cashfreeOrderId: order.cashfreeOrderId, key: cashfreePaymentKey(order.cashfreeOrderId) }
-        : null;
+  if (action === "cancel" || action === "refund_now") {
+    if (action === "cancel" && args.refund === "manual") return { manualRefund: true };
+    const target = orderRefundTarget(order);
     if (!target) throw new OrderActionError(409, "invalid_state");
     return refund({ scope, target, amountPaise: order.totalPaise });
   }
@@ -149,6 +161,15 @@ export async function prepareOrderMoney(args: {
     throw new OrderActionError(409, "invalid_state");
   }
   return refund({ scope, target: issueRefundTarget(order.paymentIssuePaymentId, order.cashfreeOrderId), amountPaise: order.totalPaise });
+}
+
+/** The order's own online payment, by the gateway that took it. */
+function orderRefundTarget(order: { razorpayPaymentId: string | null; cashfreeOrderId: string | null }): RefundTarget | null {
+  if (order.razorpayPaymentId) return { gateway: "razorpay", paymentId: order.razorpayPaymentId };
+  if (order.cashfreeOrderId) {
+    return { gateway: "cashfree", cashfreeOrderId: order.cashfreeOrderId, key: cashfreePaymentKey(order.cashfreeOrderId) };
+  }
+  return null;
 }
 
 /**
