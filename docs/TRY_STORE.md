@@ -87,9 +87,13 @@ store is made in one request. `tryErrorMessage` maps every non-201 answer to a s
 - CSP: `challenges.cloudflare.com` in script-src and frame-src (`next.config.mjs`).
 - The store not-found page (`app/s/[slug]/not-found.tsx`) shows "Make your own store in a minute" → `/try` on every
   miss while the flag is on: an expired demo and an unknown slug look the same.
-- Funnel counts (`lib/try-funnel.ts`): `try_page_view` (each `/try` render) and `generate_started` (a well-formed POST
+- Funnel counts (`lib/try-funnel.ts`): `try_page_view` (each `/try` render), `offer_page_view` (each `/offer` render) and `generate_started` (a well-formed POST
   inside the IP limit), one Upstash hash per IST day, kept 60 days, no IP or store. `share_tapped` and `claim_started`
   are defined for 2b, `edit_saved` for 2c. No admin page reads them yet (`readTryFunnel`).
+- `/offer` (`app/offer/page.tsx`): a one-offer landing page for ads and bio links. Its only link is "Make my demo store"
+  → `/try` (twice), with no marketing header or footer; same flag (off → 404), `noindex`, out of the sitemap. The demo's
+  days come from `tryStoreTtlDays()`, the trial from `TRIAL_DAYS`, the price line is `TRIAL_THEN_NOTE`. Counted as
+  `offer_page_view`.
 - Not built: the PRD's fallback to "the category's example store" after a failed generation; the page asks to try again.
 
 ## Keep this store (Phase 2b)

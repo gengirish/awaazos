@@ -98,6 +98,8 @@ export function isPublicPath(pathname: string): boolean {
   // "Make my demo store" (docs/TRY_STORE.md): no account by design; 404s while TRY_STORE_ENABLED is off.
   // Under it: /try/keep/<slug> (404 unless the viewer made that store) and /try/share/<slug> (a counted redirect).
   if (pathname === "/try" || pathname.startsWith("/try/")) return true;
+  // The one-offer landing page for ads and bio links (app/offer/page.tsx): its only link is /try, same flag.
+  if (pathname === "/offer") return true;
   // Contact page: our details and a form that emails us (lib/contact-message.ts).
   if (pathname === "/contact") return true;
   // A pain-point Reel's own page (lib/pain-reels.ts): demo films, linked from the landing page.

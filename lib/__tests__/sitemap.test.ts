@@ -47,7 +47,7 @@ describe("staticSitemapEntries", () => {
   });
 
   it("never lists a noindex or sign-in page", () => {
-    for (const path of ["/survey", "/sign-in", "/sign-up", "/forgot-password"]) {
+    for (const path of ["/survey", "/offer", "/try", "/sign-in", "/sign-up", "/forgot-password"]) {
       expect(STATIC_SITEMAP_PATHS).not.toContain(path);
     }
     expect(STATIC_SITEMAP_PATHS.some((p) => p.startsWith("/c/"))).toBe(false);
@@ -148,7 +148,7 @@ describe("robots.txt rules", () => {
   });
 
   it("never disallows a noindex page or a public one, so Google can see the noindex", () => {
-    for (const path of ["/c/", "/survey", "/s/", "/v/", "/pricing", "/contact", "/legal"]) {
+    for (const path of ["/c/", "/survey", "/offer", "/s/", "/v/", "/pricing", "/contact", "/legal"]) {
       expect(ROBOTS_DISALLOW.some((rule) => path.startsWith(rule))).toBe(false);
     }
     expect(ROBOTS_DISALLOW.some((rule) => rule.includes("preorder"))).toBe(false);
