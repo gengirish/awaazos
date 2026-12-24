@@ -14,12 +14,13 @@ import { ScreencastRecorder } from "./recorder";
  * tapped). They go to cues.json, and scripts/demo-videos/render.mjs puts them
  * in a band above the phone. The same cue text is what the voice-over speaks
  * (scripts/demo-videos/voice.mjs, through the local `vo` tool), so a cue is one
- * short sentence.
+ * short sentence. A cue whose written form doesn't read aloud (a URL) carries
+ * `spoken`: the band shows `text`, the voice says `spoken`.
  *
  * Output: demo-output/raw/<scene>/<project>/{frames/, frames.json, cues.json, meta.json}
  */
 
-export type Cue = { t: number; text: string };
+export type Cue = { t: number; text: string; spoken?: string };
 
 export type SceneMeta = {
   scene: string;
@@ -127,13 +128,16 @@ export class Director {
    * overlap: vo's anchored pacing would otherwise push every later line late.
    * Then pauses `wait` ms before the next action; by default the whole line, but a
    * scene can pass less to let taps happen while the voice talks.
+   *
+   * `spoken` is what the voice says when it differs from the caption, e.g.
+   * caption "awaazdo.store/offer", spoken "awaazdo dot store slash offer".
    */
-  async say(text: string, { wait }: { wait?: number } = {}): Promise<void> {
+  async say(text: string, { wait, spoken }: { wait?: number; spoken?: string } = {}): Promise<void> {
     const pending = this.speechEndsAt + LINE_GAP_MS - Date.now();
     if (this.speechEndsAt > 0 && pending > 0) await this.beat(pending);
-    const speech = this.speechMs(text);
+    const speech = this.speechMs(spoken ?? text);
     const now = Date.now();
-    this.cues.push({ t: now / 1000, text });
+    this.cues.push(spoken && spoken !== text ? { t: now / 1000, text, spoken } : { t: now / 1000, text });
     this.speechEndsAt = now + speech;
     await this.beat(wait ?? Math.max(1600, speech));
   }

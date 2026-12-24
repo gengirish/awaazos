@@ -90,7 +90,7 @@ function prep() {
     process.exit(1);
   }
 
-  const missing = [...new Set(scenes.flatMap((s) => s.cues.map((c) => c.text)).filter((t) => t && !(t in cache)))];
+  const missing = [...new Set(scenes.flatMap((s) => s.cues.map((c) => c.spoken ?? c.text)).filter((t) => t && !(t in cache)))];
   if (missing.length > 0) {
     console.log(`Measuring ${missing.length} caption(s) with Kokoro (${VOICE})…`);
     const measured = JSON.parse(
@@ -109,7 +109,7 @@ function prep() {
     spoken.forEach((c, i) => {
       const next = spoken[i + 1];
       if (!next) return;
-      const over = c.t + cache[c.text] + VO_PAUSE_MIN - next.t;
+      const over = c.t + cache[c.spoken ?? c.text] + VO_PAUSE_MIN - next.t;
       if (over > 0.05) overlaps.push(`  "${c.text}" runs ${over.toFixed(2)} s into the next line`);
     });
     if (overlaps.length > 0) {
@@ -134,7 +134,9 @@ function narrate() {
   for (const reel of reels) {
     const [scene, , lang] = reel.replace(/\.mp4$/, "").split(".");
     if (only && scene !== only) continue;
-    const srt = path.join(FINAL, `${scene}.${lang}.srt`);
+    // A scene whose caption is written differently from how it's said (a URL) has a .voice.srt.
+    const voiceSrt = path.join(FINAL, `${scene}.${lang}.voice.srt`);
+    const srt = fs.existsSync(voiceSrt) ? voiceSrt : path.join(FINAL, `${scene}.${lang}.srt`);
     if (!fs.existsSync(srt)) {
       console.warn(`${reel}: no ${path.basename(srt)}, skipped`);
       continue;
