@@ -176,6 +176,10 @@ steps (dishes said aloud) → Publish my store → the live store page, about 95
 the real form with a fixed email and store link, so `demo/seed/retake.ts` removes an earlier take's account first
 (localhost database only).
 
+`o1-try-demo-store` (2026-12-24, about 63 s, voiced Reel for ads and Status): /offer → /try (Home kitchen, one line)
+→ the generated demo store → Keep this store. The store comes from a live Haiku call, so every take makes a different
+one; only Turnstile's browser script is stubbed. Setup (env, test keys) is in the scene's header.
+
 | # | Scene | Story beats | Device | Stubs | Borrow |
 | --- | --- | --- | --- | --- | --- |
 | A3 | Speak your menu **K/G** | "masala chai 15, samosa 20…" → draft rows → fix a price → Save all | Phone | speech + parse-menu | `voice-menu` |
@@ -300,7 +304,9 @@ No scheduled run in Phase 4: re-record on demand, after UI changes that touch a 
 
 1. **Voice-over is text-to-speech, through our own local `vo` tool** (the `video-pipeline` checkout beside this repo, or `VO_PROJECT`; Kokoro-82M on
    ONNX Runtime). Nothing leaves the machine and nothing is billed. Built 2026-11-16:
-   - Each caption cue (`director.say()`) is also the spoken line, so a cue is one short sentence.
+   - Each caption cue (`director.say()`) is also the spoken line, so a cue is one short sentence. A caption that
+     doesn't read aloud (a URL) passes `spoken`: `say("Start at awaazdo.store/offer", { spoken: "Start at awaazdo
+     store slash offer." })`. Render then also writes `<scene>.en.voice.srt`, which `demo:voice` narrates from (2026-12-24).
    - `npm run demo:voice:prep` measures every recorded caption with vo's own engine
      (`scripts/demo-videos/tts_durations.py`, run in vo's environment, silence trimmed exactly as `vo synth` does)
      into `demo-output/tts/<voice>.json`, and says whether any line in the take on disk would run into the next.

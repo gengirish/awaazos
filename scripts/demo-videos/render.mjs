@@ -9,6 +9,7 @@
  *   <scene>.screen.mp4    the phone screen alone, 1080 × 1920, no captions (for editing)
  *   <scene>.reel.en.mp4   9:16 Reel: store-colour background, captions above the phone
  *   <scene>.en.srt        the captions as subtitles (YouTube, or a later voice-over)
+ *   <scene>.en.voice.srt  only when a cue's spoken line differs from its caption: what the voice says
  *   <scene>.poster.jpg    one frame for <video poster> and link previews
  *
  * Captions and the phone frame are drawn by headless Chrome as PNGs (so they use the
@@ -145,6 +146,7 @@ async function renderOne(sceneDir, scene) {
   const captions = cues
     .map((c, i) => ({
       text: c.text,
+      spoken: c.spoken ?? c.text,
       start: Math.max(0, c.t - t0),
       end: Math.min(duration, i + 1 < cues.length ? cues[i + 1].t - t0 : duration),
     }))
@@ -154,6 +156,16 @@ async function renderOne(sceneDir, scene) {
     path.join(FINAL, `${scene}.${meta.lang}.srt`),
     captions.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}\n`).join("\n"),
   );
+  // What the voice-over reads, when a caption is written differently from how it's said (a URL).
+  const voiceSrt = path.join(FINAL, `${scene}.${meta.lang}.voice.srt`);
+  if (captions.some((c) => c.spoken !== c.text)) {
+    fs.writeFileSync(
+      voiceSrt,
+      captions.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.spoken}\n`).join("\n"),
+    );
+  } else {
+    fs.rmSync(voiceSrt, { force: true });
+  }
 
   // 3. The Reel: background + rounded screen + fading captions.
   await drawCards(work, meta.accent, captions);
