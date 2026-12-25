@@ -232,7 +232,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     id: "store-views",
     group: "orders",
-    title: "See how many people opened your store",
+    title: "See how often your store was opened",
     steps: "Once your store is published, the line above your orders says how many times it was opened in the last 7 days, and how many today. Tap it to see where those visits came from: Instagram, WhatsApp, or a link or QR. Every opening counts, so one person opening it twice counts twice. Your own visits while signed in are not counted.",
     nav: "orders",
     keywords: "visitors visits views traffic opened analytics stats how many people customers saw",
