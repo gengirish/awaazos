@@ -52,7 +52,7 @@ import {
   whatsappChatLink,
   type StatusTone,
 } from "@/lib/storefront-order";
-import { discountLabel } from "@/lib/offers";
+import { discountLabel } from "@/lib/offer-label";
 import { orderIsOver, planOrderAgain } from "@/lib/order-again";
 import { RATING_WORDS } from "@/lib/order-feedback";
 import { loadOrderableNow } from "@/lib/order-again-server";

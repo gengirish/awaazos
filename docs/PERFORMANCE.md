@@ -105,6 +105,12 @@ On top of that the root layout adds ~13 kB to every page (`tailwind-merge` 7 kB 
   `components/menu/MenuScreen.tsx`; react-hook-form, its zod resolver and the photo upload):
   303.6 → 281.6 kB (2026-11-11). Don't import from `MenuItemForm.tsx` elsewhere on the page, or it
   comes back in the first load; shared bits live in `lib/` (the emoji grids: `lib/menu-emoji.ts`).
+- **`/orders` takes small helpers from small modules** (2026-12-26: 271.4 → 264.5 kB). The board
+  imports `discountLabel` from `lib/offer-label.ts`, not `lib/offers.ts` (the pricing rules, 3.3 kB),
+  and `lib/drop-state.ts` imports `formatIstDeadline` from `lib/time-labels.ts`, not
+  `lib/storefront-order.ts` (the checkout helpers, ~4 kB). Both big modules re-export them, so
+  carts keep their imports. `ShareDropButton` (with the Instagram story button) is `next/dynamic`
+  on the board: only an open pre-order with no orders shows it.
 - **Anything a first-time visitor must see goes in the server HTML.** The old cookie banner (removed
   2026-12-18), rendered after hydration, was the LCP element at ~4.5 s.
 - **Fonts.** Only Nunito's `latin` and `latin-ext` files are downloaded (the rupee sign lives in

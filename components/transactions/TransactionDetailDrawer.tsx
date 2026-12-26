@@ -16,7 +16,7 @@ import {
 import type { OnlineGateway } from "@/lib/online-gateway";
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
-import { discountLabel } from "@/lib/offers";
+import { discountLabel } from "@/lib/offer-label";
 import { receiptWhatsappUrl } from "@/lib/whatsapp-message";
 
 export type TransactionDetailModel = {

@@ -2,7 +2,7 @@ import type { PaymentMethod, PaymentStatus } from "@prisma/client";
 
 import { formatINR } from "@/lib/currency";
 import { formatIstDateTime } from "@/lib/datetime";
-import { discountLabel } from "@/lib/offers";
+import { discountLabel } from "@/lib/offer-label";
 import { DEFAULT_RECEIPT_FOOTER, receiptStatusLine } from "@/lib/receipt";
 import { BRAND_NAME } from "@/lib/brand";
 

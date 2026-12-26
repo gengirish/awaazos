@@ -45,7 +45,7 @@ import type { DeliveryRider } from "@/lib/delivery-riders";
 import { buyerCancelReasonLabel } from "@/lib/buyer-cancel";
 import { sellerCancelReasonLabel, type SellerCancelReason } from "@/lib/seller-cancel";
 import { formatINR } from "@/lib/currency";
-import { discountLabel } from "@/lib/offers";
+import { discountLabel } from "@/lib/offer-label";
 import { RATING_WORDS } from "@/lib/order-feedback";
 import { photoThumbUrl } from "@/lib/order-line-product";
 import { onlineGatewayName } from "@/lib/online-gateway";

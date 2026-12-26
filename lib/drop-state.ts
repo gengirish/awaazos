@@ -11,7 +11,7 @@
  */
 import type { DropStatus } from "@prisma/client";
 
-import { formatIstDeadline } from "@/lib/storefront-order";
+import { formatIstDeadline } from "@/lib/time-labels";
 
 export type DropStateKind =
   | "draft"

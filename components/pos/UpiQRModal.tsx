@@ -28,7 +28,7 @@ import { paySheetShortcut } from "@/lib/pay-sheet-keys";
 import { buildUpiUri } from "@/lib/upi";
 import { useCartStore, type CartLine } from "@/lib/cartStore";
 import { counterSaleSource } from "@/lib/pos-sale-source";
-import { discountLabel } from "@/lib/offers";
+import { discountLabel } from "@/lib/offer-label";
 import type { PayTotals } from "@/lib/pos-totals";
 import { cn } from "@/lib/utils";
 import { BRAND_NAME } from "@/lib/brand";
