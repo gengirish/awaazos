@@ -888,11 +888,9 @@ export function overlappingOffers(offers: readonly OfferOverlapInput[]): [OfferO
   return pairs;
 }
 
-/** Label for the discount row on carts, bills and receipts. */
-export function discountLabel(offerName: string | null | undefined): string {
-  const name = offerName?.trim();
-  return name ? `Discount (${name})` : "Discount";
-}
+// In lib/offer-label.ts, so a screen that only prints the discount row does not
+// load the pricing rules. Re-exported for the carts that use both.
+export { discountLabel } from "@/lib/offer-label";
 
 /**
  * The offers on this page that one item counts toward, for its detail sheet:

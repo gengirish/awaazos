@@ -27,7 +27,6 @@ import { toast } from "sonner";
 import type { OverflowLink } from "@/components/drops/orders/BoardMenus";
 import { BulkActionBar } from "@/components/drops/orders/BulkActionBar";
 import { OrderCard, type OrderActionOpts, type OrderActionResult, type OrderSource } from "@/components/drops/orders/OrderCard";
-import { ShareDropButton } from "@/components/drops/ShareDropButton";
 import { PushAlertsBarButton } from "@/components/push/PushAlertsBarButton";
 import { Button } from "@/components/ui/button";
 import { RadioOption } from "@/components/ui/radio-option";
@@ -110,6 +109,11 @@ const MenuStatusPill = dynamic(() => import("@/components/drops/orders/BoardMenu
 });
 const BoardInfoHint = dynamic(() => import("@/components/drops/orders/BoardMenus").then((m) => m.BoardInfoHint), {
   loading: () => <div aria-hidden className="h-11 w-11" />,
+});
+// Only an open pre-order with no orders yet shows it (with the Instagram story
+// button and its AI form), so it loads when that empty state appears.
+const ShareDropButton = dynamic(() => import("@/components/drops/ShareDropButton").then((m) => m.ShareDropButton), {
+  loading: () => <div aria-hidden className="h-11 w-full rounded-full bg-primary/40" />,
 });
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
