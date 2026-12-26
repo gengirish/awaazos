@@ -41,6 +41,15 @@ function pipeline() {
       });
       return p;
     },
+    hmget(key: string, ...fields: string[]) {
+      // Like Upstash: null when no field is set, else every asked field (missing ones null).
+      ops.push(() => {
+        const h = store.hashes.get(key);
+        if (!h || !fields.some((f) => h.has(f))) return null;
+        return Object.fromEntries(fields.map((f) => [f, h.has(f) ? String(h.get(f)) : null]));
+      });
+      return p;
+    },
     async exec() {
       if (failExec) throw new Error("upstash down");
       return ops.map((op) => op());
@@ -53,7 +62,7 @@ const pending: Promise<unknown>[] = [];
 vi.mock("@vercel/functions", () => ({ waitUntil: (p: Promise<unknown>) => pending.push(p) }));
 vi.mock("@/lib/kv", () => ({ getKv: () => (kvAvailable ? { pipeline } : null) }));
 
-import { countStoreView, readStoreViews, viewsKey } from "@/lib/store-views";
+import { countStoreView, loadSellerStoreViews, readStoreViews, readVendorStoreViews, viewsKey } from "@/lib/store-views";
 
 const DAY = 86_400_000;
 /** 09/11/2026 00:00 IST. */
@@ -119,5 +128,45 @@ describe("countStoreView → readStoreViews", () => {
     countStoreView("v1", "direct", TODAY_IST);
     expect(pending).toHaveLength(0);
     expect(await readStoreViews([TODAY_IST])).toBeNull();
+  });
+});
+
+describe("readVendorStoreViews / loadSellerStoreViews", () => {
+  it("reads only the one store's fields, and counts the last day apart", async () => {
+    const yesterday = new Date(TODAY_IST.getTime() - DAY + 3_600_000);
+    countStoreView("v1", "instagram", yesterday);
+    countStoreView("v1", "instagram", TODAY_IST);
+    countStoreView("v1", "whatsapp", TODAY_IST);
+    countStoreView("v2", "instagram", TODAY_IST); // another store: never in v1's numbers
+    await flush();
+
+    const read = await readVendorStoreViews("v1", [new Date(TODAY_IST.getTime() - DAY), TODAY_IST]);
+    expect(read).toEqual({
+      since: yesterday,
+      bySource: { instagram: 2, whatsapp: 1, direct: 0, other: 0 },
+      lastDay: 2,
+    });
+  });
+
+  it("covers the last 7 IST days, today included, and nothing older", async () => {
+    const now = new Date(TODAY_IST.getTime() + 10 * 3_600_000); // 09/11/2026 10:00 IST
+    countStoreView("v1", "direct", new Date(TODAY_IST.getTime() - 7 * DAY + 3_600_000)); // 8 days ago: out
+    countStoreView("v1", "direct", new Date(TODAY_IST.getTime() - 6 * DAY + 60_000)); // first day: in
+    countStoreView("v1", "direct", now);
+    await flush();
+
+    const views = await loadSellerStoreViews("v1", now);
+    expect(views?.total).toBe(2);
+    expect(views?.today).toBe("1 today");
+    // Counting began 8 days ago, before the window: no "since" note.
+    expect(views?.countedSince).toBeNull();
+  });
+
+  it("shows nothing when KV is down or missing", async () => {
+    failExec = true;
+    expect(await loadSellerStoreViews("v1", TODAY_IST)).toBeNull();
+    failExec = false;
+    kvAvailable = false;
+    expect(await loadSellerStoreViews("v1", TODAY_IST)).toBeNull();
   });
 });

@@ -334,7 +334,9 @@ and only wa.me shares carry `wa` (`buildTaggedWhatsAppShareUrl`; the device shar
 general Copy link stays clean. The user agent is never stored. `/admin/metrics` counts them in the Instagram card
 and the order leak map (`lib/order-funnel.ts`), whose store views are an Upstash counter bumped from the `/s/[slug]`
 render (`lib/store-views.ts`: full page loads by a buyer's browser only, never demo stores or the store's staff,
-fire-and-forget, no PII, no Postgres write).
+fire-and-forget, no PII, no Postgres write). The seller sees their own store's count on `/orders` (`StoreViewsCard`,
+published non-demo stores, every role): last 7 IST days plus today, by source, read with one HMGET of that store's
+fields per day (`loadSellerStoreViews`, wording in `lib/seller-store-views.ts`); page opens, never "people"; KV down → no card.
 
 **Bulk order actions** (`lib/order-bulk.ts` client-safe, `lib/storefront-order-bulk.ts` server): the
 board selects orders and applies confirm (Accept) / mark_paid / mark_ready / deliver via `POST /api/drops/[id]/orders/bulk`

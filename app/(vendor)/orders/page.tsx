@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BillingAccessNotice } from "@/components/billing/TrialNotice";
 import { OrdersBannerSlot } from "@/components/drops/orders/OrdersBannerSlot";
 import { OrdersBoard } from "@/components/drops/orders/OrdersBoard";
+import { StoreViewsCard } from "@/components/drops/orders/StoreViewsCard";
 import { SetupChecklistCard } from "@/components/setup/SetupChecklistCard";
 import { parseDeliveryRiders } from "@/lib/delivery-riders";
 import { loadOrdersBoard } from "@/lib/drops-board-server";
@@ -13,6 +14,7 @@ import { AuthError, requireVendorRole } from "@/lib/rbac";
 import { shouldAskToRefer } from "@/lib/referral-server";
 import { loadStorePolishNudge } from "@/lib/store-polish-server";
 import { loadSetupChecklist } from "@/lib/setup-checklist-server";
+import { loadSellerStoreViews } from "@/lib/store-views";
 import { storeVocabulary } from "@/lib/store-vocabulary";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -56,8 +58,10 @@ export default async function OrdersPage(props: Props) {
     }),
     loadOrdersBoard(ctx.vendor.id, { pinDropId: dropId }),
   ]);
+  // How often buyers opened the store lately: published stores only (demo stores are never counted).
+  const showViews = (settings?.publishStorefront ?? false) && !ctx.vendor.isDemo;
   // Why no orders arrive yet, for staff who can fix it. Nothing once set up.
-  const [setup, askSurvey, askRefer, polish] = await Promise.all([
+  const [setup, askSurvey, askRefer, polish, views] = await Promise.all([
     loadSetupChecklist({ vendor: ctx.vendor, role: ctx.staff.role, known: { settings } }),
     shouldAskOwnerSurvey(ctx.vendor, ctx.staff.role),
     shouldAskToRefer({
@@ -71,6 +75,7 @@ export default async function OrdersPage(props: Props) {
       published: settings?.publishStorefront ?? false,
       tagline: settings?.tagline ?? null,
     }),
+    showViews ? loadSellerStoreViews(ctx.vendor.id) : null,
   ]);
   // Steps still open keep the checklist. Once only reminders are left, the
   // first of them competes for the one banner slot with the other prompts.
@@ -100,6 +105,7 @@ export default async function OrdersPage(props: Props) {
         askRefer={askRefer}
         className="mx-auto mb-3 max-w-3xl"
       />
+      {views ? <StoreViewsCard views={views} className="mx-auto mb-3 max-w-3xl" /> : null}
       <OrdersBoard
         vendorName={ctx.vendor.name}
         vendorSlug={ctx.vendor.slug}
