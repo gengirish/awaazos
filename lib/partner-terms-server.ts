@@ -36,9 +36,11 @@ export async function acceptPartnerTerms(
 ): Promise<{ acceptance: TermsAcceptanceView; alreadyAccepted: boolean }> {
   const partner = await prisma.affiliate.findUnique({
     where: { userId },
-    select: { id: true, shareBps: true, shareMonths: true },
+    select: { id: true, shareBps: true, shareMonths: true, ending: { select: { id: true } } },
   });
   if (!partner) throw new AffiliateError("not_found", 404);
+  // An ended arrangement (lib/partner-ending.ts) takes no new acceptance; the old record stays.
+  if (partner.ending) throw new AffiliateError("affiliate_ended", 409);
   if (version !== PARTNER_TERMS_VERSION) throw versionChanged();
 
   const select = { version: true, acceptedAt: true, emailedAt: true } as const;

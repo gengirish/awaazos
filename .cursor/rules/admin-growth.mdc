@@ -148,6 +148,14 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   never deleted, outlives the login) and emails the partner the record and the full text (`sendPartnerTermsEmail`, HTML +
   text, to the account's own address; `POST /api/partner/terms/email` resends, 3/day). `/partner/statement` is
   `loadPartnerDashboard` laid out for print / Save as PDF: nothing the page doesn't show. The admin card shows the status.
+- **Ending a partnership** (rule 12, `lib/partner-ending.ts`, `lib/partner-ending-server.ts`): final. A SUPER_ADMIN records it
+  on the card ("End the partnership": who ended it, a reason for a conduct ending, the code typed out, then a confirm;
+  `POST /api/admin/affiliates/[id]/end`). One `AffiliateEnding` per partner (unique, never deleted or cleared) with the
+  balance snapshot at that moment; it stops the link, the Stop switch can't resume it (409 `affiliate_ended`) and sign-up
+  ignores the partner. Stores already brought keep earning; a conduct ending voids nothing (a later, separate action). The
+  final statement email (`sendPartnerFinalStatementEmail`, HTML + text, figures from the snapshot) goes to the linked
+  account, else `Affiliate.email`; none → recorded anyway, the card says so; `…/end/email` resends. The reason is free text:
+  never in a log. `/partner` and `/partner/statement` say it ended; an ended partner can't accept new terms.
 
 ## Internal demo stores (founder outreach)
 

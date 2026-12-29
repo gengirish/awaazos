@@ -6,6 +6,7 @@ import {
   CopyAffiliateLink,
   DeleteAffiliatePayout,
 } from "@/components/admin/AffiliateActions";
+import { AffiliateEndForm, AffiliateFinalStatementResend } from "@/components/admin/AffiliateEndControls";
 import { AffiliateForm } from "@/components/admin/AffiliateForm";
 import { AffiliateLoginControls } from "@/components/admin/AffiliateLoginControls";
 import { AffiliatePayoutForm } from "@/components/admin/AffiliatePayoutForm";
@@ -27,6 +28,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { formatINR } from "@/lib/currency";
 import { formatIstDate } from "@/lib/datetime";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
+import { PARTNER_ENDED_BY_ADMIN_RECORD } from "@/lib/partner-ending";
 import { hasAcceptedCurrentTerms } from "@/lib/partner-terms";
 
 export const dynamic = "force-dynamic";
@@ -133,7 +135,14 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
         <div className="min-w-0">
           <h3 id={headingId} className="truncate font-semibold text-foreground">
             {p.name}
-            {p.archivedAt ? (
+            {p.ending ? (
+              <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                Ended {formatIstDate(p.ending.endedAt)}
+                {p.archivedAt ? " · archived" : ""}
+                {moneyDue ? " · money due" : ""}
+              </span>
+            ) : null}
+            {p.ending ? null : p.archivedAt ? (
               <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
                 Archived {formatIstDate(p.archivedAt)}
                 {moneyDue ? " · money due" : ""}
@@ -254,6 +263,16 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
             } · copy ${p.termsAccepted.emailedAt ? "emailed" : "not emailed yet"}`
           : "not accepted"}
       </p>
+      {p.ending ? (
+        <div className="mt-2 space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
+          <p className="text-foreground">
+            Partnership ended {formatIstDate(p.ending.endedAt)}: {PARTNER_ENDED_BY_ADMIN_RECORD[p.ending.endedBy]}{" "}
+            · final statement {p.ending.emailedAt ? `emailed ${formatIstDate(p.ending.emailedAt)}` : "not emailed yet"}
+          </p>
+          {p.ending.reason ? <p className="text-muted-foreground">Reason given: {p.ending.reason}</p> : null}
+          <AffiliateFinalStatementResend partnerId={p.id} />
+        </div>
+      ) : null}
       <div className="mt-4 space-y-2 border-t pt-3">
         <details>
           <PartnerSummary>Record a payout</PartnerSummary>
@@ -288,9 +307,17 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
             />
           </div>
         </details>
+        {p.ending ? null : (
+          <details>
+            <PartnerSummary>End the partnership</PartnerSummary>
+            <div className="pt-2">
+              <AffiliateEndForm partnerId={p.id} code={p.code} name={p.name} />
+            </div>
+          </details>
+        )}
         <div className="flex flex-wrap items-start gap-2">
-          {/* Archived means no sign-ups anyway, so the stop toggle only shows on active partners. */}
-          {p.archivedAt ? null : <AffiliateStopToggle partnerId={p.id} stopped={p.stoppedAt !== null} />}
+          {/* Archived or ended means no sign-ups anyway, so the stop toggle only shows on live partners. */}
+          {p.archivedAt || p.ending ? null : <AffiliateStopToggle partnerId={p.id} stopped={p.stoppedAt !== null} />}
           <AffiliateArchiveButton partnerId={p.id} name={p.name} archived={p.archivedAt !== null} moneyDue={moneyDue} />
         </div>
       </div>

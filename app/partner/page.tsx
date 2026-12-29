@@ -35,6 +35,7 @@ import {
   hasAcceptedCurrentTerms,
   partnerTermsAccepting,
 } from "@/lib/partner-terms";
+import { PARTNER_ENDED_BY_PARTNER_TEXT } from "@/lib/partner-ending";
 import { PAIN_REEL_STORES, painReelLinks, painReelPath, type PainReelStore } from "@/lib/pain-reels";
 import { qrPngDataUrl, qrSvgDataUrl } from "@/lib/qr";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
@@ -110,7 +111,18 @@ export default async function PartnerPage() {
           <p className="mt-1 text-muted-foreground">{partner.name}</p>
         </div>
 
-        {partner.linkPaused ? (
+        {partner.ending ? (
+          <Notice tone="warning">
+            Your partnership ended on {formatIstDate(partner.ending.endedAt)} (
+            {PARTNER_ENDED_BY_PARTNER_TEXT[partner.ending.endedBy]}). Your link no longer counts new sign-ups. Stores you
+            already brought keep earning, and we pay what you&apos;ve earned. We emailed you a final statement; questions
+            to{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium underline">
+              {SUPPORT_EMAIL}
+            </a>
+            .
+          </Notice>
+        ) : partner.linkPaused ? (
           <Notice tone="warning">
             Your link isn&apos;t counting new sign-ups right now. Stores you already brought keep earning. To start it
             again, write to us at{" "}
@@ -152,7 +164,11 @@ export default async function PartnerPage() {
                 </Link>
                 .
               </p>
-              {canAccept ? (
+              {partner.ending ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Your partnership has ended, so there are no new terms to accept.
+                </p>
+              ) : canAccept ? (
                 <PartnerTermsAccept version={PARTNER_TERMS_VERSION} />
               ) : (
                 <p className="mt-2 text-sm text-muted-foreground">

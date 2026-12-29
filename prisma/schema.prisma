@@ -1264,8 +1264,38 @@ model Affiliate {
   loginTokenExp  DateTime?
 
   termsAcceptances AffiliateTermsAcceptance[]
+  // Set once the arrangement has ended (lib/partner-ending.ts); final, never cleared.
+  ending           AffiliateEnding?
 
   @@map("affiliates")
+}
+
+// The end of a partner's arrangement (lib/partner-ending.ts, rule 12 in
+// lib/affiliate.ts). One per partner, final and never deleted: it is the record of
+// when and why it ended and what the money stood at, and what the final statement
+// email said. Stores already brought keep earning; only the link stops.
+model AffiliateEnding {
+  id           String    @id @default(cuid())
+  affiliateId  String    @unique
+  affiliate    Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  // PARTNER_ENDED_BY: "partner_asked" | "our_decision" | "conduct".
+  endedBy      String    @db.VarChar(20)
+  // Why, in our words; required for "conduct" and emailed to the partner. Never a buyer's details.
+  reason       String?   @db.VarChar(500)
+  // Platform admin User.id; no FK so the record outlives the admin.
+  recordedById String
+  endedAt      DateTime  @default(now())
+  // The money at endedAt, recomputed the same way the pages do (rule 6).
+  earnedPaise  Int
+  heldPaise    Int
+  paidPaise    Int
+  payablePaise Int
+  storeCount   Int
+  payingStores Int
+  // Last time the final statement email was handed to the provider; null = never delivered.
+  emailedAt    DateTime?
+
+  @@map("affiliate_endings")
 }
 
 // A partner's acceptance of one version of the partner terms (lib/partner-terms.ts,

@@ -696,3 +696,121 @@ export async function sendPartnerTermsEmail(input: SendPartnerTermsEmailInput): 
     return { delivered: false };
   }
 }
+
+export type SendPartnerFinalStatementEmailInput = {
+  to: string;
+  name: string;
+  endedOn: string;
+  /** Every line, from finalStatementLines (lib/partner-ending.ts). */
+  lines: {
+    intro: string;
+    facts: string[];
+    money: string[];
+    afterwards: string[];
+    stores: string[];
+    payouts: string[];
+  };
+  statementUrl: string;
+  termsUrl: string;
+};
+
+/**
+ * The final statement when a partner's arrangement ends (lib/partner-ending.ts
+ * rule 4): who ended it and when, the money at that moment, the stores and the
+ * payouts. Text and HTML bodies. Never throws; never logs the address in full.
+ */
+export async function sendPartnerFinalStatementEmail(
+  input: SendPartnerFinalStatementEmailInput,
+): Promise<{ delivered: boolean }> {
+  const event = "email.partner_final_statement";
+  try {
+    const config = getConfig();
+    if (!config) {
+      logger.warn({ toMasked: maskEmail(input.to) }, `${event}.unconfigured`);
+      return { delivered: false };
+    }
+    const greetingName = input.name.trim() || "there";
+    const { lines } = input;
+    const storesTitle = `Stores you brought (${lines.stores.length})`;
+    const payoutsTitle = `Payouts (${lines.payouts.length})`;
+    const text = [
+      `Namaste ${greetingName},`,
+      "",
+      lines.intro,
+      "",
+      ...lines.facts,
+      "",
+      ...lines.money,
+      "",
+      ...lines.afterwards,
+      "",
+      `${storesTitle}:`,
+      ...(lines.stores.length ? lines.stores.map((l) => `- ${l}`) : ["- None"]),
+      "",
+      `${payoutsTitle}:`,
+      ...(lines.payouts.length ? lines.payouts.map((l) => `- ${l}`) : ["- None yet"]),
+      "",
+      `Your statement to print or save: ${input.statementUrl}`,
+      `The partner terms: ${input.termsUrl}`,
+      "",
+      SUPPORT_LINE_TEXT,
+      "",
+      BRAND_SIGNOFF,
+    ].join("\n");
+    const p = (t: string) => `<p style="color:#334155;line-height:1.5;">${escapeHtml(t)}</p>`;
+    const rows = (items: string[]) =>
+      items
+        .map((f) => `<tr><td style="padding:8px 12px;color:#1a1a1a;font-size:14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(f)}</td></tr>`)
+        .join("\n      ");
+    const table = (items: string[]) =>
+      `<table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+      ${rows(items)}
+    </table>`;
+    const list = (items: string[], empty: string) =>
+      `<ul style="color:#334155;line-height:1.5;padding-left:20px;margin:0;">${(items.length ? items : [empty])
+        .map((l) => `<li style="margin:4px 0;">${escapeHtml(l)}</li>`)
+        .join("")}</ul>`;
+    const html = `<!doctype html>
+<html>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME}</div>
+    <h1 style="font-size:22px;margin:24px 0 8px 0;color:#1a1a1a;">Your final partner statement</h1>
+    <p style="color:#334155;line-height:1.5;">Namaste ${escapeHtml(greetingName)},</p>
+    ${p(lines.intro)}
+    ${table(lines.facts)}
+    <h2 style="font-size:17px;margin:24px 0 4px 0;color:#1a1a1a;">Where things stood on ${escapeHtml(input.endedOn)}</h2>
+    ${table(lines.money)}
+    ${lines.afterwards.map(p).join("\n    ")}
+    <h2 style="font-size:17px;margin:24px 0 4px 0;color:#1a1a1a;">${escapeHtml(storesTitle)}</h2>
+    ${list(lines.stores, "None")}
+    <h2 style="font-size:17px;margin:24px 0 4px 0;color:#1a1a1a;">${escapeHtml(payoutsTitle)}</h2>
+    ${list(lines.payouts, "None yet")}
+    <p style="margin:24px 0;">
+      <a href="${escapeHtml(input.statementUrl)}" style="background:#BD4F00;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;">See my statement</a>
+    </p>
+    <p style="color:#64748b;font-size:12px;line-height:1.5;">The partner terms: <a href="${escapeHtml(input.termsUrl)}" style="color:#BD4F00;">${escapeHtml(input.termsUrl)}</a></p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
+    ${SUPPORT_LINE_HTML}
+  </div>
+</body>
+</html>`;
+    const messageId = await deliver(
+      config,
+      {
+        to: [input.to],
+        subject: `Your ${BRAND_NAME} partner arrangement has ended: final statement`,
+        text,
+        html,
+        labels: ["partner-final-statement", "transactional"],
+        reply_to: SELLER_REPLY_TO,
+      },
+      event,
+    );
+    logger.info({ toMasked: maskEmail(input.to), messageId, delivered: messageId != null }, `${event}.sent`);
+    return { delivered: messageId != null };
+  } catch {
+    logger.error({}, `${event}.failed`);
+    return { delivered: false };
+  }
+}
