@@ -602,3 +602,97 @@ export async function sendContactMessage(input: ContactMessage): Promise<{ deliv
     return { delivered: false };
   }
 }
+
+export type SendPartnerTermsEmailInput = {
+  to: string;
+  name: string;
+  /** "Partner: …", "Terms version: …" lines (partnerConfirmationFacts). */
+  facts: string[];
+  /** The terms accepted, section by section (PARTNER_TERMS_SECTIONS). */
+  sections: readonly { title: string; points: readonly string[] }[];
+  version: string;
+  statementUrl: string;
+  termsUrl: string;
+};
+
+/**
+ * A partner's copy of the terms they accepted (lib/partner-terms.ts rule 3): the
+ * record and the full text, so the proof sits in their own inbox. Plain text and
+ * HTML bodies. Never throws; never logs the address in full.
+ */
+export async function sendPartnerTermsEmail(input: SendPartnerTermsEmailInput): Promise<{ delivered: boolean }> {
+  const event = "email.partner_terms";
+  try {
+    const config = getConfig();
+    if (!config) {
+      logger.warn({ toMasked: maskEmail(input.to) }, `${event}.unconfigured`);
+      return { delivered: false };
+    }
+    const greetingName = input.name.trim() || "there";
+    const intro = `Thank you for accepting the ${BRAND_NAME} partner terms. Keep this email: it is your record of the arrangement and of the exact terms you accepted.`;
+    const after = `You can see your stores, earnings and payouts on your partner page at any time, and print or save a statement here: ${input.statementUrl}`;
+    const text = [
+      `Namaste ${greetingName},`,
+      "",
+      intro,
+      "",
+      ...input.facts,
+      "",
+      after,
+      "",
+      `The terms you accepted (version ${input.version}, also at ${input.termsUrl}):`,
+      "",
+      ...input.sections.flatMap((s, i) => [`${i + 1}. ${s.title}`, ...s.points.map((p) => `- ${p}`), ""]),
+      SUPPORT_LINE_TEXT,
+      "",
+      BRAND_SIGNOFF,
+    ].join("\n");
+    const p = (t: string) => `<p style="color:#334155;line-height:1.5;">${escapeHtml(t)}</p>`;
+    const html = `<!doctype html>
+<html>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME}</div>
+    <h1 style="font-size:22px;margin:24px 0 8px 0;color:#1a1a1a;">Your partner terms</h1>
+    <p style="color:#334155;line-height:1.5;">Namaste ${escapeHtml(greetingName)},</p>
+    ${p(intro)}
+    <table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+      ${input.facts.map((f) => `<tr><td style="padding:8px 12px;color:#1a1a1a;font-size:14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(f)}</td></tr>`).join("\n      ")}
+    </table>
+    <p style="margin:24px 0;">
+      <a href="${escapeHtml(input.statementUrl)}" style="background:#BD4F00;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;">See my statement</a>
+    </p>
+    <h2 style="font-size:17px;margin:28px 0 4px 0;color:#1a1a1a;">The terms you accepted (version ${escapeHtml(input.version)})</h2>
+    <p style="color:#64748b;font-size:12px;line-height:1.5;">Also published at <a href="${escapeHtml(input.termsUrl)}" style="color:#BD4F00;">${escapeHtml(input.termsUrl)}</a></p>
+    ${input.sections
+      .map(
+        (s, i) =>
+          `<h3 style="font-size:15px;margin:20px 0 4px 0;color:#1a1a1a;">${i + 1}. ${escapeHtml(s.title)}</h3><ul style="color:#334155;line-height:1.5;padding-left:20px;margin:0;">${s.points
+            .map((pt) => `<li style="margin:4px 0;">${escapeHtml(pt)}</li>`)
+            .join("")}</ul>`,
+      )
+      .join("\n    ")}
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
+    ${SUPPORT_LINE_HTML}
+  </div>
+</body>
+</html>`;
+    const messageId = await deliver(
+      config,
+      {
+        to: [input.to],
+        subject: `Your ${BRAND_NAME} partner terms (version ${input.version})`,
+        text,
+        html,
+        labels: ["partner-terms", "transactional"],
+        reply_to: SELLER_REPLY_TO,
+      },
+      event,
+    );
+    logger.info({ toMasked: maskEmail(input.to), messageId, delivered: messageId != null }, `${event}.sent`);
+    return { delivered: messageId != null };
+  } catch {
+    logger.error({}, `${event}.failed`);
+    return { delivered: false };
+  }
+}

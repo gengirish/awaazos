@@ -142,6 +142,13 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   account's partner (`loadPartnerDashboard`): links + QR + Reel links, balance, payouts, and per store only name,
   dates and `partnerStoreStatus`, never contacts, orders, plan or amounts; no partner → 404. `/home` sends a store-less
   partner there. No loading.tsx under `app/partner`.
+- **Partner terms and statement** (rule 11, `lib/partner-terms.ts`, `lib/partner-terms-server.ts`): one versioned text
+  (`PARTNER_TERMS_SECTIONS` + `PARTNER_TERMS_VERSION`; bump the version for any change to what either side agrees to),
+  public at `/partner-terms`. Accepting on `/partner` (`POST /api/partner/terms { version }`, only the current version,
+  only while `PARTNER_TERMS_ACCEPTING=1`) writes one `AffiliateTermsAcceptance` per partner and version (share snapshot,
+  never deleted, outlives the login) and emails the partner the record and the full text (`sendPartnerTermsEmail`, HTML +
+  text, to the account's own address; `POST /api/partner/terms/email` resends, 3/day). `/partner/statement` is
+  `loadPartnerDashboard` laid out for print / Save as PDF: nothing the page doesn't show. The admin card shows the status.
 
 ## Internal demo stores (founder outreach)
 

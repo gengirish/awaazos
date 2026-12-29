@@ -169,7 +169,7 @@ model VendorSettings {
   cashfreeRefreshTokenEnc  String?
   cashfreeTokenExpiresAt   DateTime? // access token (24 h)
   cashfreeRefreshExpiresAt DateTime? // refresh token (90 days); past it the seller must reconnect
-  cashfreeMode             String?   @db.VarChar(10) // "sandbox" | "production", as connected
+  cashfreeMode             String?        @db.VarChar(10) // "sandbox" | "production", as connected
   // Platform SaaS subscription (AwaazDo's own Razorpay account, not the
   // vendor's). Written by the subscription webhook / verify route only.
   razorpaySubId            String?
@@ -518,109 +518,109 @@ model PushSubscription {
 // ─── TRANSACTION ────────────────────────────────────────────────────
 
 model Transaction {
-  id                String        @id @default(cuid())
-  vendorId          String
-  vendor            Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  billNumber        String // AWZ-20260502-0001 (auto-generated)
-  subtotalPaise     Int
-  discountPaise     Int           @default(0)
+  id                    String        @id @default(cuid())
+  vendorId              String
+  vendor                Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  billNumber            String // AWZ-20260502-0001 (auto-generated)
+  subtotalPaise         Int
+  discountPaise         Int           @default(0)
   // The offer behind discountPaise (lib/offers.ts). offerName is a snapshot, so
   // the bill still names it after the offer is renamed or deleted.
-  offerId           String?
-  offer             Offer?        @relation(fields: [offerId], references: [id], onDelete: SetNull)
-  offerName         String?
-  taxPaise          Int           @default(0)
-  totalPaise        Int // subtotal - discount + delivery fee + tax
-  paymentMethod     PaymentMethod @default(UPI)
-  paymentStatus     PaymentStatus @default(PENDING)
-  upiRef            String? // Customer's UTR reference
-  razorpayOrderId   String?
-  razorpayPaymentId String?
+  offerId               String?
+  offer                 Offer?        @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  offerName             String?
+  taxPaise              Int           @default(0)
+  totalPaise            Int // subtotal - discount + delivery fee + tax
+  paymentMethod         PaymentMethod @default(UPI)
+  paymentStatus         PaymentStatus @default(PENDING)
+  upiRef                String? // Customer's UTR reference
+  razorpayOrderId       String?
+  razorpayPaymentId     String?
   // The last refund Razorpay accepted for this order (lib/storefront-order-refund.ts).
-  razorpayRefundId  String?
+  razorpayRefundId      String?
   // The same three for a store on Cashfree (lib/storefront-cashfree.ts). `cashfreeOrderId`
   // is ours (random, never the bill number or this row's id), so it is unique.
-  cashfreeOrderId   String?       @unique
-  cashfreePaymentId String? // Cashfree's cf_payment_id
-  cashfreeRefundId  String? // our refund_id of the refund Cashfree accepted
+  cashfreeOrderId       String?       @unique
+  cashfreePaymentId     String? // Cashfree's cf_payment_id
+  cashfreeRefundId      String? // our refund_id of the refund Cashfree accepted
   // A captured payment that needs the seller's answer (lib/payment-issue.ts). The
   // payment id outlives the answer, so a repeat of that payment isn't flagged again.
   paymentIssue          String?
   paymentIssuePaymentId String?
   paymentIssueAt        DateTime?
-  paymentLinkUrl    String? // Razorpay Payment Link URL
-  customerPhone     String? // +91 for WhatsApp receipt
-  customerName      String?
-  voiceTranscript   String? // Raw voice input
-  source            OrderSource   @default(VOICE)
-  notes             String?
-  paidAt            DateTime?
+  paymentLinkUrl        String? // Razorpay Payment Link URL
+  customerPhone         String? // +91 for WhatsApp receipt
+  customerName          String?
+  voiceTranscript       String? // Raw voice input
+  source                OrderSource   @default(VOICE)
+  notes                 String?
+  paidAt                DateTime?
   // Buyer tapped "I've paid" on the order page (UTR optional). The seller still
   // confirms with "Payment received" (markOrderPaid) or "Not received".
-  paymentClaimedAt  DateTime?
-  paymentRejectedAt DateTime? // Seller tapped "Not received"; a new claim then needs a UTR
+  paymentClaimedAt      DateTime?
+  paymentRejectedAt     DateTime? // Seller tapped "Not received"; a new claim then needs a UTR
   // Buyer's payment screenshot (lib/payment-proof.ts): a PRIVATE Vercel Blob URL,
   // only ever streamed to the seller's staff. Cleared (and the blob deleted) when
   // the seller answers the claim or cancels. Never sent to a public page.
-  paymentProofUrl   String?
+  paymentProofUrl       String?
   // Paid up front against totalPaise, order still PENDING until the balance is
   // in. 0 = no advance. Never above totalPaise; never credits DailySummary.
-  advancePaidPaise  Int           @default(0)
+  advancePaidPaise      Int           @default(0)
   // When the buyer wants it (cake for a party): a menu order's own date. Drop
   // orders use the drop's window instead. Null = as soon as ready.
-  fulfilAt          DateTime?
+  fulfilAt              DateTime?
   // End of the slot the buyer picked (lib/menu-slots.ts); fulfilAt is its start.
   // Null with fulfilAt = a single time (demo orders), both null = no slot chosen.
-  fulfilUntil       DateTime?
+  fulfilUntil           DateTime?
   // Demo-store sample order (lib/demo-store.ts). On handover they are archived
   // (archivedAt set, hidden from every list) or deleted.
-  isSample          Boolean       @default(false)
+  isSample              Boolean       @default(false)
   // Where a storefront order came from (lib/order-channel.ts): "instagram", "whatsapp", "facebook" or null.
-  orderChannel      String?       @db.VarChar(20)
-  archivedAt        DateTime?
+  orderChannel          String?       @db.VarChar(20)
+  archivedAt            DateTime?
 
   // Storefront pre-orders (source = STOREFRONT). Null for counter sales.
-  dropId           String?
-  drop             Drop?             @relation(fields: [dropId], references: [id], onDelete: SetNull)
-  fulfilmentStatus FulfilmentStatus?
-  fulfilmentType   FulfilmentType?
-  deliveryAddress  String? // PII — never logged, never sent to an LLM. The full address as one text (lib/delivery-address.ts).
+  dropId              String?
+  drop                Drop?             @relation(fields: [dropId], references: [id], onDelete: SetNull)
+  fulfilmentStatus    FulfilmentStatus?
+  fulfilmentType      FulfilmentType?
+  deliveryAddress     String? // PII — never logged, never sent to an LLM. The full address as one text (lib/delivery-address.ts).
   // Its parts, from checkouts since 2026-11 (older orders have deliveryAddress only).
-  deliveryLocality String? // PII
-  deliveryLandmark String? // PII
-  deliveryPincode  String?           @db.VarChar(6) // PII
-  deliveryFeePaise Int               @default(0)
-  orderToken       String?           @unique // Unguessable handle for the buyer's order page
+  deliveryLocality    String? // PII
+  deliveryLandmark    String? // PII
+  deliveryPincode     String?           @db.VarChar(6) // PII
+  deliveryFeePaise    Int               @default(0)
+  orderToken          String?           @unique // Unguessable handle for the buyer's order page
   // A pickup order packed and waiting ("Mark ready"), the board's Ready stage.
   // A stamp like outForDeliveryAt: the order stays CONFIRMED. Cleared by "Not ready".
-  readyAt          DateTime?
+  readyAt             DateTime?
   // A delivery order handed to a rider ("Out for delivery"). A stamp, not a
   // FulfilmentStatus: the order stays CONFIRMED for stock, payment and lists.
-  outForDeliveryAt DateTime?
-  riderName        String? // Snapshot of the rider it went with, when one was named
+  outForDeliveryAt    DateTime?
+  riderName           String? // Snapshot of the rider it went with, when one was named
   // The rider's "Delivered" link (/d/<riderToken>): 192-bit, minted for every
   // DELIVERY order (at placement, or on confirm / dispatch for older ones).
   // Separate from orderToken so the buyer's link can't mark it delivered.
-  riderToken       String?           @unique
+  riderToken          String?           @unique
   // The buyer tapped "I've received my order" on their order page.
-  buyerReceivedAt  DateTime?
+  buyerReceivedAt     DateTime?
   // When the order was marked DELIVERED (cleared by undeliver). Inventory counts use it:
   // an order handed over after a stock count left the shelf the count included (lib/inventory.ts).
-  deliveredAt      DateTime?
-  customerId       String?
-  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  cancelledAt      DateTime?
+  deliveredAt         DateTime?
+  customerId          String?
+  customer            Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  cancelledAt         DateTime?
   // Who cancelled (lib/buyer-cancel.ts): "buyer" | "seller"; null = cancelled before 2026-12 (the seller).
-  cancelledBy      String?
+  cancelledBy         String?
   // A code from BUYER_CANCEL_REASONS, set when the buyer cancels.
-  cancelReason     String?
+  cancelReason        String?
   // The buyer's own words with "Other" (≤ 200). PII-grade: never logged, pushed or sent to an LLM.
-  cancelNote       String?           @db.VarChar(200)
+  cancelNote          String?           @db.VarChar(200)
   // The buyer asked the store to cancel after it was accepted (lib/cancel-request.ts). Stays set
   // once asked: one request per order. Reason is a BUYER_CANCEL_REASONS code; the note is PII-grade.
   cancelRequestedAt   DateTime?
   cancelRequestReason String?
-  cancelRequestNote   String?       @db.VarChar(200)
+  cancelRequestNote   String?           @db.VarChar(200)
   // The seller answered "Keep order". Cancelling answers it too (the order is CANCELLED).
   cancelRequestKeptAt DateTime?
 
@@ -1263,7 +1263,30 @@ model Affiliate {
   loginTokenHash String?   @unique
   loginTokenExp  DateTime?
 
+  termsAcceptances AffiliateTermsAcceptance[]
+
   @@map("affiliates")
+}
+
+// A partner's acceptance of one version of the partner terms (lib/partner-terms.ts,
+// rule 11 in lib/affiliate.ts). Append-only, one row per partner and version, never
+// deleted: it is the partner's record of what they agreed to, and outlives the login.
+model AffiliateTermsAcceptance {
+  id          String    @id @default(cuid())
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  version     String    @db.VarChar(20) // PARTNER_TERMS_VERSION
+  // The account that pressed Accept; no FK so the record outlives the account.
+  userId      String
+  // The partner's terms for new stores at that moment (Affiliate.shareBps / shareMonths).
+  shareBps    Int
+  shareMonths Int?
+  acceptedAt  DateTime  @default(now())
+  // Last time the confirmation email was handed to the provider; null = never delivered.
+  emailedAt   DateTime?
+
+  @@unique([affiliateId, version])
+  @@map("affiliate_terms_acceptances")
 }
 
 // The store a partner brought, written at sign-up. One per store, ever.
@@ -1297,9 +1320,9 @@ model AffiliatePayout {
   recordedById String
   createdAt    DateTime  @default(now())
 
-  @@index([affiliateId, paidAt])
   // One transfer reference per partner (stored uppercase), so a double submit can't record it twice.
   @@unique([affiliateId, reference])
+  @@index([affiliateId, paidAt])
   @@map("affiliate_payouts")
 }
 
@@ -1518,17 +1541,17 @@ enum OAuthClientRegistration {
 
 /// An OAuth client of the store-builder MCP server (lib/store-builder/oauth/). Public clients only (PKCE, no secret).
 model OAuthClient {
-  id           String                  @id @default(cuid())
-  clientId     String                  @unique // "awzc_…" for DCR; the metadata URL for CIMD
-  registration OAuthClientRegistration
-  name         String                  @db.VarChar(100)
-  redirectUris String[]
-  clientUri    String?
-  logoUri      String?
-  lastUsedAt   DateTime? // a client ever used is never deleted; one never used goes after 30 days
+  id                String                  @id @default(cuid())
+  clientId          String                  @unique // "awzc_…" for DCR; the metadata URL for CIMD
+  registration      OAuthClientRegistration
+  name              String                  @db.VarChar(100)
+  redirectUris      String[]
+  clientUri         String?
+  logoUri           String?
+  lastUsedAt        DateTime? // a client ever used is never deleted; one never used goes after 30 days
   /// CIMD only: the cached metadata document is used until this, then fetched again (lib/store-builder/oauth/cimd-server.ts).
   metadataExpiresAt DateTime?
-  createdAt    DateTime                @default(now())
+  createdAt         DateTime                @default(now())
 
   connections McpApiKey[]
   codes       OAuthAuthorizationCode[]

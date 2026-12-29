@@ -3,6 +3,9 @@ import { expect, test, type APIRequestContext, type Browser, type Page } from "@
 import { CAN_SET_BILLING, seedPartnerCharge, setPlatformRole } from "./helpers/billing-db";
 import { CONTEXT_OPTIONS, E2E_PASSWORD, createVendorSession } from "./helpers/vendor";
 
+/** PARTNER_TERMS_ACCEPTING is set for the CI E2E jobs (lib/partner-terms.ts rule 4). */
+const ACCEPTING = process.env.PARTNER_TERMS_ACCEPTING === "1";
+
 /**
  * A partner's own page (lib/affiliate.ts rule 10): the admin makes a single-use
  * sign-in link on /admin/affiliates, the partner makes an account (or uses the
@@ -158,10 +161,74 @@ test.describe("partner page", () => {
     await seller.context().close();
   });
 
+  test("the partner terms are public; a partner accepts them and gets a statement to keep", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.skip(!ACCEPTING, "needs PARTNER_TERMS_ACCEPTING=1 on the server (set in CI)");
+    test.setTimeout(120_000);
+
+    const anon = await freshPage(browser);
+    const terms = await anon.goto("/partner-terms");
+    expect(terms?.status()).toBe(200);
+    await expect(anon.getByRole("heading", { name: "Partner terms", level: 1 })).toBeVisible();
+    await expect(anon.getByRole("heading", { name: /Ending the arrangement/ })).toBeVisible();
+    const version = ((await anon.getByText(/^Version \d{4}-\d{2}-\d{2}/).textContent()) ?? "").match(/\d{4}-\d{2}-\d{2}/)?.[0];
+    expect(version).toBeTruthy();
+    await anon.goto("/partner/statement");
+    await expect(anon).toHaveURL(/\/sign-in\?callbackUrl=%2Fpartner%2Fstatement$/);
+    await anon.context().close();
+
+    await superAdmin(page, request);
+    const who = unique("terms");
+    const partnerId = await createPartner(page, who);
+    const storeName = await seedStore(request, partnerId);
+    const link = await makeLinkInAdmin(page, who.name);
+
+    const partner = await freshPage(browser);
+    await createVendorSession(partner, partner.request, "pp-terms");
+    await partner.goto(link);
+    await partner.getByRole("button", { name: "Open my partner page" }).click();
+    await partner.waitForURL((u) => u.pathname === "/partner");
+
+    const section = partner.getByRole("region", { name: "Your partner terms" });
+    const accept = section.getByRole("button", { name: "Accept the partner terms" });
+    await expect(accept).toBeDisabled();
+    await section.getByLabel(new RegExp(`I have read the partner terms \\(version ${version}\\)`)).check();
+    await accept.click();
+    await expect(section.getByText(`(version ${version}) on`)).toBeVisible();
+    await expect(section.getByRole("button", { name: "Email me a copy" })).toBeVisible();
+
+    // Accepting twice is harmless: same record, 200.
+    const again = await partner.request.post("/api/partner/terms", { data: { version } });
+    expect(again.status()).toBe(200);
+    // A stale version is refused.
+    const stale = await partner.request.post("/api/partner/terms", { data: { version: "2020-01-01" } });
+    expect(stale.status()).toBe(409);
+
+    await section.getByRole("link", { name: "Statement to print or save" }).click();
+    await partner.waitForURL((u) => u.pathname === "/partner/statement");
+    await expect(partner.getByRole("heading", { name: "Partner statement", level: 1 })).toBeVisible();
+    await expect(partner.getByText(who.name)).toBeVisible();
+    await expect(partner.getByText(who.code, { exact: true })).toBeVisible();
+    await expect(partner.getByText(new RegExp(`version ${version}, accepted`))).toBeVisible();
+    await expect(partner.getByRole("cell", { name: storeName })).toBeVisible();
+    await expect(partner.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
+    await expect(partner.getByText("+919876543210")).toHaveCount(0);
+
+    await page.goto("/admin/affiliates");
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: who.name }) });
+    await expect(card.getByText(new RegExp(`Partner terms: version ${version} accepted`))).toBeVisible();
+    await partner.context().close();
+  });
+
   test("an account with no partner gets 404; signed out goes to sign-in and back", async ({ page, request, browser }) => {
     await createVendorSession(page, request, "pp-nobody");
     const res = await page.goto("/partner");
     expect(res?.status()).toBe(404);
+    expect((await page.goto("/partner/statement"))?.status()).toBe(404);
+    expect((await page.request.post("/api/partner/terms/email")).status()).toBe(404);
 
     const anon = await freshPage(browser);
     await anon.goto("/partner");

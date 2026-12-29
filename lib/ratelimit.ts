@@ -197,6 +197,20 @@ export const aiImageRateLimit = makeLimiter({
  * 2 "Ask the owner for support access" emails per store per day, so a repeated
  * tap on /admin/vendors never floods an owner's inbox (lib/support-view.ts rule 7).
  */
+/** Partner terms (lib/partner-terms.ts): accepting, per account. */
+export const partnerTermsRateLimit = makeLimiter({
+  name: "partner-terms",
+  windowMs: 60 * 60_000,
+  max: 10,
+});
+
+/** "Email me a copy" of the partner terms: 3 per account per day. */
+export const partnerTermsEmailRateLimit = makeLimiter({
+  name: "partner-terms-email",
+  windowMs: 24 * 60 * 60_000,
+  max: 3,
+});
+
 export const supportAccessAskRateLimit = makeLimiter({
   name: "support-access-ask",
   windowMs: 24 * 60 * 60_000,

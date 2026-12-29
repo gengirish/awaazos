@@ -106,6 +106,8 @@ export function isPublicPath(pathname: string): boolean {
   if (pathname.startsWith("/v/")) return true;
   // A partner's link (/go/<code>, lib/affiliate.ts): sets a cookie and redirects; reads nothing.
   if (pathname.startsWith("/go/")) return true;
+  // The partner terms (lib/partner-terms.ts): public so a partner can read them before signing in.
+  if (pathname === "/partner-terms") return true;
   // Privacy, terms, refund, DPDP rights — linked from the public footer.
   if (pathname === "/legal" || pathname.startsWith("/legal/")) return true;
   // Public vendor storefronts. Opt-in per vendor: the route itself 404s unless

@@ -82,6 +82,9 @@ const envSchema = z.object({
   // Unset → no "Sound familiar?" row on / and every /v/<id> 404s. Those pages are static,
   // so a change needs a redeploy.
   PAIN_REEL_BASE_URL: z.string().optional(),
+  // Partner terms (lib/partner-terms.ts rule 4): "1" = partners can accept them on /partner.
+  // Unset = the terms are readable on /partner-terms but can't be accepted (draft under review).
+  PARTNER_TERMS_ACCEPTING: z.string().optional(),
   // Store builder (lib/store-builder/, docs/STORE_BUILDER_MCP.md). Private Blob store for
   // uploaded draft images (screenshots hold personal data): never the public store.
   STORE_BUILDER_BLOB_READ_WRITE_TOKEN: z.string().optional(),

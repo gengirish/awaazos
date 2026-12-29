@@ -2,7 +2,9 @@
 
 Status: phase 1 built (2026-12-02): `/go/<code>`, sign-up attribution, `/admin/affiliates` with manual payouts.
 Phase 2 started (2026-12-17): the `/partner` dashboard and its sign-in links (rule 10 in `lib/affiliate.ts`).
-Still open in phase 2: `/partner-terms`, PAN and payout details, the public application form on `/partners`.
+`/partner-terms` built (2026-12-29): versioned terms, acceptance record, emailed copy, `/partner/statement` (rule 11);
+accepting stays off until `PARTNER_TERMS_ACCEPTING=1`, after legal and tax review of the text in `lib/partner-terms.ts`.
+Still open in phase 2: PAN and payout details, the public application form on `/partners`.
 Rules live in the header of `lib/affiliate.ts`. Phase 3 not started. Decisions still open are listed at the end.
 
 **What phase 1 changed from this proposal:**

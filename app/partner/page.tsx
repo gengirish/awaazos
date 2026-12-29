@@ -1,10 +1,12 @@
-import { Download } from "lucide-react";
+import { Download, FileText } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { VendorSignOutButton } from "@/components/auth/VendorSignOutButton";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PartnerSummary } from "@/components/admin/affiliate-field";
 import { PartnerCopyButton } from "@/components/partner/PartnerCopyButton";
+import { PartnerTermsAccept, PartnerTermsEmailButton } from "@/components/partner/PartnerTermsControls";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import {
@@ -26,6 +28,13 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { formatINR } from "@/lib/currency";
 import { formatIstDate } from "@/lib/datetime";
 import { env } from "@/lib/env";
+import {
+  PARTNER_STATEMENT_PATH,
+  PARTNER_TERMS_PATH,
+  PARTNER_TERMS_VERSION,
+  hasAcceptedCurrentTerms,
+  partnerTermsAccepting,
+} from "@/lib/partner-terms";
 import { PAIN_REEL_STORES, painReelLinks, painReelPath, type PainReelStore } from "@/lib/pain-reels";
 import { qrPngDataUrl, qrSvgDataUrl } from "@/lib/qr";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
@@ -76,7 +85,9 @@ export default async function PartnerPage() {
     ...r,
     url: `${origin}${affiliateLinkTo(partner.code, painReelPath(r.id))}`,
   }));
-  const { balance } = partner;
+  const { balance, termsAccepted } = partner;
+  const acceptedCurrent = hasAcceptedCurrentTerms(termsAccepted?.version);
+  const canAccept = partnerTermsAccepting(env.PARTNER_TERMS_ACCEPTING);
 
   return (
     <div className="min-h-dvh bg-muted/40">
@@ -109,6 +120,57 @@ export default async function PartnerPage() {
             .
           </Notice>
         ) : null}
+
+        <section aria-labelledby="terms" className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+          <h2 id="terms" className="font-display text-lg font-semibold">
+            Your partner terms
+          </h2>
+          {acceptedCurrent && termsAccepted ? (
+            <>
+              <p className="mt-1 text-sm text-muted-foreground">
+                You accepted the{" "}
+                <Link href={PARTNER_TERMS_PATH} className="font-medium text-primary underline">
+                  partner terms
+                </Link>{" "}
+                (version {termsAccepted.version}) on {formatIstDate(termsAccepted.acceptedAt)}.{" "}
+                {termsAccepted.emailedAt
+                  ? "We emailed you a copy. Keep it: it is your record of the arrangement."
+                  : "We couldn't email your copy yet. Ask for one below."}
+              </p>
+              <div className="mt-3">
+                <PartnerTermsEmailButton />
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {termsAccepted
+                  ? `The partner terms have changed since you accepted version ${termsAccepted.version}. Until you accept the new version, the one you accepted stays in force.`
+                  : "The partner terms set out what you earn, when we pay, and what happens if the arrangement ends."}{" "}
+                <Link href={PARTNER_TERMS_PATH} className="font-medium text-primary underline">
+                  Read the partner terms
+                </Link>
+                .
+              </p>
+              {canAccept ? (
+                <PartnerTermsAccept version={PARTNER_TERMS_VERSION} />
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  We&apos;re finalising them. You&apos;ll be able to accept them here, and we&apos;ll email you a copy.
+                </p>
+              )}
+            </>
+          )}
+          <div className="mt-4 border-t pt-3">
+            <Link
+              href={PARTNER_STATEMENT_PATH}
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Statement to print or save
+            </Link>
+          </div>
+        </section>
 
         <section aria-labelledby="money" className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
           <h2 id="money" className="font-display text-lg font-semibold">
