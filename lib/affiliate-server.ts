@@ -296,6 +296,8 @@ export type PartnerReport = {
   login: { email: string; linkedAt: Date | null } | null;
   /** When the unused sign-in link stops working; null when there is none (or it has expired). */
   loginLinkExpiresAt: Date | null;
+  /** Latest partner terms acceptance (lib/partner-terms.ts), or null. */
+  termsAccepted: { version: string; acceptedAt: Date; emailedAt: Date | null } | null;
 };
 
 /** Every partner with their stores, earnings and payouts, for /admin/affiliates. Read on render only. */
@@ -317,6 +319,11 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       userLinkedAt: true,
       loginTokenExp: true,
       user: { select: { email: true } },
+      termsAcceptances: {
+        orderBy: { acceptedAt: "desc" },
+        take: 1,
+        select: { version: true, acceptedAt: true, emailedAt: true },
+      },
       referrals: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -372,6 +379,7 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       payouts: p.payouts,
       login: p.user ? { email: p.user.email, linkedAt: p.userLinkedAt } : null,
       loginLinkExpiresAt: p.loginTokenExp && p.loginTokenExp > now ? p.loginTokenExp : null,
+      termsAccepted: p.termsAcceptances[0] ?? null,
     };
   });
 }
@@ -400,6 +408,8 @@ export type PartnerDashboard = {
   payingStores: number;
   balance: AffiliateBalance;
   payouts: Omit<PartnerPayoutRow, "id" | "note">[];
+  /** The partner's latest terms acceptance (lib/partner-terms.ts), or null. */
+  termsAccepted: { version: string; acceptedAt: Date; emailedAt: Date | null } | null;
 };
 
 /**
@@ -426,6 +436,11 @@ export async function loadPartnerDashboard(userId: string, now: Date = new Date(
           createdAt: true,
           vendor: { select: { name: true, plan: true, planExpiresAt: true, trialEndsAt: true } },
         },
+      },
+      termsAcceptances: {
+        orderBy: { acceptedAt: "desc" },
+        take: 1,
+        select: { version: true, acceptedAt: true, emailedAt: true },
       },
       payouts: {
         orderBy: { paidAt: "desc" },
@@ -458,5 +473,6 @@ export async function loadPartnerDashboard(userId: string, now: Date = new Date(
     payingStores: earned.filter((s) => s.earnings !== null).length,
     balance: affiliateBalance(lines, p.payouts, now),
     payouts: p.payouts,
+    termsAccepted: p.termsAcceptances[0] ?? null,
   };
 }

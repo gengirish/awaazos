@@ -16,6 +16,7 @@ of `npm run build`.
 | `perf-lighthouse.mjs` | `npm run perf:lighthouse` | Mobile Lighthouse (median of 3) against a locally running production build. Manual only. See `docs/PERFORMANCE.md` |
 | `seed-quiche-plans.ts` | `npm run seed:quiche-plans -- <slug>` | Dry-runs (or with `--create`, writes) five tagged quiche flavours, a Bhel Puri and the Weekly / Family Weekly offers for one test store. Local databases only unless `--allow-remote` |
 | `razorpay-create-plans.ts` | `npm run razorpay:create-plans` | Dry-runs (or with `-- --create`, creates) the Starter monthly/yearly subscription plans in Razorpay; prints the env ids |
+| `partner/screenshot-partner-terms.mjs` | none | Seeds a partner (local DB only) and screenshots `/partner-terms`, the accept step on `/partner`, and `/partner/statement` (phone, desktop, PDF) against a local `next start` built with `PARTNER_TERMS_ACCEPTING=1` |
 
 The smoke scripts are one-shot round trips against a live provider, for checking credentials and
 connectivity. They read keys from `.env.local` (an already-set environment variable wins) and never

@@ -27,6 +27,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { formatINR } from "@/lib/currency";
 import { formatIstDate } from "@/lib/datetime";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
+import { hasAcceptedCurrentTerms } from "@/lib/partner-terms";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Partners — ${BRAND_NAME}` };
@@ -245,6 +246,14 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
         </section>
       ) : null}
 
+      <p className="mt-3 text-xs text-muted-foreground">
+        Partner terms:{" "}
+        {p.termsAccepted
+          ? `version ${p.termsAccepted.version} accepted ${formatIstDate(p.termsAccepted.acceptedAt)}${
+              hasAcceptedCurrentTerms(p.termsAccepted.version) ? "" : " (not the current version)"
+            } · copy ${p.termsAccepted.emailedAt ? "emailed" : "not emailed yet"}`
+          : "not accepted"}
+      </p>
       <div className="mt-4 space-y-2 border-t pt-3">
         <details>
           <PartnerSummary>Record a payout</PartnerSummary>

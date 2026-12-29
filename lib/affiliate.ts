@@ -58,7 +58,16 @@
  *    balance and payouts, and per store only the name, sign-up date, billing
  *    state (`partnerStoreStatus`) and share dates: never the owner's contacts,
  *    orders, plan or what the store paid. A stopped or archived partner still
- *    sees it; only new sign-ups stop. Nothing on it writes.
+ *    sees it; only new sign-ups stop. Nothing on it writes except accepting the terms
+ *    and asking for a copy (rule 11).
+ * 11. **Partner terms and statement** (lib/partner-terms.ts). The terms are one
+ *    versioned text, public at /partner-terms. A partner accepts the current version
+ *    on /partner (`POST /api/partner/terms`, only while PARTNER_TERMS_ACCEPTING=1):
+ *    one `AffiliateTermsAcceptance` per partner and version, with their share at that
+ *    moment, never deleted and kept when the login is removed. Each acceptance emails
+ *    the partner the record and the full text (`POST /api/partner/terms/email` sends
+ *    it again, 3 a day), so their proof is in their own inbox. /partner/statement is
+ *    the same reads as /partner, laid out to print or save as PDF.
  */
 import { z } from "zod";
 

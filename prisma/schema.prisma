@@ -1263,7 +1263,30 @@ model Affiliate {
   loginTokenHash String?   @unique
   loginTokenExp  DateTime?
 
+  termsAcceptances AffiliateTermsAcceptance[]
+
   @@map("affiliates")
+}
+
+// A partner's acceptance of one version of the partner terms (lib/partner-terms.ts,
+// rule 11 in lib/affiliate.ts). Append-only, one row per partner and version, never
+// deleted: it is the partner's record of what they agreed to, and outlives the login.
+model AffiliateTermsAcceptance {
+  id          String    @id @default(cuid())
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  version     String    @db.VarChar(20) // PARTNER_TERMS_VERSION
+  // The account that pressed Accept; no FK so the record outlives the account.
+  userId      String
+  // The partner's terms for new stores at that moment (Affiliate.shareBps / shareMonths).
+  shareBps    Int
+  shareMonths Int?
+  acceptedAt  DateTime  @default(now())
+  // Last time the confirmation email was handed to the provider; null = never delivered.
+  emailedAt   DateTime?
+
+  @@unique([affiliateId, version])
+  @@map("affiliate_terms_acceptances")
 }
 
 // The store a partner brought, written at sign-up. One per store, ever.

@@ -88,6 +88,8 @@ jobs:
       HELP_VIDEO_BASE_URL: /help-videos
       # Pain-point Reels (lib/pain-reels.ts): the landing row and /v/<id> pages; pain-reels.spec.ts checks the pages, not playback.
       PAIN_REEL_BASE_URL: /pain-reels
+      # Accepting the partner terms on /partner (lib/partner-terms.ts); partner-page.spec.ts accepts them.
+      PARTNER_TERMS_ACCEPTING: "1"
       # Dummy machine secrets so webhooks-machine-auth.spec.ts can sign a request the
       # server accepts, not only check refusals. Nothing else reads them.
       RAZORPAY_WEBHOOK_SECRET: ci_dummy_razorpay_webhook_secret
