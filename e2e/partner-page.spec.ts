@@ -283,6 +283,47 @@ test.describe("partner page", () => {
     await partner.context().close();
   });
 
+  test("the admin emails a sign-in link after confirming the address; a changed address is refused", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    await superAdmin(page, request);
+    const who = unique("pp-welcome");
+    const email = `${who.code}@example.com`;
+    const res = await page.request.post("/api/admin/affiliates", {
+      data: { code: who.code, name: who.name, email, sharePercent: "20", shareMonths: 12 },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const partnerId = ((await res.json()) as { data: { id: string } }).data.id;
+
+    // A stale address never sends and never voids anything.
+    const stale = await page.request.post(`/api/admin/affiliates/${partnerId}/login`, {
+      data: { confirmEmail: "someone-else@example.com" },
+    });
+    expect(stale.status()).toBe(409);
+    expect(((await stale.json()) as { error: string }).error).toBe("partner_email_changed");
+
+    await page.goto("/admin/affiliates");
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: who.name }) });
+    await card.locator("summary", { hasText: "Partner page login" }).click();
+    await expect(card.getByRole("button", { name: "Make a link to copy" })).toBeVisible();
+    await card.getByRole("button", { name: "Email a sign-in link" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(email);
+    await expect(dialog).toContainText("whoever opens the link gets their partner page");
+    await dialog.getByRole("button", { name: "Send the email" }).click();
+
+    // No mail provider in the test run: the link is still made and shown to send by hand.
+    const made = card.getByRole("status").filter({ hasText: "/partner-invite/" });
+    await expect(made).toContainText(email);
+    const url = (await made.locator(".font-mono").textContent())?.trim() ?? "";
+    const invite = await freshPage(browser);
+    await invite.goto(new URL(url).pathname);
+    await expect(invite.getByText(who.name).first()).toBeVisible();
+    await invite.context().close();
+  });
+
   test("an account with no partner gets 404; signed out goes to sign-in and back", async ({ page, request, browser }) => {
     await createVendorSession(page, request, "pp-nobody");
     const res = await page.goto("/partner");

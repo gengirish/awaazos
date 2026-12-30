@@ -75,6 +75,11 @@
  *    good (the Stop switch answers 409 `affiliate_ended`; sign-up ignores an ended
  *    partner). Stores already brought keep earning and money due is still paid.
  *    The partner is emailed a final statement (`…/end/email` resends it).
+ * 13. **Welcome email** (lib/partner-welcome.ts). "Email a sign-in link" on the card
+ *    sends the new link, with the partner's /go link and share, to `Affiliate.email`
+ *    only after a confirm that shows the address, and only while that address still
+ *    matches (409 `partner_email_changed`). No email saved or an ended partner: refused
+ *    before the old link is voided. A failed send keeps the link to copy by hand.
  */
 import { z } from "zod";
 
