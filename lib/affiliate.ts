@@ -68,6 +68,13 @@
  *    the partner the record and the full text (`POST /api/partner/terms/email` sends
  *    it again, 3 a day), so their proof is in their own inbox. /partner/statement is
  *    the same reads as /partner, laid out to print or save as PDF.
+ * 12. **Ending, final and recorded** (lib/partner-ending.ts). A SUPER_ADMIN records
+ *    the end on the card (`POST /api/admin/affiliates/[id]/end`, typing the code):
+ *    one `AffiliateEnding` per partner, never cleared, with who ended it, a reason
+ *    for a conduct ending, and the balance at that moment. It stops the link for
+ *    good (the Stop switch answers 409 `affiliate_ended`; sign-up ignores an ended
+ *    partner). Stores already brought keep earning and money due is still paid.
+ *    The partner is emailed a final statement (`…/end/email` resends it).
  */
 import { z } from "zod";
 

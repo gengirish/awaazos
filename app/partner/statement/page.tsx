@@ -14,6 +14,7 @@ import { BRAND_NAME } from "@/lib/brand";
 import { siteOrigin } from "@/lib/canonical-host";
 import { formatINR } from "@/lib/currency";
 import { formatIstDate, formatIstDateTime } from "@/lib/datetime";
+import { PARTNER_ENDED_BY_PARTNER_TEXT } from "@/lib/partner-ending";
 import { PARTNER_TERMS_PATH, hasAcceptedCurrentTerms } from "@/lib/partner-terms";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
 
@@ -87,6 +88,14 @@ export default async function PartnerStatementPage() {
                   : "not accepted yet"}
               </dd>
             </div>
+            {partner.ending ? (
+              <div>
+                <dt className="inline text-muted-foreground">Partnership: </dt>
+                <dd className="inline">
+                  ended {formatIstDate(partner.ending.endedAt)} ({PARTNER_ENDED_BY_PARTNER_TEXT[partner.ending.endedBy]})
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="inline text-muted-foreground">Link: </dt>
               <dd className="inline">{partner.linkPaused ? "not counting new sign-ups" : "counting new sign-ups"}</dd>

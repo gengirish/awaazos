@@ -20,6 +20,7 @@ import {
   type AffiliateUpdateInput,
   type PartnerStoreStatus,
 } from "@/lib/affiliate";
+import { isPartnerEndedBy, type PartnerEndedBy } from "@/lib/partner-ending";
 import { billingAccess } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
 import { storeEarnings, type SalesCharge, type StoreEarnings } from "@/lib/sales-earnings";
@@ -59,9 +60,18 @@ export async function resolvePartnerForSignUp(
   if (!via) return null;
   const partner = await db.affiliate.findUnique({
     where: { code: via.code },
-    select: { id: true, email: true, phone: true, shareBps: true, shareMonths: true, stoppedAt: true, archivedAt: true },
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      shareBps: true,
+      shareMonths: true,
+      stoppedAt: true,
+      archivedAt: true,
+      ending: { select: { id: true } },
+    },
   });
-  if (!partner || partner.stoppedAt || partner.archivedAt) return null;
+  if (!partner || partner.stoppedAt || partner.archivedAt || partner.ending) return null;
   if (isSelfReferral(partner, signUp)) return null;
   return { id: partner.id, shareBps: partner.shareBps, shareMonths: partner.shareMonths, openedAt: via.at };
 }
@@ -108,6 +118,11 @@ export async function updateAffiliate(id: string, input: AffiliateUpdateInput, n
   if (input.shareMonths !== undefined) data.shareMonths = input.shareMonths;
   if (input.note !== undefined) data.note = input.note;
   if (input.stopped !== undefined) data.stoppedAt = input.stopped ? now : null;
+  if (input.stopped === false) {
+    // lib/partner-ending.ts rule 1: an ended partner's link stays stopped.
+    const ended = await prisma.affiliateEnding.findUnique({ where: { affiliateId: id }, select: { id: true } });
+    if (ended) throw new AffiliateError("affiliate_ended", 409);
+  }
   try {
     return await prisma.affiliate.update({ where: { id }, data, select: { id: true } });
   } catch (err) {
@@ -201,6 +216,29 @@ async function partnerBalance(tx: Tx, affiliateId: string, now: Date): Promise<A
   );
   const lines = partnerStores(referrals, chargesByVendor).flatMap((s) => s.earnings?.lines ?? []);
   return affiliateBalance(lines, payouts, now);
+}
+
+/**
+ * The balance and store counts at this moment, for an ending's snapshot
+ * (lib/partner-ending.ts rule 4). Same reads as the page and the payout guard.
+ */
+export async function partnerSnapshot(tx: Tx, affiliateId: string, now: Date) {
+  const referrals = await tx.affiliateReferral.findMany({
+    where: { affiliateId },
+    select: { vendorId: true, shareBps: true, shareMonths: true },
+  });
+  const payouts = await tx.affiliatePayout.findMany({ where: { affiliateId }, select: { grossPaise: true } });
+  const chargesByVendor = await loadChargesByVendor(
+    referrals.map((r) => r.vendorId),
+    tx,
+  );
+  const stores = partnerStores(referrals, chargesByVendor);
+  const balance = affiliateBalance(
+    stores.flatMap((s) => s.earnings?.lines ?? []),
+    payouts,
+    now,
+  );
+  return { balance, storeCount: stores.length, payingStores: stores.filter((s) => s.earnings !== null).length };
 }
 
 /**
@@ -298,7 +336,24 @@ export type PartnerReport = {
   loginLinkExpiresAt: Date | null;
   /** Latest partner terms acceptance (lib/partner-terms.ts), or null. */
   termsAccepted: { version: string; acceptedAt: Date; emailedAt: Date | null } | null;
+  /** The ending (lib/partner-ending.ts), or null while the arrangement is live. */
+  ending: PartnerEndingView | null;
 };
+
+export type PartnerEndingView = {
+  endedAt: Date;
+  endedBy: PartnerEndedBy;
+  reason: string | null;
+  emailedAt: Date | null;
+};
+
+const endingSelect = { endedAt: true, endedBy: true, reason: true, emailedAt: true } as const;
+
+function endingView(row: { endedAt: Date; endedBy: string; reason: string | null; emailedAt: Date | null } | null): PartnerEndingView | null {
+  if (!row) return null;
+  // An unknown value can only come from a hand edit; read it as our decision rather than crash the page.
+  return { ...row, endedBy: isPartnerEndedBy(row.endedBy) ? row.endedBy : "our_decision" };
+}
 
 /** Every partner with their stores, earnings and payouts, for /admin/affiliates. Read on render only. */
 export async function loadAffiliateReport(now: Date = new Date()): Promise<PartnerReport[]> {
@@ -324,6 +379,7 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
         take: 1,
         select: { version: true, acceptedAt: true, emailedAt: true },
       },
+      ending: { select: endingSelect },
       referrals: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -380,6 +436,7 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       login: p.user ? { email: p.user.email, linkedAt: p.userLinkedAt } : null,
       loginLinkExpiresAt: p.loginTokenExp && p.loginTokenExp > now ? p.loginTokenExp : null,
       termsAccepted: p.termsAcceptances[0] ?? null,
+      ending: endingView(p.ending),
     };
   });
 }
@@ -410,6 +467,8 @@ export type PartnerDashboard = {
   payouts: Omit<PartnerPayoutRow, "id" | "note">[];
   /** The partner's latest terms acceptance (lib/partner-terms.ts), or null. */
   termsAccepted: { version: string; acceptedAt: Date; emailedAt: Date | null } | null;
+  /** When and how the arrangement ended (lib/partner-ending.ts), or null while it is live. */
+  ending: { endedAt: Date; endedBy: PartnerEndedBy } | null;
 };
 
 /**
@@ -442,6 +501,7 @@ export async function loadPartnerDashboard(userId: string, now: Date = new Date(
         take: 1,
         select: { version: true, acceptedAt: true, emailedAt: true },
       },
+      ending: { select: endingSelect },
       payouts: {
         orderBy: { paidAt: "desc" },
         select: { grossPaise: true, tdsPaise: true, netPaise: true, method: true, reference: true, paidAt: true },
@@ -468,11 +528,12 @@ export async function loadPartnerDashboard(userId: string, now: Date = new Date(
     code: p.code,
     name: p.name,
     terms: { shareBps: p.shareBps, shareMonths: p.shareMonths },
-    linkPaused: p.stoppedAt !== null || p.archivedAt !== null,
+    linkPaused: p.stoppedAt !== null || p.archivedAt !== null || p.ending !== null,
     stores,
     payingStores: earned.filter((s) => s.earnings !== null).length,
     balance: affiliateBalance(lines, p.payouts, now),
     payouts: p.payouts,
     termsAccepted: p.termsAcceptances[0] ?? null,
+    ending: p.ending ? { endedAt: p.ending.endedAt, endedBy: endingView(p.ending)!.endedBy } : null,
   };
 }

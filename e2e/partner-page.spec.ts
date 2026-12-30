@@ -223,6 +223,66 @@ test.describe("partner page", () => {
     await partner.context().close();
   });
 
+  test("the admin ends a partnership: final, recorded, and the partner sees it on their page and statement", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    await superAdmin(page, request);
+    const who = unique("end");
+    const partnerId = await createPartner(page, who);
+    await seedStore(request, partnerId);
+    const link = await makeLinkInAdmin(page, who.name);
+
+    const partner = await freshPage(browser);
+    await createVendorSession(partner, partner.request, "pp-end");
+    await partner.goto(link);
+    await partner.getByRole("button", { name: "Open my partner page" }).click();
+    await partner.waitForURL((u) => u.pathname === "/partner");
+
+    // A store owner who isn't a platform admin can't end anyone's partnership.
+    const outsider = await partner.request.post(`/api/admin/affiliates/${partnerId}/end`, {
+      data: { endedBy: "our_decision", confirmCode: who.code },
+    });
+    expect(outsider.status()).toBe(404);
+
+    await page.goto("/admin/affiliates");
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: who.name }) });
+    await card.locator("summary", { hasText: "End the partnership" }).click();
+    await card.getByRole("radio", { name: "We are ending it: the conduct rules were broken" }).check();
+    await card.getByLabel(/Type .* to confirm/).fill(who.code);
+    await card.getByRole("button", { name: "End the partnership" }).click();
+    // A conduct ending needs a reason before it asks to confirm.
+    await expect(card.getByText(/Write why, in at least 10 characters/)).toBeVisible();
+    await card.getByRole("radio", { name: "The partner asked to end it" }).check();
+    await card.getByRole("button", { name: "End the partnership" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "End the partnership" }).click();
+
+    await expect(card.getByText(/Partnership ended \d{2}\/\d{2}\/\d{4}: the partner asked to end it/)).toBeVisible();
+    await expect(card.getByText(/^Ended \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Send the final statement again" })).toBeVisible();
+    await expect(card.getByRole("button", { name: /new sign-ups/ })).toHaveCount(0);
+    await expect(card.locator("summary", { hasText: "End the partnership" })).toHaveCount(0);
+
+    // Final: no second ending, and the link can't be resumed.
+    const twice = await page.request.post(`/api/admin/affiliates/${partnerId}/end`, {
+      data: { endedBy: "our_decision", confirmCode: who.code },
+    });
+    expect(twice.status()).toBe(409);
+    const resume = await page.request.patch(`/api/admin/affiliates/${partnerId}`, { data: { stopped: false } });
+    expect(resume.status()).toBe(409);
+    expect(((await resume.json()) as { error: string }).error).toBe("affiliate_ended");
+
+    await partner.reload();
+    await expect(partner.getByText(/Your partnership ended on \d{2}\/\d{2}\/\d{4} \(\s*you asked to end it\)/)).toBeVisible();
+    await expect(partner.getByText("Stores you already brought keep earning", { exact: false })).toBeVisible();
+    await partner.goto("/partner/statement");
+    await expect(partner.getByText(/ended \d{2}\/\d{2}\/\d{4} \(you asked to end it\)/)).toBeVisible();
+    await expect(partner.getByText("not counting new sign-ups")).toBeVisible();
+    await partner.context().close();
+  });
+
   test("an account with no partner gets 404; signed out goes to sign-in and back", async ({ page, request, browser }) => {
     await createVendorSession(page, request, "pp-nobody");
     const res = await page.goto("/partner");
