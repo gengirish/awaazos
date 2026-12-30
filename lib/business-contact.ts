@@ -9,7 +9,6 @@
 /** Registered trade name on the GST certificate; "IntelliForge AI" is the brand. */
 export const BUSINESS_NAME = "IntelliForge Digital Services";
 export const BUSINESS_BRAND = "IntelliForge AI";
-export const BUSINESS_PROPRIETOR = "Girish Basavaraj Hiremath";
 export const BUSINESS_GSTIN = "36ADQPH9644E1Z7";
 
 /** The product's own domain, as a seller reads it in a store link. */
