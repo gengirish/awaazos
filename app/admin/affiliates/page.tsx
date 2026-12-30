@@ -288,6 +288,8 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
               name={p.name}
               loginEmail={p.login?.email ?? null}
               linkExpiresAt={p.loginLinkExpiresAt?.toISOString() ?? null}
+              partnerEmail={p.email}
+              ended={p.ending !== null}
             />
           </div>
         </details>

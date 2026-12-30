@@ -814,3 +814,97 @@ export async function sendPartnerFinalStatementEmail(
     return { delivered: false };
   }
 }
+
+export type SendPartnerWelcomeEmailInput = {
+  to: string;
+  name: string;
+  /** Every line, from partnerWelcomeLines (lib/partner-welcome.ts). */
+  lines: {
+    subject: string;
+    heading: string;
+    intro: string;
+    facts: string[];
+    signIn: string;
+    cta: string;
+    terms: string;
+    notYou: string;
+  };
+  signInUrl: string;
+};
+
+/**
+ * A partner's sign-in link with their link and share (lib/partner-welcome.ts),
+ * sent only to the address the admin confirmed. Text and HTML bodies. Never
+ * throws; never logs the address in full or the link.
+ */
+export async function sendPartnerWelcomeEmail(input: SendPartnerWelcomeEmailInput): Promise<{ delivered: boolean }> {
+  const event = "email.partner_welcome";
+  try {
+    const config = getConfig();
+    if (!config) {
+      logger.warn({ toMasked: maskEmail(input.to) }, `${event}.unconfigured`);
+      return { delivered: false };
+    }
+    const greetingName = input.name.trim() || "there";
+    const { lines } = input;
+    const text = [
+      `Namaste ${greetingName},`,
+      "",
+      lines.intro,
+      "",
+      ...lines.facts,
+      "",
+      lines.signIn,
+      "",
+      `${lines.cta}: ${input.signInUrl}`,
+      "",
+      lines.terms,
+      "",
+      lines.notYou,
+      "",
+      SUPPORT_LINE_TEXT,
+      "",
+      BRAND_SIGNOFF,
+    ].join("\n");
+    const p = (t: string) => `<p style="color:#334155;line-height:1.5;">${escapeHtml(t)}</p>`;
+    const html = `<!doctype html>
+<html>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME}</div>
+    <h1 style="font-size:22px;margin:24px 0 8px 0;color:#1a1a1a;">${escapeHtml(lines.heading)}</h1>
+    <p style="color:#334155;line-height:1.5;">Namaste ${escapeHtml(greetingName)},</p>
+    ${p(lines.intro)}
+    <table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+      ${lines.facts.map((f) => `<tr><td style="padding:8px 12px;color:#1a1a1a;font-size:14px;border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(f)}</td></tr>`).join("\n      ")}
+    </table>
+    ${p(lines.signIn)}
+    <p style="margin:24px 0;">
+      <a href="${escapeHtml(input.signInUrl)}" style="background:#BD4F00;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;">${escapeHtml(lines.cta)}</a>
+    </p>
+    ${p(lines.terms)}
+    <p style="color:#64748b;font-size:13px;line-height:1.5;">${escapeHtml(lines.notYou)}</p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
+    ${SUPPORT_LINE_HTML}
+  </div>
+</body>
+</html>`;
+    const messageId = await deliver(
+      config,
+      {
+        to: [input.to],
+        subject: lines.subject,
+        text,
+        html,
+        labels: ["partner-welcome", "transactional"],
+        reply_to: SELLER_REPLY_TO,
+      },
+      event,
+    );
+    logger.info({ toMasked: maskEmail(input.to), messageId, delivered: messageId != null }, `${event}.sent`);
+    return { delivered: messageId != null };
+  } catch {
+    logger.error({}, `${event}.failed`);
+    return { delivered: false };
+  }
+}

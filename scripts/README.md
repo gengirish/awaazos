@@ -19,6 +19,8 @@ of `npm run build`.
 | `partner/screenshot-partner-terms.mjs` | none | Seeds a partner (local DB only) and screenshots `/partner-terms`, the accept step on `/partner`, and `/partner/statement` (phone, desktop, PDF) against a local `next start` built with `PARTNER_TERMS_ACCEPTING=1` |
 | `partner/screenshot-partner-ending.mjs` | none | Seeds a SUPER_ADMIN and a partner (local DB only), ends the partnership through the admin form and screenshots the form, the ended card, `/partner` and `/partner/statement` |
 | `partner/render-final-statement-email.ts` | none | Renders the final statement email to HTML and text with sample figures (`npx tsx …  <out-dir> [conduct]`); sends nothing |
+| `partner/screenshot-partner-welcome.mjs` | none | Seeds a SUPER_ADMIN and a partner with an email (local DB only) and screenshots the login section, the confirm dialog and the result of "Email a sign-in link" |
+| `partner/render-partner-welcome-email.ts` | none | Renders the partner welcome email to HTML and text with sample values (`npx tsx … <out-dir> [replacement]`); sends nothing |
 
 The smoke scripts are one-shot round trips against a live provider, for checking credentials and
 connectivity. They read keys from `.env.local` (an already-set environment variable wins) and never

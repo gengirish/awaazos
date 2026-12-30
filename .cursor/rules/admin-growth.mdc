@@ -156,6 +156,13 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   final statement email (`sendPartnerFinalStatementEmail`, HTML + text, figures from the snapshot) goes to the linked
   account, else `Affiliate.email`; none → recorded anyway, the card says so; `…/end/email` resends. The reason is free text:
   never in a log. `/partner` and `/partner/statement` say it ended; an ended partner can't accept new terms.
+- **Welcome email with the sign-in link** (rule 13, `lib/partner-welcome.ts`, `lib/partner-welcome-server.ts`): "Email a
+  sign-in link" on the card opens a confirm showing the partner's saved email, then `POST …/[id]/login { confirmEmail }`
+  makes the link and sends `sendPartnerWelcomeEmail` (HTML + text: their /go link, share, the link's expiry, the terms;
+  "new sign-in link" wording when they already sign in). Sent only if `confirmEmail` still equals `Affiliate.email` (else
+  409 `partner_email_changed`); no saved email (409 `no_partner_email`) or an ended partner (409 `affiliate_ended`) is
+  refused before the old link is voided. A failed send keeps the link (`emailed: false`) to copy by hand. "Make a link to
+  copy" (no body) sends nothing, as before. The link is never logged.
 
 ## Internal demo stores (founder outreach)
 
