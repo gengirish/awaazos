@@ -110,6 +110,7 @@ Rules every one of them follows:
   `#anchor` link to the `CategoryHeading`; the entry being read is `aria-current="location"` plus a bar, from a scroll
   listener (no timer). It shows only headings that are on the page, so search hides emptied categories and a sort hides
   the rail. One category keeps the pills in the bar. Pre-orders stay full width above the rail.
+- **Order by voice**: the sticky bar's mic fills the page's carts, all on the buyer's device. Rules in `voice-pipeline.mdc`.
 - The vendor's WhatsApp number reaches a public page only through `buyerWhatsappNumber()`
   (`lib/storefront-order.ts`): `VendorSettings.whatsappNumber`, and only once the vendor opts in
   with `acceptWhatsappOrders` (default `false`; Settings → Online orders). A saved number is not

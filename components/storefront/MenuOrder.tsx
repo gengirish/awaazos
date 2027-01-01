@@ -12,6 +12,7 @@ import { enterItemUrl, itemDetailPath, leaveItemUrl, useCloseOnBack } from "@/co
 import { ItemPhoto } from "@/components/storefront/ItemPhoto";
 import { ShareStoreButton } from "@/components/storefront/ShareStoreButton";
 import { useStoreSearchMatch } from "@/components/storefront/StoreSearch";
+import { useStoreVoiceList } from "@/components/storefront/StoreVoice";
 import {
   CartBar,
   CheckoutSheet,
@@ -325,6 +326,38 @@ export function MenuOrder(props: MenuOrderProps) {
     note: offerCartNoteText(offered),
     onCheckout: () => setOpen(true),
     enabled: true,
+  });
+
+  // "Order by voice" (StoreVoice.tsx) fills this cart; the same ceilings as the steppers.
+  const leftFor = (item: MenuOrderItem, size: StoreSize | null, inCart: number) => Math.max(0, maxFor(item, size) - inCart);
+  useStoreVoiceList({
+    key: "menu",
+    enabled: canPay,
+    list: () => ({
+      label: "Everyday items",
+      items: [...byId.values()].map((item) => ({
+        id: item.id,
+        name: item.name,
+        unit: item.unit,
+        sizes: item.sizes,
+        pricePaise: (size) => {
+          const price = size?.priceInPaise ?? item.priceInPaise;
+          return salePriceFor(offers, item.id, price)?.salePricePaise ?? price;
+        },
+        left: (size) => leftFor(item, size, cart[cartLineKey(item.id, size?.id)] ?? 0),
+      })),
+    }),
+    add: (picks) =>
+      setCart((c) => {
+        const next = { ...c };
+        for (const { itemId, sizeId, qty } of picks) {
+          const key = cartLineKey(itemId, sizeId ?? undefined);
+          const line = resolveKey(key);
+          const fits = line ? Math.min(qty, leftFor(line.item, line.size, next[key] ?? 0)) : 0;
+          if (fits > 0) next[key] = (next[key] ?? 0) + fits;
+        }
+        return next;
+      }),
   });
 
   function onRejected(err: OrderApiError): string {
