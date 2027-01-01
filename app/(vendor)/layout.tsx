@@ -6,6 +6,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { MovedHostNotice } from "@/components/shell/MovedHostNotice";
 import { canonicalHostFrom, isLegacyHost } from "@/lib/canonical-host";
 import { Toaster } from "@/components/ui/sonner";
+import { VoiceCommandButton } from "@/components/voice/VoiceCommandButton";
 
 import { getShellContext } from "./_shell-context";
 
@@ -25,7 +26,7 @@ import { getShellContext } from "./_shell-context";
  * download sonner.
  */
 export default async function VendorLayout({ children }: { children: ReactNode }) {
-  const { vendor, role, storePath, storeKind } = await getShellContext();
+  const { vendor, role, storePath, storeKind, voiceLang } = await getShellContext();
   // Domain move (lib/canonical-host.ts): null until CANONICAL_HOST is set.
   const canonicalHost = canonicalHostFrom(process.env.CANONICAL_HOST);
   const onOldHost = isLegacyHost((await headers()).get("host"), canonicalHost);
@@ -34,6 +35,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
       <AppShell role={role} vendorId={vendor.id} vendorName={vendor.name} storePath={storePath} storeKind={storeKind}>
         {onOldHost && canonicalHost ? <MovedHostNotice canonicalHost={canonicalHost} vendorId={vendor.id} /> : null}
         {children}
+        <VoiceCommandButton voiceLang={voiceLang} storeKind={storeKind} />
       </AppShell>
       <Toaster richColors position="top-center" />
       <OrderVoiceAlerts />

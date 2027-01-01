@@ -41,6 +41,8 @@ export type UseVoiceDictationOptions = {
   onTranscript: (transcript: string, sttSource: SttSource) => Promise<DictationError | void> | DictationError | void;
   /** Hard stop for a single take. Default 30 s. */
   maxMs?: number;
+  /** Keep listening across pauses until stopped (default). false = Web Speech ends the take after one phrase. */
+  continuous?: boolean;
 };
 
 /** Web Speech result list → text. `continuous` sessions append one result per phrase. */
@@ -57,7 +59,12 @@ function joinResults(results: SpeechRecognitionResultList, finalOnly: boolean): 
 
 type ResultEvent = Event & { results: SpeechRecognitionResultList };
 
-export function useVoiceDictation({ voiceLang, onTranscript, maxMs = 30_000 }: UseVoiceDictationOptions) {
+export function useVoiceDictation({
+  voiceLang,
+  onTranscript,
+  maxMs = 30_000,
+  continuous = true,
+}: UseVoiceDictationOptions) {
   const [state, setState] = useState<DictationState>("idle");
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState<DictationError | null>(null);
@@ -158,7 +165,7 @@ export function useVoiceDictation({ voiceLang, onTranscript, maxMs = 30_000 }: U
       rec.lang = voiceLang;
       // A drop is a long sentence with pauses ("…150 rupaye, 15 thepla, pickup…"):
       // keep listening across pauses until the vendor taps stop or maxMs passes.
-      rec.continuous = true;
+      rec.continuous = continuous;
       rec.interimResults = true;
       rec.maxAlternatives = 1;
 
@@ -201,7 +208,7 @@ export function useVoiceDictation({ voiceLang, onTranscript, maxMs = 30_000 }: U
         fail("webspeech_error");
       }
     },
-    [fail, finish, maxMs, stop, voiceLang],
+    [continuous, fail, finish, maxMs, stop, voiceLang],
   );
 
   const startRecorder = useCallback(

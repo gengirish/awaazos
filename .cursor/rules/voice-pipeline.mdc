@@ -1,6 +1,6 @@
 ---
 description: Current voice pipeline (STT cascade, parse-order, voice drop and menu builders), moved from CLAUDE.md
-globs: ["lib/anthropic.ts","lib/sarvam.ts","lib/stt-source.ts","lib/parse-*.ts","lib/circuit-breaker.ts","lib/ai-usage-guard.ts","app/api/ai/**","hooks/useVoice*.ts","components/ai/**","components/pos/**","tests/golden/**","workers/voiceLog.worker.ts"]
+globs: ["lib/anthropic.ts","lib/sarvam.ts","lib/stt-source.ts","lib/parse-*.ts","lib/voice-command*.ts","components/voice/**","lib/circuit-breaker.ts","lib/ai-usage-guard.ts","app/api/ai/**","hooks/useVoice*.ts","components/ai/**","components/pos/**","tests/golden/**","workers/voiceLog.worker.ts"]
 alwaysApply: false
 ---
 
@@ -77,3 +77,16 @@ The UI saves confirmed rows with `POST /api/menu/bulk` (one `$transaction`: pric
 compound `where { id, vendorId }`, foreign ids → `skipped`; creates via `lib/menu-create.ts`, the same
 slug/alias/sortOrder path as `POST /api/menu`). Golden set `tests/golden/parse-menu/`:
 `npm run test:golden:menu:validate` offline, `GOLDEN_PARSE_MENU_LIVE=1 npm run test:golden:menu` live.
+
+**Voice commands** (phase 1, read-only) — the floating "Ask by voice" button in the vendor layout
+(`components/voice/`, hidden on `/pos` and the pre-order form, which have their own mic; the sheet loads on the
+first tap) → `POST /api/ai/command` (CASHIER). It answers a question about the store or names a screen to open and
+**changes nothing**: a request to change something gets "not by voice yet" and a link. `matchKnownPhrase()`
+(`lib/voice-command.ts`) answers whole known phrases with no model call; the rest goes to Claude
+(`lib/voice-command-parse.ts`, forced `run_command`, Haiku → Sonnet only on a throw), which only picks a command from
+the list. Figures come from the loaders their own screens use (`lib/voice-command-server.ts`) and the sentences are
+fixed copy in en / hi / kn, so the model never writes a number. PII: `scrubTranscript()` removes phone numbers, UPI ids
+and the names of buyers on the board before the Claude call (best effort: not across scripts), and the log line
+`voice_command` never has the transcript. Billing: phrases and tapped questions (`{ ask }`, the tap fallback) work in a
+locked store; only the Claude step needs `requireActiveBilling`. Answers are spoken by on-device voices only
+(`lib/voice-reply.ts`). Golden set: `GOLDEN_VOICE_COMMAND_LIVE=1 npm run test:golden:command`.

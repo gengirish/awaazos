@@ -574,10 +574,19 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "notification push sound locked voice speak announce",
   },
   {
+    id: "ask-by-voice",
+    group: "orders",
+    title: "Ask about your orders by voice",
+    steps:
+      "Tap the round mic button at the bottom right and ask, for example, How many orders today, or say Open Orders. You can tap a question instead of speaking. Turn off Read answers aloud there if others can hear. It answers and opens screens; it doesn't change anything.",
+    nav: "orders",
+    keywords: "voice mic speak command hands free sales pending collect aaj kitne order hindi kannada",
+  },
+  {
     id: "voice-language",
     group: "setup",
     title: "Change the language of the mic",
-    steps: "Choose the language your staff speak at the counter.",
+    steps: "Choose the language you and your staff speak to the mic.",
     nav: "settings",
     href: "/settings/voice",
     trail: ["Counter & voice"],
