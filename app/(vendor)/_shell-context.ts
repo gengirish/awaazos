@@ -15,6 +15,8 @@ export type ShellContext = {
   storePath: string | null;
   /** Kitchen or any other store: picks the words for the catalogue (lib/store-vocabulary.ts). */
   storeKind: StoreKind;
+  /** The store's saved mic language (Settings, Counter & voice). */
+  voiceLang: string;
 };
 
 /**
@@ -25,7 +27,7 @@ export type ShellContext = {
  * This is NOT the page's authorisation: each page keeps its own
  * `requireVendorRole(minRole)`. The user and membership reads behind that call
  * are request-cached in lib/rbac.ts, so the layout and the page share them;
- * the only read the shell adds is the one `publishStorefront` column below.
+ * the only read the shell adds is the one settings row below.
  *
  * It is also the setup gate: a store that hasn't finished first-run setup
  * (`Vendor.onboardingDone`) is sent to /onboarding from every page here, so a
@@ -46,7 +48,7 @@ export const getShellContext = cache(async (): Promise<ShellContext> => {
 
   const settings = await prisma.vendorSettings.findUnique({
     where: { vendorId: ctx.vendor.id },
-    select: { publishStorefront: true },
+    select: { publishStorefront: true, voiceLang: true },
   });
   return {
     // "Prankie's Bakery (DEMO)" while it is an internal demo store (lib/demo-store.ts).
@@ -54,5 +56,6 @@ export const getShellContext = cache(async (): Promise<ShellContext> => {
     role: ctx.staff.role,
     storePath: settings?.publishStorefront ? `/s/${encodeURIComponent(ctx.vendor.slug)}` : null,
     storeKind: storeKind(ctx.vendor.stallType),
+    voiceLang: settings?.voiceLang ?? "en-IN",
   };
 });

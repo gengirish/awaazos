@@ -574,10 +574,28 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "notification push sound locked voice speak announce",
   },
   {
+    id: "ask-by-voice",
+    group: "orders",
+    title: "Ask or change things by voice",
+    steps:
+      "Tap the round mic button at the bottom right and ask, for example, How many orders today, or say Open Orders. You can tap a question instead of speaking. Turn off Read answers aloud there if others can hear. You can also say what changed: Order 42 is ready, Order 42 paid, or that an item is sold out or how many are left. An owner or manager can also say Spent 500 on gas, Bought 20 sarees at 450 each, Samosa price 25, 10 percent off everything today, or Stop the weekly plan offer. It shows what it will change, and saves only when you tap yes. Cancelling and refunds stay on their own screens.",
+    nav: "orders",
+    keywords: "voice mic speak command hands free sales pending collect aaj kitne order hindi kannada ready paid delivered sold out stock expense kharcha price bought purchase offer discount",
+  },
+  {
+    id: "hands-free",
+    group: "orders",
+    title: "Hear orders read aloud while you work",
+    steps:
+      "Open Orders, tap To make or To pack, then Hands-free. It reads each order, the soonest first. Say Next, Back, Repeat or Total, or Ready and then Yes to mark a pickup order ready. Say Undo to take that back and Stop to stop listening. Every word has a button too. Say the words in English, or in Hindi if that is your voice language. Your browser keeps listening while it is on, so stop it when you finish. Accepting, payments, deliveries and cancelling stay on the Orders screen.",
+    nav: "orders",
+    keywords: "hands free kitchen cooking packing voice read aloud speak listen next ready mic",
+  },
+  {
     id: "voice-language",
     group: "setup",
     title: "Change the language of the mic",
-    steps: "Choose the language your staff speak at the counter.",
+    steps: "Choose the language you and your staff speak to the mic.",
     nav: "settings",
     href: "/settings/voice",
     trail: ["Counter & voice"],
