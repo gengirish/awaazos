@@ -43,19 +43,35 @@ export function pickReplyVoice<V extends VoiceInfo>(voices: readonly V[], lang: 
   return local.find((v) => tag(v) === want) ?? local.find((v) => tag(v).split("-")[0] === base) ?? null;
 }
 
-export function speakReply(speech: string, lang: string): void {
-  if (!canSpeak()) return;
+/** `onDone` always comes, once: when it was said, couldn't be, or was cut off. */
+export function speakReply(speech: string, lang: string, onDone?: () => void): void {
+  let fallback: number | undefined;
+  let finished = false;
+  const done = () => {
+    if (finished) return;
+    finished = true;
+    window.clearTimeout(fallback);
+    onDone?.();
+  };
+  if (!canSpeak()) return done();
   try {
     const synth = window.speechSynthesis;
     const voice = pickReplyVoice(synth.getVoices(), lang);
-    if (!voice) return;
+    if (!voice) return done();
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(speech);
     utterance.lang = lang;
     if (voice !== "unlisted") utterance.voice = voice;
+    if (onDone) {
+      utterance.onend = done;
+      utterance.onerror = done;
+      // Some phones never report the end of an utterance.
+      fallback = window.setTimeout(done, 4_000 + speech.length * 120);
+    }
     synth.speak(utterance);
   } catch {
     // Speech is a nicety; the answer is on screen.
+    done();
   }
 }
 

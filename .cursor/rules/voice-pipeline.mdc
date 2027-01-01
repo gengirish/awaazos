@@ -1,6 +1,6 @@
 ---
 description: Current voice pipeline (STT cascade, parse-order, voice drop and menu builders), moved from CLAUDE.md
-globs: ["lib/anthropic.ts","lib/sarvam.ts","lib/stt-source.ts","lib/parse-*.ts","lib/voice-command*.ts","components/voice/**","lib/circuit-breaker.ts","lib/ai-usage-guard.ts","app/api/ai/**","hooks/useVoice*.ts","components/ai/**","components/pos/**","tests/golden/**","workers/voiceLog.worker.ts"]
+globs: ["lib/anthropic.ts","lib/sarvam.ts","lib/stt-source.ts","lib/parse-*.ts","lib/voice-command*.ts","components/voice/**","lib/hands-free*.ts","components/drops/orders/HandsFreeDialog.tsx","lib/circuit-breaker.ts","lib/ai-usage-guard.ts","app/api/ai/**","hooks/useVoice*.ts","components/ai/**","components/pos/**","tests/golden/**","workers/voiceLog.worker.ts"]
 alwaysApply: false
 ---
 
@@ -98,3 +98,12 @@ and the names of buyers on the board before the Claude call (best effort: not ac
 `voice_command` never has the transcript. Billing: phrases and tapped questions (`{ ask }`, the tap fallback) work in a
 locked store; only the Claude step needs `requireActiveBilling`. Answers are spoken by on-device voices only
 (`lib/voice-reply.ts`). Golden set: `GOLDEN_VOICE_COMMAND_LIVE=1 npm run test:golden:command`.
+
+**Hands-free mode** (`lib/hands-free.ts`, read its header; `components/drops/orders/HandsFreeDialog.tsx`, lazy): a button on
+the board's To make / To pack tab reads those orders aloud, soonest first, and moves on spoken words (next, back, repeat, ready,
+yes, no, undo, total, stop, "order 42"). A view over the board's rows and `runAction`, not a second board. Words are matched on
+the device against a fixed list, whole phrases only: no model, no route, no transcript, works on every plan and in a locked store.
+**The only spoken "yes" in the app** is for `mark_ready`, on the order on screen, within 20 s of the question, because Undo
+(`unready`) takes it back. Don't add a word that accepts, takes money, hands over, dispatches or cancels. `lib/hands-free-listener.ts`
+keeps Web Speech on (restart after each end, off while it speaks or the page is hidden, off after 20 min without a known word). It listens
+in hi-IN for a Hindi store and en-IN for every other: Kannada sellers say the English words and hear Kannada. Never read out a buyer's name.
