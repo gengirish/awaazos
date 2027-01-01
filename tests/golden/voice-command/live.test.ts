@@ -10,7 +10,9 @@ vi.mock("@/lib/env", () => ({
   env: new Proxy({} as Record<string, string | undefined>, { get: (_t, key: string) => process.env[key] }),
 }));
 
+import type { ExpenseCategory } from "@/lib/expense";
 import { matchSpokenItem } from "@/lib/voice-action";
+import { isPackaging } from "@/lib/voice-entry";
 import { matchKnownPhrase, normalisePhrase, type VoiceCommand } from "@/lib/voice-command";
 import { parseVoiceCommand } from "@/lib/voice-command-parse";
 
@@ -19,6 +21,10 @@ import { parseVoiceCommand } from "@/lib/voice-command-parse";
  * Real calls, costs money: GOLDEN_VOICE_COMMAND_LIVE=1 npm run test:golden:command
  */
 const LIVE = process.env.GOLDEN_VOICE_COMMAND_LIVE === "1";
+
+function spent(amountPaise: number, category: ExpenseCategory, over: { day?: "yesterday"; monthly?: true } = {}): VoiceCommand {
+  return { kind: "expense", amountPaise, category, note: null, day: "today", monthly: false, ...over };
+}
 
 const CASES: [lang: string, transcript: string, expected: VoiceCommand][] = [
   ["en-IN", "hey did we get any orders this morning", { kind: "orders_today" }],
@@ -50,11 +56,43 @@ const CASES: [lang: string, transcript: string, expected: VoiceCommand][] = [
   ["en-IN", "the delivery boy has left with order 15", { kind: "order_step", step: "dispatch", number: 15 }],
   ["kn-IN", "ಆರ್ಡರ್ 8 ರ ದುಡ್ಡು ಬಂತು", { kind: "order_step", step: "mark_paid", number: 8 }],
   ["hi-IN", "order 3 aur 4 dono ready hain", { kind: "not_yet", screen: "orders" }],
-  ["hi-IN", "samosa pachees ka kar do", { kind: "not_yet", screen: "menu" }],
-  ["hi-IN", "समोसा अब तीस का होगा", { kind: "not_yet", screen: "menu" }],
-  ["en-IN", "sell samosa at thirty from now", { kind: "not_yet", screen: "menu" }],
+  // Prices.
+  ["hi-IN", "samosa pachees ka kar do", { kind: "price_change", names: ["samosa"], pricePaise: 2_500 }],
+  ["hi-IN", "समोसा अब तीस का होगा", { kind: "price_change", names: ["samosa"], pricePaise: 3_000 }],
+  ["en-IN", "sell samosa at thirty from now", { kind: "price_change", names: ["samosa"], pricePaise: 3_000 }],
+  ["hi-IN", "samosa ka daam badha ke 25 kar do", { kind: "price_change", names: ["samosa"], pricePaise: 2_500 }],
+  ["hi-IN", "samosa paanch rupaye badha do", { kind: "not_yet", screen: "menu" }],
+  ["en-IN", "make samosa two rupees cheaper", { kind: "not_yet", screen: "menu" }],
+  ["hi-IN", "samosa 20 ka aur vada 25 ka kar do", { kind: "not_yet", screen: "menu" }],
+  // Money spent.
+  ["hi-IN", "gas cylinder pe gyarah sau kharch hua", spent(110_000, "gas_power")],
+  ["hi-IN", "कल पैकिंग के डिब्बे ढाई सौ के लिए", spent(25_000, "packaging", { day: "yesterday" })],
+  ["en-IN", "I paid my helper 600 today", spent(60_000, "staff")],
+  ["kn-IN", "badige eradu savira kotte", spent(200_000, "rent")],
+  ["hi-IN", "dukaan ka kiraya har mahine paanch hazaar hai likh lo", spent(500_000, "rent", { monthly: true })],
+  ["en-IN", "petrol 200 for deliveries", spent(20_000, "delivery")],
+  ["hi-IN", "gas pe 500 aur packaging pe 200 kharch kiye", { kind: "not_yet", screen: "expenses" }],
+  ["en-IN", "how much did I spend on gas this month", { kind: "open", screen: "expenses" }],
+  ["en-IN", "delete the gas expense", { kind: "not_yet", screen: "expenses" }],
+  // Bought.
+  ["hi-IN", "paanch kilo pyaaz chalis rupaye kilo liya", { kind: "bought", names: ["onion"], qty: 5, amountPaise: 4_000, per: "each", note: null, day: "today" }],
+  ["en-IN", "bought carry bags for 120 rupees", spent(12_000, "packaging")],
+  ["hi-IN", "das kurti li ek ka teen sau", { kind: "bought", names: ["kurti"], qty: 10, amountPaise: 30_000, per: "each", note: null, day: "today" }],
+  ["en-IN", "got vegetables for 350 rupees", { kind: "bought", names: ["vegetables"], qty: null, amountPaise: 35_000, per: "all", note: null, day: "today" }],
+  ["hi-IN", "bees saree kharidi nau hazaar mein", { kind: "bought", names: ["saree"], qty: 20, amountPaise: 900_000, per: "all", note: null, day: "today" }],
+  ["kn-IN", "hattu seere tagonde ondakke ainooru rupayi", { kind: "bought", names: ["seere"], qty: 10, amountPaise: 50_000, per: "each", note: null, day: "today" }],
+  // Offers.
+  ["hi-IN", "aaj sab pe das percent off kar do", { kind: "offer_start", percent: 10, names: null, until: "today" }],
+  ["en-IN", "put samosa on twenty percent discount", { kind: "offer_start", percent: 20, names: ["samosa"], until: null }],
+  ["kn-IN", "ivattu ella mele hadinaidu percent off", { kind: "offer_start", percent: 15, names: null, until: "today" }],
+  ["hi-IN", "aaj se samosa pe 10 percent chhoot", { kind: "offer_start", percent: 10, names: ["samosa"], until: null }],
+  ["en-IN", "ten percent off if they buy four or more", { kind: "not_yet", screen: "offers" }],
+  ["en-IN", "fifty rupees off on orders above 500", { kind: "not_yet", screen: "offers" }],
+  ["hi-IN", "weekly plan wala offer band kar do", { kind: "offer_switch", on: false, names: ["weekly plan"] }],
   ["kn-IN", "ಇನ್ನೂ ಹತ್ತು ಸಮೋಸ ಇದೆ", { kind: "item_change", change: { type: "set", qty: 10 }, names: ["samosa"] }],
   ["hi-IN", "abhi bhi 12 samose pade hain", { kind: "item_change", change: { type: "set", qty: 12 }, names: ["samosa"] }],
+  ["hi-IN", "fridge mein saat samose bache pade hain", { kind: "item_change", change: { type: "set", qty: 7 }, names: ["samosa"] }],
+  ["en-IN", "customer wants his 200 rupees back", { kind: "not_yet", screen: "orders" }],
   ["hi-IN", "order number 12 cancel kar do", { kind: "not_yet", screen: "orders" }],
   ["hi-IN", "samosa khatam ho gaye aaj ke liye", { kind: "item_change", change: { type: "sold_out" }, names: ["samosa"] }],
   ["hi-IN", "समोसा फिर से चालू कर दो", { kind: "item_change", change: { type: "on_sale" }, names: ["samosa"] }],
@@ -64,7 +102,7 @@ const CASES: [lang: string, transcript: string, expected: VoiceCommand][] = [
   ["en-IN", "samosa and vada both sold out", { kind: "not_yet", screen: "menu" }],
   ["hi-IN", "samosa aur chai dono band kar do", { kind: "not_yet", screen: "menu" }],
   ["kn-IN", "samosa mugidide", { kind: "item_change", change: { type: "sold_out" }, names: ["samosa"] }],
-  ["kn-IN", "samosa bele ippattu rupayi madi", { kind: "not_yet", screen: "menu" }],
+  ["kn-IN", "samosa bele ippattu rupayi madi", { kind: "price_change", names: ["samosa"], pricePaise: 2_000 }],
   // Figures we don't have: say so rather than answer today's.
   ["en-IN", "what were my sales last month", { kind: "unknown" }],
   ["en-IN", "what is the weather like", { kind: "unknown" }],
@@ -110,6 +148,29 @@ describe.skipIf(!LIVE)("golden voice-command: LIVE", () => {
       expect(command.change).toEqual(expected.change);
       const menu = ["Samosa", "Masala Chai", "Vada Pav"].map((name) => ({ id: name, name, aliases: [] }));
       expect(matchSpokenItem(command.names, menu, normalisePhrase).items.map((i) => i.name)).toEqual(["Samosa"]);
+      return;
+    }
+    // A note is free text, and a name comes back as heard: what it finds in the store is what counts.
+    if (expected.kind === "expense" && command.kind === "expense") {
+      expect({ ...command, note: null }).toEqual(expected);
+      return;
+    }
+    // Boxes read as "bought" still become a packaging expense (lib/voice-entry.ts).
+    if (expected.kind === "expense" && expected.category === "packaging" && command.kind === "bought") {
+      expect(isPackaging(command.names)).toBe(true);
+      expect(command).toMatchObject({ amountPaise: expected.amountPaise, day: expected.day });
+      return;
+    }
+    if (expected.kind === "bought" && command.kind === "bought") {
+      expect({ ...command, names: expected.names, note: null }).toEqual(expected);
+      expect(command.names.length).toBeGreaterThan(0);
+      return;
+    }
+    if ("names" in expected && expected.names && "names" in command && command.names) {
+      expect({ ...command, names: expected.names }).toEqual(expected);
+      const list = ["Samosa", "Masala Chai", "Weekly Plan"].map((name) => ({ id: name, name, aliases: [] }));
+      const wanted = matchSpokenItem(expected.names, list, normalisePhrase).items;
+      expect(matchSpokenItem(command.names, list, normalisePhrase).items).toEqual(wanted);
       return;
     }
     expect(command).toEqual(expected);

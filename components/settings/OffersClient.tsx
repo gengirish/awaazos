@@ -269,6 +269,12 @@ export function OffersClient({ initialOffers, menuItems, drops, canEdit, storeKi
   const router = useRouter();
   const ids = useId();
   const [offers, setOffers] = useState(initialOffers);
+  // A refresh brought newer rows (an offer changed by voice, or by this screen): show those.
+  const [loaded, setLoaded] = useState(initialOffers);
+  if (loaded !== initialOffers) {
+    setLoaded(initialOffers);
+    setOffers(initialOffers);
+  }
   const [pending, startTransition] = useTransition();
 
   // `editing` outlives `open` so the sheet's title holds still while it closes.

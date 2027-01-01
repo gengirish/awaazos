@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   loadVoiceFacts: vi.fn(),
   loadBuyerNames: vi.fn(),
   propose: vi.fn(),
+  proposeEntry: vi.fn(),
   haikuCreate: vi.fn(),
   sonnetCreate: vi.fn(),
   reserve: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("@/lib/voice-command-server", () => ({
   loadBuyerNames: h.loadBuyerNames,
   proposeVoiceAction: h.propose,
 }));
+vi.mock("@/lib/voice-entry-server", () => ({ proposeVoiceEntry: h.proposeEntry }));
 vi.mock("@/lib/ratelimit", () => {
   const limiter = { check: async () => ({ ok: !h.limited }) };
   return {
@@ -93,6 +95,7 @@ beforeEach(() => {
   h.loadVoiceFacts.mockReset().mockResolvedValue({ kind: "orders_today", count: 5, toAccept: 2 });
   h.loadBuyerNames.mockReset().mockResolvedValue(["Priya Sharma"]);
   h.propose.mockReset().mockResolvedValue({ text: PROPOSAL.title, screen: "orders", proposals: [PROPOSAL] });
+  h.proposeEntry.mockReset().mockResolvedValue({ text: "Add an expense of ₹500?", screen: "expenses", proposals: [] });
   h.haikuCreate.mockReset().mockResolvedValue(tool({ command: "change", screen: "orders" }));
   h.sonnetCreate.mockReset().mockResolvedValue(tool({ command: "orders_waiting" }));
   h.reserve.mockReset().mockResolvedValue({ ok: true });
@@ -144,6 +147,19 @@ describe("POST /api/ai/command", () => {
     expect(data).toMatchObject({ kind: "item_change", text: "Mark Samosa sold out?", link: { href: "/menu" } });
     expect(h.propose.mock.calls[0]![3]).toMatchObject({ exactItemOnly: true });
     expect(h.propose.mock.calls[1]![3]).not.toHaveProperty("exactItemOnly");
+  });
+
+  it("passes the role on with an entry, and logs neither the amount nor what it was for", async () => {
+    const { data } = await (await post({ transcript: "spent 500 on gas" })).json();
+    expect(data).toMatchObject({ kind: "expense", text: "Add an expense of ₹500?", link: { href: "/analytics?tab=profit" } });
+    expect(h.proposeEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ role: "OWNER", vendor: expect.objectContaining({ id: "v_1" }) }),
+      expect.objectContaining({ kind: "expense", amountPaise: 50_000 }),
+      "en-IN",
+      expect.objectContaining({ exactNameOnly: true }),
+    );
+    expect(h.haikuCreate).not.toHaveBeenCalled();
+    expect(JSON.stringify(h.info.mock.calls)).not.toMatch(/500|gas|50000/);
   });
 
   it("never logs the transcript", async () => {
