@@ -2,15 +2,29 @@
  * The reads behind voice commands. Each figure comes from the loader its own
  * screen uses, so a spoken answer and the screen don't disagree. Tenant-scoped,
  * read on request, nothing written, no timer.
+ * `proposeVoiceAction` finds what a change is about; saving it is the seller's tap
+ * on the proposal, through the order's or item's own route (lib/voice-action.ts).
  */
 
 import { getIstTodayStart } from "@/lib/billing-period";
 import { dayProducts, istDayOf, shiftDay } from "@/lib/dispatch-day";
 import { loadDispatchDay } from "@/lib/dispatch-day-server";
-import { countByFilter, ordersToPack, type BoardOrder } from "@/lib/drops-board";
+import { effectiveDropStatus } from "@/lib/drops";
+import { countByFilter, isDropFrozen, ordersToPack, type BoardOrder } from "@/lib/drops-board";
 import { loadOrdersBoard, ordersBoardWhere } from "@/lib/drops-board-server";
+import { dropBlocksArchive, ON_MENU } from "@/lib/menu-archive";
+import { withStockLeft } from "@/lib/menu-stock-server";
 import { prisma } from "@/lib/prisma";
-import type { VoiceFacts, VoiceQuestionCommand } from "@/lib/voice-command";
+import {
+  matchSpokenItem,
+  MAX_CHOICES,
+  proposeItemChange,
+  proposeOrderStep,
+  type ReplyLang,
+  type VoiceActionAnswer,
+  type VoiceActionCommand,
+} from "@/lib/voice-action";
+import { normalisePhrase, type VoiceFacts, type VoiceQuestionCommand } from "@/lib/voice-command";
 
 type CountedOrder = Pick<BoardOrder, "createdAt" | "displayState" | "bucket" | "paymentStatus">;
 
@@ -59,6 +73,68 @@ export async function loadVoiceFacts(
     return { kind: "orders_waiting", toAccept: counts.new, toMake: counts.preparing, toHandOver: counts.ready };
   }
   return { kind: "orders_today", count: countPlacedToday(orders, now), toAccept: counts.new };
+}
+
+/**
+ * What a spoken change would do, for the seller to confirm. Reads only.
+ * `exactItemOnly`: the item came from a phrase pattern, so it is trusted only when it
+ * is an item's name or alias; otherwise null (ask Claude).
+ */
+export async function proposeVoiceAction(
+  vendorId: string,
+  command: VoiceActionCommand,
+  lang: ReplyLang,
+  opts: { now?: Date; exactItemOnly?: boolean } = {},
+): Promise<VoiceActionAnswer | null> {
+  const now = opts.now ?? new Date();
+  if (command.kind === "order_step") {
+    const { orders, drops } = await loadOrdersBoard(vendorId, { now });
+    const frozen = new Set(drops.filter((d) => isDropFrozen(d.status)).map((d) => d.id));
+    return proposeOrderStep(command, orders, (dropId) => dropId !== null && frozen.has(dropId), lang);
+  }
+
+  const rows = await prisma.menuItem.findMany({
+    where: { vendorId, ...ON_MENU },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      aliases: true,
+      isAvailable: true,
+      stockQty: true,
+      stockCountedAt: true,
+      lowStockAt: true,
+      _count: { select: { variants: true } },
+    },
+  });
+  const match = matchSpokenItem(command.names, rows, normalisePhrase);
+  if (opts.exactItemOnly && !match.exact) return null;
+  const found = match.items.slice(0, MAX_CHOICES);
+  const ids = found.map((i) => i.id);
+  const [stocked, drops] = await Promise.all([
+    withStockLeft(prisma, vendorId, found, now),
+    command.change.type === "sold_out" && ids.length > 0
+      ? prisma.drop.findMany({
+          where: { vendorId, status: "OPEN", closesAt: { gt: now }, items: { some: { menuItemId: { in: ids } } } },
+          select: { status: true, opensAt: true, closesAt: true, items: { select: { menuItemId: true } } },
+        })
+      : [],
+  ]);
+  const inDrop = new Set(
+    drops.filter((d) => dropBlocksArchive(effectiveDropStatus(d, now))).flatMap((d) => d.items.map((i) => i.menuItemId)),
+  );
+  return proposeItemChange(
+    command.change,
+    stocked.map((i) => ({
+      id: i.id,
+      name: i.name,
+      isAvailable: i.isAvailable,
+      hasSizes: i._count.variants > 0,
+      stockLeft: i.stockLeft,
+      inOpenDrop: inDrop.has(i.id),
+    })),
+    lang,
+  );
 }
 
 /** Names on the board now, only to take them out of a transcript (`scrubTranscript`). Never returned or logged. */

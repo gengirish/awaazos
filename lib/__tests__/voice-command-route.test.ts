@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   apiKey: "test-key" as string | null,
   loadVoiceFacts: vi.fn(),
   loadBuyerNames: vi.fn(),
+  propose: vi.fn(),
   haikuCreate: vi.fn(),
   sonnetCreate: vi.fn(),
   reserve: vi.fn(),
@@ -49,7 +50,11 @@ vi.mock("@/lib/rbac", () => {
     },
   };
 });
-vi.mock("@/lib/voice-command-server", () => ({ loadVoiceFacts: h.loadVoiceFacts, loadBuyerNames: h.loadBuyerNames }));
+vi.mock("@/lib/voice-command-server", () => ({
+  loadVoiceFacts: h.loadVoiceFacts,
+  loadBuyerNames: h.loadBuyerNames,
+  proposeVoiceAction: h.propose,
+}));
 vi.mock("@/lib/ratelimit", () => {
   const limiter = { check: async () => ({ ok: !h.limited }) };
   return {
@@ -71,6 +76,13 @@ import { POST } from "@/app/api/ai/command/route";
 function post(body: unknown) {
   return POST(new NextRequest("http://localhost/api/ai/command", { method: "POST", body: JSON.stringify(body) }));
 }
+const PROPOSAL = {
+  title: "Mark order 42 ready?",
+  details: ["AWZ-20270101-0042 · Priya · ₹300"],
+  label: "Yes, mark ready",
+  done: "Done. Order 42 is updated.",
+  action: { type: "order", orderId: "o1", dropId: null, step: "mark_ready" },
+};
 const tool = (input: unknown) => ({ content: [{ type: "tool_use", id: "t", name: "run_command", input }] });
 
 beforeEach(() => {
@@ -80,6 +92,7 @@ beforeEach(() => {
   h.apiKey = "test-key";
   h.loadVoiceFacts.mockReset().mockResolvedValue({ kind: "orders_today", count: 5, toAccept: 2 });
   h.loadBuyerNames.mockReset().mockResolvedValue(["Priya Sharma"]);
+  h.propose.mockReset().mockResolvedValue({ text: PROPOSAL.title, screen: "orders", proposals: [PROPOSAL] });
   h.haikuCreate.mockReset().mockResolvedValue(tool({ command: "change", screen: "orders" }));
   h.sonnetCreate.mockReset().mockResolvedValue(tool({ command: "orders_waiting" }));
   h.reserve.mockReset().mockResolvedValue({ ok: true });
@@ -105,6 +118,32 @@ describe("POST /api/ai/command", () => {
     expect(data).toMatchObject({ kind: "not_yet", go: false, link: { href: "/orders" }, lang: "hi-IN" });
     expect(JSON.stringify(h.haikuCreate.mock.calls)).not.toContain("Priya");
     expect(h.loadVoiceFacts).not.toHaveBeenCalled();
+  });
+
+  it("answers a spoken change with a proposal to confirm, with no model call for a known phrase", async () => {
+    h.locked = true; // finishing an order is never behind billing
+    const { data } = await (await post({ transcript: "order 42 is ready" })).json();
+    expect(data).toMatchObject({
+      kind: "order_step",
+      text: "Mark order 42 ready?",
+      speech: "Mark order 42 ready? Tap yes to confirm.",
+      go: false,
+      proposals: [PROPOSAL],
+    });
+    expect(h.propose).toHaveBeenCalledTimes(1);
+    expect(h.propose).toHaveBeenCalledWith("v_1", { kind: "order_step", step: "mark_ready", number: 42 }, "en-IN", expect.anything());
+    expect(h.haikuCreate).not.toHaveBeenCalled();
+    expect(JSON.stringify(h.info.mock.calls)).not.toMatch(/priya|42|o1/i);
+  });
+
+  it("asks Claude when a phrase names something that isn't exactly an item", async () => {
+    const answer = { text: "Mark Samosa sold out?", screen: "menu", proposals: [] };
+    h.propose.mockResolvedValueOnce(null).mockResolvedValueOnce(answer);
+    h.haikuCreate.mockResolvedValue(tool({ command: "item_sold_out", item: "samose", item_latin: "samose" }));
+    const { data } = await (await post({ transcript: "samose khatam" })).json();
+    expect(data).toMatchObject({ kind: "item_change", text: "Mark Samosa sold out?", link: { href: "/menu" } });
+    expect(h.propose.mock.calls[0]![3]).toMatchObject({ exactItemOnly: true });
+    expect(h.propose.mock.calls[1]![3]).not.toHaveProperty("exactItemOnly");
   });
 
   it("never logs the transcript", async () => {

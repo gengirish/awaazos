@@ -1,7 +1,8 @@
 /**
- * Voice commands, phase 1: ask a question or open a screen from anywhere in the
- * seller's app. Read-only by design: nothing here (or in the route that uses it)
- * changes an order, an item or money.
+ * Voice commands: ask a question, open a screen, or change an order or an item
+ * from anywhere in the seller's app. Nothing here (or in the route that uses it)
+ * writes anything: a change comes back as a proposal the seller taps to confirm
+ * (rules in lib/voice-action.ts).
  *
  * This module is pure and client-safe: the list of commands, the phrase matcher
  * and the sentences that come back. The Claude step is lib/voice-command-parse.ts,
@@ -9,8 +10,8 @@
  *
  * Phrase matcher first, Claude second. The common phrases ("how many orders
  * today", "ऑर्डर खोलो") are answered without a model call: faster, free, and the
- * transcript goes no further. It only ever matches a WHOLE phrase, so "mark
- * order 42 paid" can't be mistaken for "orders"; anything else goes to Claude.
+ * transcript goes no further. It only ever matches a WHOLE phrase, so "cancel
+ * today's orders" can't be mistaken for "orders"; anything else goes to Claude.
  */
 
 import type { StaffRole } from "@prisma/client";
@@ -18,6 +19,14 @@ import type { StaffRole } from "@prisma/client";
 import { appNavItemsForRole, type AppNavId } from "@/lib/app-nav";
 import { formatINRCompact } from "@/lib/currency";
 import { vocabularyForKind, type StoreKind } from "@/lib/store-vocabulary";
+import {
+  matchActionPhrase,
+  type ReplyLang,
+  type Say,
+  type VoiceActionAnswer,
+  type VoiceActionCommand,
+  type VoiceProposal,
+} from "@/lib/voice-action";
 
 // ─── Commands ────────────────────────────────────────────────────────────────
 
@@ -50,11 +59,11 @@ export type VoiceQuestionCommand =
 
 export type VoicePlainCommand =
   | { kind: "open"; screen: VoiceScreen }
-  /** Understood, but it would change something: not by voice yet. `screen` is where to do it by hand. */
+  /** Understood, but it would change something we don't change by voice. `screen` is where to do it by hand. */
   | { kind: "not_yet"; screen: VoiceScreen | null }
   | { kind: "unknown" };
 
-export type VoiceCommand = VoiceQuestionCommand | VoicePlainCommand;
+export type VoiceCommand = VoiceQuestionCommand | VoicePlainCommand | VoiceActionCommand;
 
 /** What POST /api/ai/command answers with. */
 export type VoiceCommandReply = {
@@ -68,10 +77,16 @@ export type VoiceCommandReply = {
   link: { href: string; label: string } | null;
   /** Go to `link` straight away: the seller asked to open it. */
   go: boolean;
+  /** A change to confirm (one), or to pick from first (several). Nothing is saved until the seller taps. */
+  proposals: VoiceProposal[];
 };
 
 export function isPlainCommand(c: VoiceCommand): c is VoicePlainCommand {
   return c.kind === "open" || c.kind === "not_yet" || c.kind === "unknown";
+}
+
+export function isActionCommand(c: VoiceCommand): c is VoiceActionCommand {
+  return c.kind === "order_step" || c.kind === "item_change";
 }
 
 // ─── Screens ─────────────────────────────────────────────────────────────────
@@ -237,13 +252,10 @@ export function matchKnownPhrase(transcript: string): VoiceCommand | null {
   if (question) return question;
   const target = OPEN_BEFORE.exec(phrase)?.[1] ?? OPEN_AFTER.exec(phrase)?.[1] ?? phrase;
   const screen = SCREEN_BY_WORDS.get(target);
-  return screen ? { kind: "open", screen } : null;
+  return screen ? { kind: "open", screen } : matchActionPhrase(phrase);
 }
 
 // ─── Replies ─────────────────────────────────────────────────────────────────
-
-/** Languages the answers are written in. Any other voice language is answered in English. */
-export type ReplyLang = "en-IN" | "hi-IN" | "kn-IN";
 
 export function replyLang(voiceLang: string | null | undefined): ReplyLang {
   return voiceLang === "hi-IN" || voiceLang === "kn-IN" ? voiceLang : "en-IN";
@@ -266,8 +278,6 @@ const RUPEES: Record<ReplyLang, string> = { "en-IN": "rupees", "hi-IN": "रु�
 export function rupeesToSpeech(text: string, lang: ReplyLang): string {
   return text.replace(/₹\s?(\d[\d,]*(?:\.\d+)?)/g, (_m, n: string) => `${n} ${RUPEES[lang]}`);
 }
-
-type Say = Record<ReplyLang, string>;
 
 function factsText(f: VoiceFacts, kind: StoreKind): Say {
   const food = kind === "food";
@@ -370,7 +380,33 @@ export function factsReply(f: VoiceFacts, voiceLang: string, role: StaffRole, ki
   } else {
     link = voiceScreenLink(f.kind === "sales_today" ? "transactions" : "orders", role, kind);
   }
-  return { kind: f.kind, text, speech: rupeesToSpeech(text, lang), lang, link, go: false };
+  return { kind: f.kind, text, speech: rupeesToSpeech(text, lang), lang, link, go: false, proposals: [] };
+}
+
+const TAP_TO_CONFIRM: Say = {
+  "en-IN": "Tap yes to confirm.",
+  "hi-IN": "पक्का करने के लिए हाँ वाला बटन दबाएँ।",
+  "kn-IN": "ಖಚಿತಪಡಿಸಲು ಹೌದು ಬಟನ್ ಒತ್ತಿ.",
+};
+
+/** A change to confirm, or why there is none. The link is the screen to do it on by hand. */
+export function actionReply(
+  kind: VoiceActionCommand["kind"],
+  answer: VoiceActionAnswer,
+  lang: ReplyLang,
+  role: StaffRole,
+  store: StoreKind,
+): VoiceCommandReply {
+  const speech = rupeesToSpeech(answer.text, lang);
+  return {
+    kind,
+    text: answer.text,
+    speech: answer.proposals.length === 1 ? `${speech} ${TAP_TO_CONFIRM[lang]}` : speech,
+    lang,
+    link: voiceScreenLink(answer.screen, role, store),
+    go: false,
+    proposals: answer.proposals,
+  };
 }
 
 /** Replies that need no figures: open a screen, not by voice yet, not understood. */
@@ -388,6 +424,7 @@ export function plainReply(
     lang,
     link,
     go,
+    proposals: [],
   });
 
   switch (command.kind) {
@@ -416,9 +453,9 @@ export function plainReply(
     case "not_yet":
       return reply(
         {
-          "en-IN": "I can't change things by voice from here yet. Please do it on the screen.",
-          "hi-IN": "अभी यहाँ से बोलकर बदलाव नहीं हो सकता। स्क्रीन पर करें।",
-          "kn-IN": "ಇಲ್ಲಿಂದ ಮಾತಿನಲ್ಲಿ ಬದಲಾವಣೆ ಇನ್ನೂ ಆಗುವುದಿಲ್ಲ. ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ ಮಾಡಿ.",
+          "en-IN": "I can't change that by voice yet. Please do it on the screen.",
+          "hi-IN": "यह बदलाव अभी बोलकर नहीं हो सकता। स्क्रीन पर करें।",
+          "kn-IN": "ಈ ಬದಲಾವಣೆ ಮಾತಿನಲ್ಲಿ ಇನ್ನೂ ಆಗುವುದಿಲ್ಲ. ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ ಮಾಡಿ.",
         },
         command.screen ? voiceScreenLink(command.screen, role, kind) : null,
       );
@@ -459,5 +496,17 @@ export function examplePhrase(voiceLang: string): string {
       return "ಇವತ್ತು ಎಷ್ಟು ಆರ್ಡರ್ ಬಂದಿದೆ";
     default:
       return "How many orders today";
+  }
+}
+
+/** A change to say, in the mic's language. */
+export function exampleChange(voiceLang: string): string {
+  switch (replyLang(voiceLang)) {
+    case "hi-IN":
+      return "ऑर्डर 42 रेडी है";
+    case "kn-IN":
+      return "ಆರ್ಡರ್ 42 ರೆಡಿ ಇದೆ";
+    default:
+      return "Order 42 is ready";
   }
 }

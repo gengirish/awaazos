@@ -79,13 +79,17 @@ compound `where { id, vendorId }`, foreign ids → `skipped`; creates via `lib/m
 slug/alias/sortOrder path as `POST /api/menu`). Golden set `tests/golden/parse-menu/`:
 `npm run test:golden:menu:validate` offline, `GOLDEN_PARSE_MENU_LIVE=1 npm run test:golden:menu` live.
 
-**Voice commands** (phase 1, read-only) — the floating "Ask by voice" button in the vendor layout
+**Voice commands** — the floating "Ask by voice" button in the vendor layout
 (`components/voice/`, hidden on `/pos` and the pre-order form, which have their own mic; the sheet loads on the
-first tap) → `POST /api/ai/command` (CASHIER). It answers a question about the store or names a screen to open and
-**changes nothing**: a request to change something gets "not by voice yet" and a link. `matchKnownPhrase()`
+first tap) → `POST /api/ai/command` (CASHIER). It answers a question about the store, names a screen to open, or **proposes** a
+change, and **writes nothing** itself. Changes (`lib/voice-action.ts`, read its header): one order a step forward (accept,
+ready, out for delivery, handed over, paid) or one item (sold out, back on sale, stock set / add / remove). The server finds
+the order (end of the bill number; numbers restart daily, so several can match) or the item, and the seller's tap on "Yes, …"
+calls the screen's own route, which checks everything again. Never a spoken yes, never cancel / refund / undo / price (those get
+"not by voice yet" and a link). `guardPriceTalk` stops a price becoming a stock count whatever the model says. `matchKnownPhrase()`
 (`lib/voice-command.ts`) answers whole known phrases with no model call; the rest goes to Claude
 (`lib/voice-command-parse.ts`, forced `run_command`, Haiku → Sonnet only on a throw), which only picks a command from
-the list. Figures come from the loaders their own screens use (`lib/voice-command-server.ts`) and the sentences are
+the list and repeats the number, item and quantity it heard. Figures come from the loaders their own screens use (`lib/voice-command-server.ts`) and the sentences are
 fixed copy in en / hi / kn, so the model never writes a number. PII: `scrubTranscript()` removes phone numbers, UPI ids
 and the names of buyers on the board before the Claude call (best effort: not across scripts), and the log line
 `voice_command` never has the transcript. Billing: phrases and tapped questions (`{ ask }`, the tap fallback) work in a

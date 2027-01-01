@@ -15,7 +15,7 @@ import {
   VOICE_QUESTIONS,
   VOICE_SCREENS,
 } from "@/lib/voice-command";
-import { scrubTranscript, toVoiceCommand } from "@/lib/voice-command-parse";
+import { guardPriceTalk, scrubTranscript, toVoiceCommand } from "@/lib/voice-command-parse";
 import { pickReplyVoice } from "@/lib/voice-reply";
 
 describe("matchKnownPhrase", () => {
@@ -39,7 +39,7 @@ describe("matchKnownPhrase", () => {
 
   // The matcher must never answer a request to change something as if it were a question.
   it.each([
-    "mark order 42 paid",
+    "cancel order 42",
     "cancel today's orders",
     "add samosa 20 rupees to the menu",
     "how many orders yesterday",
@@ -126,6 +126,46 @@ describe("toVoiceCommand", () => {
     expect(toVoiceCommand({ command: "change", screen: "orders" })).toEqual({ kind: "not_yet", screen: "orders" });
     expect(toVoiceCommand({ command: "to_prepare" })).toEqual({ kind: "to_prepare", day: "today" });
     expect(() => toVoiceCommand({ command: "delete_everything" })).toThrow();
+  });
+
+  it("maps a change, and hands back one it can't complete", () => {
+    expect(toVoiceCommand({ command: "order_step", step: "ready", order_number: 42 })).toEqual({
+      kind: "order_step",
+      step: "mark_ready",
+      number: 42,
+    });
+    expect(toVoiceCommand({ command: "order_step", step: "paid", order_number: -1 })).toMatchObject({ step: "mark_paid", number: null });
+    expect(toVoiceCommand({ command: "order_step", step: "cancelled" })).toEqual({ kind: "not_yet", screen: "orders" });
+    expect(toVoiceCommand({ command: "stock_add", item: "समोसा", item_latin: "samosa", quantity: 10 })).toEqual({
+      kind: "item_change",
+      change: { type: "add", qty: 10 },
+      names: ["समोसा", "samosa"],
+    });
+    expect(toVoiceCommand({ command: "stock_set", item: "samosa", quantity: 0 })).toMatchObject({ change: { type: "set", qty: 0 } });
+    for (const input of [
+      { command: "stock_add", item: "samosa" },
+      { command: "stock_add", item: "samosa", quantity: 0 },
+      { command: "stock_set", item: "samosa", quantity: 1e9 },
+      { command: "item_sold_out" },
+    ]) {
+      expect(toVoiceCommand(input)).toEqual({ kind: "not_yet", screen: "menu" });
+    }
+  });
+});
+
+describe("guardPriceTalk", () => {
+  const set = { kind: "item_change", change: { type: "set", qty: 20 }, names: ["samosa"] } as const;
+  it("never lets a price become a stock count", () => {
+    for (const t of ["samosa bele ippattu rupayi madi", "samosa ₹20", "समोसा का दाम 20 करो", "ಸಮೋಸ ಬೆಲೆ 20 ಮಾಡಿ", "make samosa 20 rupees", "samosa pachees ka kar do"]) {
+      expect(guardPriceTalk(set, t), t).toEqual({ kind: "not_yet", screen: "menu" });
+    }
+  });
+  it("leaves stock, sold out and orders alone", () => {
+    for (const t of ["20 samosa left", "samosa 20 bache hain", "rajma curry 20 left", "samosa ka stock 20 kar do"]) expect(guardPriceTalk(set, t), t).toBe(set);
+    const sold = { kind: "item_change", change: { type: "sold_out" }, names: ["x"] } as const;
+    expect(guardPriceTalk(sold, "20 rupees wala samosa khatam")).toBe(sold);
+    const paid = { kind: "order_step", step: "mark_paid", number: 4 } as const;
+    expect(guardPriceTalk(paid, "order 4 ke 300 rupaye mil gaye")).toBe(paid);
   });
 });
 
