@@ -5,3 +5,5 @@
 0eb7509141958a8b8d0ed9c2e972a18499772359:lib/__tests__/demo-stores.db.test.ts:generic-api-key:529
 0eb7509141958a8b8d0ed9c2e972a18499772359:lib/__tests__/demo-stores.db.test.ts:generic-api-key:536
 0eb7509141958a8b8d0ed9c2e972a18499772359:lib/__tests__/demo-stores.db.test.ts:generic-api-key:547
+# False positive: the name of a browser storage setting ("Read answers aloud"), not a credential.
+b75aca205188691ae0d5be25a79559784d0929ca:lib/voice-reply.ts:generic-api-key:12

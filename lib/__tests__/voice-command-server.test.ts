@@ -11,7 +11,7 @@ type Row = Pick<BoardOrder, "createdAt" | "displayState" | "bucket" | "paymentSt
 const NOW = new Date("2026-12-31T19:30:00.000Z");
 const order = (over: Partial<Row>): Row => ({
   createdAt: "2026-12-31T19:00:00.000Z",
-  displayState: "CONFIRMED",
+  displayState: "PAY_ON_DELIVERY",
   bucket: "preparing",
   paymentStatus: "PENDING",
   totalPaise: 10_000,
