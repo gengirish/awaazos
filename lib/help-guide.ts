@@ -576,11 +576,11 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     id: "ask-by-voice",
     group: "orders",
-    title: "Ask about your orders by voice",
+    title: "Ask or change things by voice",
     steps:
-      "Tap the round mic button at the bottom right and ask, for example, How many orders today, or say Open Orders. You can tap a question instead of speaking. Turn off Read answers aloud there if others can hear. It answers and opens screens; it doesn't change anything.",
+      "Tap the round mic button at the bottom right and ask, for example, How many orders today, or say Open Orders. You can tap a question instead of speaking. Turn off Read answers aloud there if others can hear. You can also say what changed: Order 42 is ready, Order 42 paid, or that an item is sold out or how many are left. It shows what it will change, and saves only when you tap yes. Cancelling, refunds and prices stay on their own screens.",
     nav: "orders",
-    keywords: "voice mic speak command hands free sales pending collect aaj kitne order hindi kannada",
+    keywords: "voice mic speak command hands free sales pending collect aaj kitne order hindi kannada ready paid delivered sold out stock",
   },
   {
     id: "voice-language",

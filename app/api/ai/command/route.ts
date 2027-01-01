@@ -7,17 +7,21 @@ import { logger } from "@/lib/logger";
 import { getAiLimiterForPlan, tooManyRequests } from "@/lib/ratelimit";
 import { AuthError, requireActiveBilling, requireVendorRole } from "@/lib/rbac";
 import { storeKind } from "@/lib/store-vocabulary";
+import type { VoiceActionAnswer } from "@/lib/voice-action";
 import {
+  actionReply,
   factsReply,
+  isActionCommand,
   isPlainCommand,
   matchKnownPhrase,
   plainReply,
   replyLang,
   VOICE_QUESTIONS,
   type VoiceCommand,
+  type VoiceCommandReply,
 } from "@/lib/voice-command";
 import { parseVoiceCommand, scrubTranscript } from "@/lib/voice-command-parse";
-import { loadBuyerNames, loadVoiceFacts } from "@/lib/voice-command-server";
+import { loadBuyerNames, loadVoiceFacts, proposeVoiceAction } from "@/lib/voice-command-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,18 +34,21 @@ const bodySchema = z.union([
 ]);
 
 /** Prompt + tool + answer, rounded up; there is no menu in the prompt. */
-const ESTIMATED_TOKENS = 1_500;
+const ESTIMATED_TOKENS = 2_500;
 
 /**
  * POST /api/ai/command — `{ transcript, lang }` or `{ ask, lang }` →
- * `{ data: VoiceCommandReply }`. Read-only: it answers a question about this
- * store or names a screen to open, and changes nothing (lib/voice-command.ts).
+ * `{ data: VoiceCommandReply }`. It writes nothing: it answers a question about
+ * this store, names a screen to open, or proposes a change to one order or item,
+ * which the seller's tap then saves through that order's or item's own route
+ * (lib/voice-command.ts, lib/voice-action.ts).
  *
  * Billing: a known phrase and a tapped question are plain reads, so they work in
  * a locked store. Only the Claude step spends on AI, so only it needs active
  * billing and the token cap.
  *
- * The log line has the command and how it was understood, never the transcript.
+ * The log line has the command and how it was understood, never the transcript
+ * nor the item or order it was about.
  */
 export async function POST(req: NextRequest) {
   const startedAt = new Date();
@@ -55,14 +62,21 @@ export async function POST(req: NextRequest) {
     if (!sustained.ok) return tooManyRequests(sustained, "ai");
 
     const body = bodySchema.parse(await req.json());
+    const answerLang = replyLang(body.lang);
 
+    let action: VoiceActionAnswer | null = null;
     let command: VoiceCommand;
     let via: "tap" | "phrase" | "haiku" | "sonnet";
     if ("ask" in body) {
       command = body.ask === "to_prepare" ? { kind: "to_prepare", day: "today" } : { kind: body.ask };
       via = "tap";
     } else {
-      const known = matchKnownPhrase(body.transcript);
+      let known = matchKnownPhrase(body.transcript);
+      if (known && isActionCommand(known)) {
+        // "X is sold out" is only a guess at the item until X is an item's own name.
+        action = await proposeVoiceAction(ctx.vendor.id, known, answerLang, { now: startedAt, exactItemOnly: true });
+        if (!action) known = null;
+      }
       if (known) {
         command = known;
         via = "phrase";
@@ -94,9 +108,16 @@ export async function POST(req: NextRequest) {
 
     const role = ctx.staff.role;
     const kind = storeKind(ctx.vendor.stallType);
-    const reply = isPlainCommand(command)
-      ? plainReply(command, body.lang, role, kind)
-      : factsReply(await loadVoiceFacts(ctx.vendor.id, command, startedAt), body.lang, role, kind);
+    let reply: VoiceCommandReply;
+    if (isPlainCommand(command)) {
+      reply = plainReply(command, body.lang, role, kind);
+    } else if (isActionCommand(command)) {
+      action ??= await proposeVoiceAction(ctx.vendor.id, command, answerLang, { now: startedAt });
+      if (!action) throw new Error("no answer for a voice change");
+      reply = actionReply(command.kind, action, answerLang, role, kind);
+    } else {
+      reply = factsReply(await loadVoiceFacts(ctx.vendor.id, command, startedAt), body.lang, role, kind);
+    }
 
     logger.info(
       {
@@ -104,8 +125,10 @@ export async function POST(req: NextRequest) {
         vendorId: ctx.vendor.id,
         command: command.kind,
         screen: "screen" in command ? command.screen : undefined,
+        change: command.kind === "order_step" ? command.step : command.kind === "item_change" ? command.change.type : undefined,
+        proposals: action?.proposals.length,
         via,
-        lang: replyLang(body.lang),
+        lang: answerLang,
         ms: Date.now() - startedAt.getTime(),
       },
       "voice command",

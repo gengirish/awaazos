@@ -17,9 +17,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useOnline } from "@/hooks/useOnline";
 import { useVoiceDictation, type DictationError } from "@/hooks/useVoiceDictation";
+import { MENU_CHANGED_EVENT } from "@/lib/menu-events";
+import { PUSH_ARRIVED_EVENT, type PushArrivedDetail } from "@/lib/order-voice";
 import type { StoreKind } from "@/lib/store-vocabulary";
 import { cn } from "@/lib/utils";
+import { voiceActionRequest, type VoiceAction, type VoiceProposal } from "@/lib/voice-action";
 import {
+  exampleChange,
   examplePhrase,
   questionLabel,
   VOICE_QUESTIONS,
@@ -81,9 +85,50 @@ async function postCommand(body: { transcript: string } | { ask: VoiceQuestion }
   return { error: "command_failed" };
 }
 
+type Saved = "saved" | "refused" | "unsure";
+
 /**
- * Ask a question or open a screen by voice. Opening the sheet starts listening,
- * so it is one tap and speak. Every question is a button too (the tap fallback).
+ * Save a change the seller confirmed, through the order's or item's own route.
+ * `unsure`: no clear answer came back, so it may have been saved. It is never sent
+ * again from here: a second "add 10" would add 20.
+ */
+async function saveAction(action: VoiceAction): Promise<Saved> {
+  const { url, method, body } = voiceActionRequest(action);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return "unsure";
+  }
+  if (res.status >= 500) return "unsure";
+  return res.ok ? "saved" : "refused";
+}
+
+/** An open Orders or Menu screen reads its rows again, as it does after its own changes. */
+function refreshOpenScreen(action: VoiceAction) {
+  if (action.type === "order") {
+    const detail: PushArrivedDetail = { kind: "order", announced: true };
+    window.dispatchEvent(new CustomEvent(PUSH_ARRIVED_EVENT, { detail }));
+  } else {
+    window.dispatchEvent(new Event(MENU_CHANGED_EVENT));
+  }
+}
+
+const SAVE_PROBLEM: Record<Exclude<Saved, "saved">, string> = {
+  refused: "Not saved. It may have changed since. Check it on the screen.",
+  unsure: "We couldn't tell if that was saved. Check it on the screen before trying again.",
+};
+
+/**
+ * Ask a question, open a screen or change an order or item by voice. Opening the
+ * sheet starts listening, so it is one tap and speak. Every question is a button
+ * too (the tap fallback); changes have theirs on the Orders and Menu screens. A
+ * change is saved only by tapping its button here (lib/voice-action.ts rule 1).
  */
 export function VoiceCommandSheet({ open, onOpenChange, ...rest }: VoiceCommandSheetProps) {
   return (
@@ -92,7 +137,8 @@ export function VoiceCommandSheet({ open, onOpenChange, ...rest }: VoiceCommandS
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Ask by voice</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Ask about your orders, or say a screen to open. Please don&apos;t say customers&apos; names.
+            Ask about your orders, or say what changed. You check every change before it is saved. Please don&apos;t say
+            customers&apos; names.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         {/* Unmounts with the dialog, which releases the mic. */}
@@ -114,6 +160,10 @@ function VoiceCommandPanel({
   const [reply, setReply] = useState<VoiceCommandReply | null>(null);
   const [asking, setAsking] = useState<VoiceQuestion | null>(null);
   const [askError, setAskError] = useState<DictationError | null>(null);
+  /** The change waiting for a yes: the only one proposed, or the one picked. */
+  const [pending, setPending] = useState<VoiceProposal | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [outcome, setOutcome] = useState<{ result: Saved; done: string } | null>(null);
   /** Leaving for a screen: "Opening Orders" should finish; any other close stops the voice. */
   const leaving = useRef(false);
   const mounted = useRef(true);
@@ -121,6 +171,8 @@ function VoiceCommandPanel({
   const show = useCallback(
     (r: VoiceCommandReply) => {
       setReply(r);
+      setPending(r.proposals.length === 1 ? r.proposals[0]! : null);
+      setOutcome(null);
       if (readVoiceReplyPref()) speakReply(r.speech, r.lang);
       if (r.go && r.link) {
         leaving.current = true;
@@ -161,7 +213,7 @@ function VoiceCommandPanel({
   }, []);
 
   const listening = state === "listening";
-  const busy = state === "transcribing" || state === "parsing" || asking !== null;
+  const busy = state === "transcribing" || state === "parsing" || asking !== null || saving;
   const error = askError ?? (state === "error" ? dictation.error : null);
 
   function toggleMic() {
@@ -170,17 +222,35 @@ function VoiceCommandPanel({
       return;
     }
     if (busy || !online) return;
+    clearAnswer();
+    start();
+  }
+
+  function clearAnswer() {
     stopSpeaking();
     setReply(null);
+    setPending(null);
+    setOutcome(null);
     setAskError(null);
-    start();
+  }
+
+  async function confirmChange(proposal: VoiceProposal) {
+    if (saving) return;
+    stopSpeaking();
+    setSaving(true);
+    const result = await saveAction(proposal.action);
+    // Even if the sheet was closed meanwhile: the screen under it shows the old row.
+    if (result !== "refused") refreshOpenScreen(proposal.action);
+    if (!mounted.current) return;
+    setSaving(false);
+    setPending(null);
+    setOutcome({ result, done: proposal.done });
+    if (result === "saved" && reply && readVoiceReplyPref()) speakReply(proposal.done, reply.lang);
   }
 
   async function ask(question: VoiceQuestion) {
     reset();
-    stopSpeaking();
-    setReply(null);
-    setAskError(null);
+    clearAnswer();
     setAsking(question);
     const result = await postCommand({ ask: question }, voiceLang);
     if (!mounted.current) return;
@@ -199,11 +269,15 @@ function VoiceCommandPanel({
     ? "Voice needs internet. Check your connection."
     : listening
       ? "Listening…"
-      : busy
-        ? "Checking…"
-        : reply
-          ? "Tap the mic to ask again."
-          : "Tap the mic and speak.";
+      : saving
+        ? "Saving…"
+        : busy
+          ? "Checking…"
+          : pending
+            ? "Check it, then tap yes."
+            : reply
+              ? "Tap the mic to speak again."
+              : "Tap the mic and speak.";
 
   return (
     <ResponsiveDialogBody className="space-y-4" aria-busy={busy}>
@@ -241,7 +315,8 @@ function VoiceCommandPanel({
               <span lang={voiceLang}>&ldquo;{transcript}&rdquo;</span>
             ) : (
               <>
-                {voiceLangLabel(voiceLang)}. For example: <span lang={voiceLang}>&ldquo;{examplePhrase(voiceLang)}&rdquo;</span>
+                {voiceLangLabel(voiceLang)}. For example: <span lang={voiceLang}>&ldquo;{examplePhrase(voiceLang)}&rdquo;</span> or{" "}
+                <span lang={voiceLang}>&ldquo;{exampleChange(voiceLang)}&rdquo;</span>
               </>
             )}
           </p>
@@ -253,9 +328,16 @@ function VoiceCommandPanel({
         {reply ? (
           <div className="rounded-md border border-border bg-muted/40 p-3">
             <p lang={reply.lang} data-testid="voice-command-answer" className="text-base font-semibold">
-              {reply.text}
+              {outcome?.result === "saved" ? outcome.done : outcome ? SAVE_PROBLEM[outcome.result] : (pending?.title ?? reply.text)}
             </p>
-            {reply.link && !reply.go ? (
+            {pending ? (
+              <ul lang={reply.lang} className="mt-1 space-y-1 text-sm text-muted-foreground">
+                {pending.details.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            ) : null}
+            {reply.link && !reply.go && !pending ? (
               <Link
                 href={reply.link.href}
                 onClick={onDone}
@@ -268,6 +350,51 @@ function VoiceCommandPanel({
           </div>
         ) : null}
       </div>
+
+      {pending ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-12 whitespace-normal"
+            disabled={saving}
+            onClick={clearAnswer}
+          >
+            No
+          </Button>
+          <Button
+            type="button"
+            className="min-h-12 whitespace-normal"
+            disabled={saving || !online}
+            onClick={() => void confirmChange(pending)}
+          >
+            {pending.label}
+          </Button>
+        </div>
+      ) : reply && reply.proposals.length > 1 && !outcome ? (
+        <ul aria-label="Choose one" className="grid gap-2">
+          {reply.proposals.map((p) => (
+            <li key={p.action.type === "order" ? p.action.orderId : p.action.itemId}>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-12 w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
+                onClick={() => {
+                  stopSpeaking();
+                  setPending(p);
+                }}
+              >
+                <span lang={reply.lang}>{p.title}</span>
+                {p.details[0] ? (
+                  <span lang={reply.lang} className="text-xs font-normal text-muted-foreground">
+                    {p.details[0]}
+                  </span>
+                ) : null}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {error ? (
         <p role="alert" className="flex items-start gap-1.5 text-sm font-medium">
@@ -287,7 +414,7 @@ function VoiceCommandPanel({
                 type="button"
                 variant="outline"
                 className="min-h-11 w-full justify-start whitespace-normal text-left"
-                disabled={asking !== null || !online}
+                disabled={asking !== null || saving || !online}
                 onClick={() => void ask(q)}
               >
                 {questionLabel(q, storeKind)}
