@@ -88,9 +88,9 @@ async function postCommand(body: { transcript: string } | { ask: VoiceQuestion }
 type Saved = "saved" | "refused" | "unsure";
 
 /**
- * Save a change the seller confirmed, through the order's or item's own route.
- * `unsure`: no clear answer came back, so it may have been saved. It is never sent
- * again from here: a second "add 10" would add 20.
+ * Save a change the seller confirmed, through the order's, item's, expense's or offer's
+ * own route. `unsure`: no clear answer came back, so it may have been saved. It is never
+ * sent again from here: a second "add 10" would add 20, a second expense would count twice.
  */
 async function saveAction(action: VoiceAction): Promise<Saved> {
   const { url, method, body } = voiceActionRequest(action);
@@ -109,13 +109,27 @@ async function saveAction(action: VoiceAction): Promise<Saved> {
   return res.ok ? "saved" : "refused";
 }
 
-/** An open Orders or Menu screen reads its rows again, as it does after its own changes. */
-function refreshOpenScreen(action: VoiceAction) {
-  if (action.type === "order") {
-    const detail: PushArrivedDetail = { kind: "order", announced: true };
-    window.dispatchEvent(new CustomEvent(PUSH_ARRIVED_EVENT, { detail }));
-  } else {
-    window.dispatchEvent(new Event(MENU_CHANGED_EVENT));
+/**
+ * An open Orders or Menu screen reads its rows again, as it does after its own changes.
+ * `refresh` is the router's, for the server-rendered Profit and Offers screens.
+ */
+function refreshOpenScreen(action: VoiceAction, refresh: () => void) {
+  switch (action.type) {
+    case "order": {
+      const detail: PushArrivedDetail = { kind: "order", announced: true };
+      window.dispatchEvent(new CustomEvent(PUSH_ARRIVED_EVENT, { detail }));
+      return;
+    }
+    case "availability":
+    case "stock":
+    case "price":
+    case "purchase":
+      window.dispatchEvent(new Event(MENU_CHANGED_EVENT));
+      return;
+    case "expense":
+    case "offer_start":
+    case "offer_switch":
+      refresh();
   }
 }
 
@@ -125,9 +139,9 @@ const SAVE_PROBLEM: Record<Exclude<Saved, "saved">, string> = {
 };
 
 /**
- * Ask a question, open a screen or change an order or item by voice. Opening the
+ * Ask a question, open a screen or change something by voice. Opening the
  * sheet starts listening, so it is one tap and speak. Every question is a button
- * too (the tap fallback); changes have theirs on the Orders and Menu screens. A
+ * too (the tap fallback); changes have theirs on their own screens. A
  * change is saved only by tapping its button here (lib/voice-action.ts rule 1).
  */
 export function VoiceCommandSheet({ open, onOpenChange, ...rest }: VoiceCommandSheetProps) {
@@ -137,8 +151,8 @@ export function VoiceCommandSheet({ open, onOpenChange, ...rest }: VoiceCommandS
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Ask by voice</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Ask about your orders, or say what changed. You check every change before it is saved. Please don&apos;t say
-            customers&apos; names.
+            Ask about your orders, or say what changed: an order, stock, a price, an expense or an offer. You check every
+            change before it is saved. Please don&apos;t say customers&apos; names.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         {/* Unmounts with the dialog, which releases the mic. */}
@@ -240,7 +254,7 @@ function VoiceCommandPanel({
     setSaving(true);
     const result = await saveAction(proposal.action);
     // Even if the sheet was closed meanwhile: the screen under it shows the old row.
-    if (result !== "refused") refreshOpenScreen(proposal.action);
+    if (result !== "refused") refreshOpenScreen(proposal.action, router.refresh);
     if (!mounted.current) return;
     setSaving(false);
     setPending(null);
@@ -374,7 +388,8 @@ function VoiceCommandPanel({
       ) : reply && reply.proposals.length > 1 && !outcome ? (
         <ul aria-label="Choose one" className="grid gap-2">
           {reply.proposals.map((p) => (
-            <li key={p.action.type === "order" ? p.action.orderId : p.action.itemId}>
+            // Each choice changes something else, so its action names it.
+            <li key={JSON.stringify(p.action)}>
               <Button
                 type="button"
                 variant="outline"

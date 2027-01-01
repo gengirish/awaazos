@@ -23,6 +23,7 @@ import {
 } from "@/lib/drops-board";
 import { MAX_STOCK_QTY } from "@/lib/inventory";
 import { levenshtein } from "@/lib/parse-order-align";
+import type { VoiceEntryAction } from "@/lib/voice-entry";
 
 /** Languages the answers are written in. Any other voice language is answered in English. */
 export type ReplyLang = "en-IN" | "hi-IN" | "kn-IN";
@@ -57,7 +58,9 @@ export type VoiceActionCommand =
 export type VoiceAction =
   | { type: "order"; orderId: string; dropId: string | null; step: VoiceOrderStep }
   | { type: "availability"; itemId: string; isAvailable: boolean }
-  | { type: "stock"; itemId: string; change: { set: number } | { adjust: number } };
+  | { type: "stock"; itemId: string; change: { set: number } | { adjust: number } }
+  /** Phase 3: expenses, purchases, prices and offers (lib/voice-entry.ts). */
+  | VoiceEntryAction;
 
 export type VoiceProposal = {
   /** The question: "Mark order 42 ready?" */
@@ -74,7 +77,7 @@ export type VoiceProposal = {
 export type VoiceActionAnswer = {
   text: string;
   /** Where to do it by hand. */
-  screen: "orders" | "menu";
+  screen: "orders" | "menu" | "expenses" | "offers";
   /** None: `text` says why. One: confirm it. Several: pick one, then confirm it. */
   proposals: VoiceProposal[];
 };
@@ -96,6 +99,24 @@ export function voiceActionRequest(a: VoiceAction): { url: string; method: "PATC
       };
     case "stock":
       return { url: `/api/menu/${encodeURIComponent(a.itemId)}/stock`, method: "POST", body: a.change };
+    case "expense":
+      return { url: "/api/expenses", method: "POST", body: a.body };
+    case "purchase":
+      return {
+        url: `/api/menu/${encodeURIComponent(a.itemId)}/purchases`,
+        method: "POST",
+        body: { lines: [{ qty: a.qty }], ...(a.costInRupees === null ? {} : { costInRupees: a.costInRupees }) },
+      };
+    case "price":
+      return {
+        url: `/api/menu/${encodeURIComponent(a.itemId)}`,
+        method: "PATCH",
+        body: { priceInRupees: a.priceInRupees },
+      };
+    case "offer_start":
+      return { url: "/api/offers", method: "POST", body: a.body };
+    case "offer_switch":
+      return { url: `/api/offers/${encodeURIComponent(a.offerId)}`, method: "PATCH", body: { isActive: a.isActive } };
   }
 }
 

@@ -187,6 +187,93 @@ test.describe("ask by voice", () => {
     await other.close();
   });
 
+  test("an expense, a price, a purchase and an offer are saved only after the tap, and only for this store", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    await createVendorSession(page, request, "voice-entry", "/orders");
+    const item = await createMenuItem(page, { name: "Entry Samosa", priceInRupees: 20 });
+    type Item = { id: string; priceInPaise: number; stockLeft: number | null; costInPaise: number | null };
+    type Offer = { id: string; name: string; isActive: boolean; percentBps: number };
+    const list = async <T>(url: string) => ((await (await page.request.get(url)).json()) as { data: T[] }).data;
+    const readItem = async () => (await list<Item>("/api/menu")).find((i) => i.id === item.id)!;
+    type Expense = { amountPaise: number; category: string };
+    const expenses = () => list<Expense>("/api/expenses?period=all");
+
+    await fakeSpeech(page, "spent 500 on gas");
+    await page.goto("/analytics?tab=profit");
+    await page.getByRole("button", { name: "Ask by voice" }).click();
+    const sheet = page.getByRole("dialog", { name: "Ask by voice" });
+    const answer = sheet.getByTestId("voice-command-answer");
+    const say = async (text: string) => {
+      await hearNext(page, text);
+      await sheet.getByRole("button", { name: "Start listening" }).click();
+    };
+
+    await expect(answer).toHaveText("Add an expense of ₹500?");
+    await sheet.getByRole("button", { name: "No", exact: true }).click();
+    await expect(answer).toHaveCount(0);
+    expect(await expenses()).toEqual([]);
+    await say("spent 500 on gas");
+    await sheet.getByRole("button", { name: "Yes, add expense" }).click();
+    await expect(answer).toHaveText("Done. ₹500 expense is saved.");
+    expect(await expenses()).toMatchObject([{ amountPaise: 50_000, category: "gas_power" }]);
+
+    await say("entry samosa price 25");
+    await expect(sheet.getByText("₹20 now, ₹25 after this.")).toBeVisible();
+    await sheet.getByRole("button", { name: "Yes, change price" }).click();
+    await expect(answer).toHaveText("Done. Entry Samosa is now ₹25.");
+    expect((await readItem()).priceInPaise).toBe(2_500);
+
+    // A kitchen that names an item it sells picks: money spent, or stock that came in.
+    expect((await page.request.post(`/api/menu/${item.id}/stock`, { data: { set: 5 } })).ok()).toBe(true);
+    await say("bought 10 entry samosa at 8 each");
+    await expect(answer).toHaveText("Which one? Tap it.");
+    await sheet.getByRole("button", { name: /Add 10 Entry Samosa to stock/ }).click();
+    await expect(sheet.getByText("This is not added to your expenses.")).toBeVisible();
+    await sheet.getByRole("button", { name: "Yes, add to stock" }).click();
+    await expect(answer).toHaveText("Done. 10 Entry Samosa added to stock.");
+    expect(await readItem()).toMatchObject({ stockLeft: 15, costInPaise: 800 });
+    expect(await expenses()).toHaveLength(1);
+
+    await say("10% off everything today");
+    await sheet.getByRole("button", { name: "Yes, start offer" }).click();
+    await expect(answer).toHaveText("Done. The offer is on.");
+    const [offer] = await list<Offer>("/api/offers");
+    expect(offer).toMatchObject({ name: "10% off everything", isActive: true, percentBps: 1_000 });
+
+    // The Profit screen under the sheet shows the new expense without a reload.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: /Edit Gas and electricity expense of ₹500/ })).toBeVisible();
+
+    // The Offers screen follows a switch made by voice while it is open.
+    await page.goto("/settings/offers");
+    const toggle = page.getByRole("switch").first();
+    await expect(toggle).toBeChecked();
+    await page.getByRole("button", { name: "Ask by voice" }).click();
+    await expect(answer).toBeVisible();
+    await say("stop the 10% off everything offer");
+    await sheet.getByRole("button", { name: "Yes, turn off" }).click();
+    await expect(answer).toHaveText("Done. 10% off everything is off.");
+    await page.keyboard.press("Escape");
+    await expect(toggle).not.toBeChecked();
+
+    // Another store neither finds the item nor can save to it.
+    const other = await browser.newContext(CONTEXT_OPTIONS);
+    const otherPage = await other.newPage();
+    await createVendorSession(otherPage, other.request, "voice-entry-other", "/orders");
+    expect((await otherPage.request.patch(`/api/menu/${item.id}`, { data: { priceInRupees: 1 } })).status()).toBe(404);
+    expect((await otherPage.request.post(`/api/menu/${item.id}/purchases`, { data: { lines: [{ qty: 1 }] } })).status()).toBe(404);
+    expect((await otherPage.request.patch(`/api/offers/${offer!.id}`, { data: { isActive: true } })).status()).toBe(404);
+    await createMenuItem(otherPage, { name: "Other Vada", priceInRupees: 10 });
+    const res = await otherPage.request.post("/api/ai/command", { data: { transcript: "other vada price 12" } });
+    const { data } = (await res.json()) as { data: { proposals: { action: { itemId: string } }[] } };
+    expect(data.proposals).toHaveLength(1);
+    expect(data.proposals[0]!.action.itemId).not.toBe(item.id);
+    await other.close();
+  });
+
   test("saying a screen opens it; the counter and the pre-order form keep their own mic", async ({ page, request }) => {
     await createVendorSession(page, request, "voice-open", "/orders");
     await fakeSpeech(page, "open settings");

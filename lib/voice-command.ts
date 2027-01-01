@@ -2,7 +2,7 @@
  * Voice commands: ask a question, open a screen, or change an order or an item
  * from anywhere in the seller's app. Nothing here (or in the route that uses it)
  * writes anything: a change comes back as a proposal the seller taps to confirm
- * (rules in lib/voice-action.ts).
+ * (rules in lib/voice-action.ts, and lib/voice-entry.ts for money, prices and offers).
  *
  * This module is pure and client-safe: the list of commands, the phrase matcher
  * and the sentences that come back. The Claude step is lib/voice-command-parse.ts,
@@ -27,6 +27,7 @@ import {
   type VoiceActionCommand,
   type VoiceProposal,
 } from "@/lib/voice-action";
+import { matchEntryPhrase, type VoiceEntryCommand } from "@/lib/voice-entry";
 
 // ─── Commands ────────────────────────────────────────────────────────────────
 
@@ -34,7 +35,7 @@ import {
 export const VOICE_QUESTIONS = ["orders_today", "orders_waiting", "to_prepare", "to_collect", "sales_today"] as const;
 export type VoiceQuestion = (typeof VOICE_QUESTIONS)[number];
 
-/** Screens a command can open: the shell's destinations plus two that sit under one. */
+/** Screens a command can open: the shell's destinations plus a few that sit under one. */
 export const VOICE_SCREENS = [
   "orders",
   "menu",
@@ -47,7 +48,9 @@ export const VOICE_SCREENS = [
   "help",
   "prep_sheet",
   "new_drop",
-] as const satisfies readonly (AppNavId | "prep_sheet" | "new_drop")[];
+  "expenses",
+  "offers",
+] as const satisfies readonly (AppNavId | "prep_sheet" | "new_drop" | "expenses" | "offers")[];
 export type VoiceScreen = (typeof VOICE_SCREENS)[number];
 
 export const VOICE_DAYS = ["today", "tomorrow"] as const;
@@ -63,7 +66,7 @@ export type VoicePlainCommand =
   | { kind: "not_yet"; screen: VoiceScreen | null }
   | { kind: "unknown" };
 
-export type VoiceCommand = VoiceQuestionCommand | VoicePlainCommand | VoiceActionCommand;
+export type VoiceCommand = VoiceQuestionCommand | VoicePlainCommand | VoiceActionCommand | VoiceEntryCommand;
 
 /** What POST /api/ai/command answers with. */
 export type VoiceCommandReply = {
@@ -89,6 +92,16 @@ export function isActionCommand(c: VoiceCommand): c is VoiceActionCommand {
   return c.kind === "order_step" || c.kind === "item_change";
 }
 
+export function isEntryCommand(c: VoiceCommand): c is VoiceEntryCommand {
+  return (
+    c.kind === "expense" ||
+    c.kind === "bought" ||
+    c.kind === "price_change" ||
+    c.kind === "offer_start" ||
+    c.kind === "offer_switch"
+  );
+}
+
 // ─── Screens ─────────────────────────────────────────────────────────────────
 
 /**
@@ -102,18 +115,21 @@ export function voiceScreenLink(
 ): { href: string; label: string } | null {
   if (screen === "prep_sheet") return { href: "/orders/prep", label: vocabularyForKind(kind).prepSheet };
   if (screen === "new_drop") return role === "CASHIER" ? null : { href: "/drops/new", label: "New pre-order" };
+  if (screen === "expenses") return role === "CASHIER" ? null : { href: "/analytics?tab=profit", label: "Profit" };
+  if (screen === "offers") return role === "CASHIER" ? null : { href: "/settings/offers", label: "Offers" };
   const item = appNavItemsForRole(role, kind).find((i) => i.id === screen);
   return item ? { href: item.href, label: item.label } : null;
 }
 
 // ─── Phrase matcher ──────────────────────────────────────────────────────────
 
-/** Lower case, punctuation to spaces, single spaces. Keeps Indic vowel signs (\p{M}). */
+/** Lower case, punctuation to spaces, "%" to a word, single spaces. Keeps Indic vowel signs (\p{M}). */
 export function normalisePhrase(transcript: string): string {
   return transcript
     .normalize("NFC")
     .toLowerCase()
     .replace(/['’\u200c\u200d]/g, "")
+    .replace(/%/g, " percent ")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }
@@ -130,6 +146,8 @@ const SCREEN_WORDS: Record<VoiceScreen, readonly string[]> = {
   help: ["help", "हेल्प", "ಹೆಲ್ಪ್"],
   prep_sheet: ["prep sheet", "packing list", "प्रेप शीट", "ಪ್ರೆಪ್ ಶೀಟ್"],
   new_drop: ["new pre order", "new preorder", "naya pre order", "नया प्री ऑर्डर", "hosa pre order"],
+  expenses: ["expenses", "expense", "profit", "kharcha", "खर्चा", "खर्च", "ಖರ್ಚು"],
+  offers: ["offers", "offer", "ऑफर", "ऑफ़र", "ಆಫರ್"],
 };
 
 const SCREEN_BY_WORDS = new Map<string, VoiceScreen>(
@@ -252,7 +270,7 @@ export function matchKnownPhrase(transcript: string): VoiceCommand | null {
   if (question) return question;
   const target = OPEN_BEFORE.exec(phrase)?.[1] ?? OPEN_AFTER.exec(phrase)?.[1] ?? phrase;
   const screen = SCREEN_BY_WORDS.get(target);
-  return screen ? { kind: "open", screen } : matchActionPhrase(phrase);
+  return screen ? { kind: "open", screen } : (matchActionPhrase(phrase) ?? matchEntryPhrase(phrase));
 }
 
 // ─── Replies ─────────────────────────────────────────────────────────────────
@@ -391,7 +409,7 @@ const TAP_TO_CONFIRM: Say = {
 
 /** A change to confirm, or why there is none. The link is the screen to do it on by hand. */
 export function actionReply(
-  kind: VoiceActionCommand["kind"],
+  kind: (VoiceActionCommand | VoiceEntryCommand)["kind"],
   answer: VoiceActionAnswer,
   lang: ReplyLang,
   role: StaffRole,

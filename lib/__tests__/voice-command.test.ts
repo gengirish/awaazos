@@ -67,7 +67,7 @@ describe("voiceScreenLink", () => {
   });
 
   it("doesn't send a cashier to a manager's screen", () => {
-    for (const s of ["menu", "drops", "new_drop", "transactions", "analytics"] as const) {
+    for (const s of ["menu", "drops", "new_drop", "transactions", "analytics", "expenses", "offers"] as const) {
       expect(voiceScreenLink(s, "CASHIER", "food"), s).toBeNull();
     }
     const reply = plainReply({ kind: "open", screen: "analytics" }, "en-IN", "CASHIER", "food");
@@ -153,7 +153,62 @@ describe("toVoiceCommand", () => {
   });
 });
 
+describe("toVoiceCommand: money, prices and offers", () => {
+  it("turns rupees into whole paise", () => {
+    expect(toVoiceCommand({ command: "expense", rupees: 500.5, category: "gas_power", note: "gas", day: "yesterday" })).toEqual({
+      kind: "expense",
+      amountPaise: 50_050,
+      category: "gas_power",
+      note: "gas",
+      day: "yesterday",
+      monthly: false,
+    });
+    expect(toVoiceCommand({ command: "expense", rupees: 500, category: "bribes" })).toMatchObject({ category: "other", day: "today" });
+    expect(toVoiceCommand({ command: "set_price", item: "samosa", rupees: 25 })).toEqual({ kind: "price_change", names: ["samosa"], pricePaise: 2_500 });
+    expect(toVoiceCommand({ command: "bought", item: "onion", quantity: 5, rupees: 40, rupees_for: "each", note: "5 kilo onion" })).toMatchObject({
+      qty: 5,
+      amountPaise: 4_000,
+      per: "each",
+    });
+    expect(toVoiceCommand({ command: "start_offer", percent: 10, day: "today" })).toEqual({ kind: "offer_start", percent: 10, names: null, until: "today" });
+    expect(toVoiceCommand({ command: "offer_off" })).toEqual({ kind: "offer_switch", on: false, names: [] });
+  });
+
+  it("hands back what it can't be sure of", () => {
+    for (const [input, screen] of [
+      [{ command: "expense", category: "rent" }, "expenses"],
+      [{ command: "expense", rupees: 0, category: "rent" }, "expenses"],
+      [{ command: "expense", rupees: 1e9, category: "rent" }, "expenses"],
+      [{ command: "expense", rupees: 10.005, category: "rent" }, "expenses"],
+      [{ command: "expense", rupees: 500, day: "tomorrow" }, "expenses"],
+      [{ command: "bought", item: "onion", quantity: 1.5, rupees: 40, rupees_for: "each" }, "expenses"],
+      [{ command: "bought", rupees: 40 }, "expenses"],
+      [{ command: "set_price", rupees: 25 }, "menu"],
+      [{ command: "set_price", item: "samosa", rupees: 200_000 }, "menu"],
+      [{ command: "start_offer", item: "samosa" }, "offers"],
+      [{ command: "start_offer", percent: 95 }, "offers"],
+    ] as const) {
+      expect(toVoiceCommand(input), JSON.stringify(input)).toEqual({ kind: "not_yet", screen });
+    }
+    // Half a kilo is money spent, but never half a piece in stock.
+    expect(toVoiceCommand({ command: "bought", item: "onion", quantity: 1.5, rupees: 60 })).toMatchObject({ qty: null, per: "all" });
+    expect(toVoiceCommand({ command: "stock_add", item: "samosa", quantity: 1.5 })).toEqual({ kind: "not_yet", screen: "menu" });
+  });
+});
+
 describe("guardPriceTalk", () => {
+  it("ends a sale said for today tonight", () => {
+    const sale = { kind: "offer_start", percent: 10, names: null, until: null } as const;
+    for (const t of ["aaj sab pe das percent off", "10% off today", "ಇವತ್ತು ಎಲ್ಲದರ ಮೇಲೆ 10% ಆಫ್"]) {
+      expect(guardPriceTalk(sale, t), t).toMatchObject({ until: "today" });
+    }
+    for (const t of ["10% off everything", "aaj se 10 percent off", "10% off from today"]) expect(guardPriceTalk(sale, t), t).toBe(sale);
+  });
+  it("never lets a difference become the price", () => {
+    const price = { kind: "price_change", names: ["samosa"], pricePaise: 500 } as const;
+    expect(guardPriceTalk(price, "samosa 5 rupaye badha do")).toEqual({ kind: "not_yet", screen: "menu" });
+    expect(guardPriceTalk(price, "samosa 5 rupaye ka kar do")).toBe(price);
+  });
   const set = { kind: "item_change", change: { type: "set", qty: 20 }, names: ["samosa"] } as const;
   it("never lets a price become a stock count", () => {
     for (const t of ["samosa bele ippattu rupayi madi", "samosa ₹20", "समोसा का दाम 20 करो", "ಸಮೋಸ ಬೆಲೆ 20 ಮಾಡಿ", "make samosa 20 rupees", "samosa pachees ka kar do"]) {

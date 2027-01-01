@@ -84,8 +84,12 @@ first tap) → `POST /api/ai/command` (CASHIER). It answers a question about the
 change, and **writes nothing** itself. Changes (`lib/voice-action.ts`, read its header): one order a step forward (accept,
 ready, out for delivery, handed over, paid) or one item (sold out, back on sale, stock set / add / remove). The server finds
 the order (end of the bill number; numbers restart daily, so several can match) or the item, and the seller's tap on "Yes, …"
-calls the screen's own route, which checks everything again. Never a spoken yes, never cancel / refund / undo / price (those get
-"not by voice yet" and a link). `guardPriceTalk` stops a price becoming a stock count whatever the model says. `matchKnownPhrase()`
+calls the screen's own route, which checks everything again. Never a spoken yes, never cancel / refund / undo (those get
+"not by voice yet" and a link). **Everyday entry** (`lib/voice-entry.ts`, read its header; reads in `lib/voice-entry-server.ts`), MANAGER and up,
+checked before any read: an expense, stock bought, a new price, a percentage sale on everything or one item, an offer switched on / off.
+"Bought" follows `vendorCostMethod`: a received purchase under ITEM_COST, an ingredients expense under SPEND (both offered when a kitchen names
+an item it sells). `guardPriceTalk` holds whatever the model says: a price never becomes a stock count, "5 more" never becomes a price, a sale
+"today" ends tonight. `matchKnownPhrase()`
 (`lib/voice-command.ts`) answers whole known phrases with no model call; the rest goes to Claude
 (`lib/voice-command-parse.ts`, forced `run_command`, Haiku → Sonnet only on a throw), which only picks a command from
 the list and repeats the number, item and quantity it heard. Figures come from the loaders their own screens use (`lib/voice-command-server.ts`) and the sentences are

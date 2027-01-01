@@ -12,6 +12,7 @@ import {
   actionReply,
   factsReply,
   isActionCommand,
+  isEntryCommand,
   isPlainCommand,
   matchKnownPhrase,
   plainReply,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/voice-command";
 import { parseVoiceCommand, scrubTranscript } from "@/lib/voice-command-parse";
 import { loadBuyerNames, loadVoiceFacts, proposeVoiceAction } from "@/lib/voice-command-server";
+import { proposeVoiceEntry } from "@/lib/voice-entry-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,21 +36,21 @@ const bodySchema = z.union([
 ]);
 
 /** Prompt + tool + answer, rounded up; there is no menu in the prompt. */
-const ESTIMATED_TOKENS = 2_500;
+const ESTIMATED_TOKENS = 3_500;
 
 /**
  * POST /api/ai/command — `{ transcript, lang }` or `{ ask, lang }` →
  * `{ data: VoiceCommandReply }`. It writes nothing: it answers a question about
- * this store, names a screen to open, or proposes a change to one order or item,
- * which the seller's tap then saves through that order's or item's own route
- * (lib/voice-command.ts, lib/voice-action.ts).
+ * this store, names a screen to open, or proposes one change (an order, an item, an
+ * expense, a price, an offer), which the seller's tap then saves through that screen's
+ * own route (lib/voice-command.ts, lib/voice-action.ts, lib/voice-entry.ts).
  *
  * Billing: a known phrase and a tapped question are plain reads, so they work in
  * a locked store. Only the Claude step spends on AI, so only it needs active
  * billing and the token cap.
  *
  * The log line has the command and how it was understood, never the transcript
- * nor the item or order it was about.
+ * nor the item, order or amount it was about.
  */
 export async function POST(req: NextRequest) {
   const startedAt = new Date();
@@ -63,6 +65,17 @@ export async function POST(req: NextRequest) {
 
     const body = bodySchema.parse(await req.json());
     const answerLang = replyLang(body.lang);
+    const role = ctx.staff.role;
+    /** What a change would do; null only when a phrase's name isn't exactly one of ours. */
+    const propose = (c: VoiceCommand, exactOnly = false): Promise<VoiceActionAnswer | null> => {
+      if (isActionCommand(c)) {
+        return proposeVoiceAction(ctx.vendor.id, c, answerLang, { now: startedAt, ...(exactOnly && { exactItemOnly: true }) });
+      }
+      if (isEntryCommand(c)) {
+        return proposeVoiceEntry({ vendor: ctx.vendor, role }, c, answerLang, { now: startedAt, ...(exactOnly && { exactNameOnly: true }) });
+      }
+      return Promise.resolve(null);
+    };
 
     let action: VoiceActionAnswer | null = null;
     let command: VoiceCommand;
@@ -72,9 +85,9 @@ export async function POST(req: NextRequest) {
       via = "tap";
     } else {
       let known = matchKnownPhrase(body.transcript);
-      if (known && isActionCommand(known)) {
+      if (known && (isActionCommand(known) || isEntryCommand(known))) {
         // "X is sold out" is only a guess at the item until X is an item's own name.
-        action = await proposeVoiceAction(ctx.vendor.id, known, answerLang, { now: startedAt, exactItemOnly: true });
+        action = await propose(known, true);
         if (!action) known = null;
       }
       if (known) {
@@ -106,13 +119,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const role = ctx.staff.role;
     const kind = storeKind(ctx.vendor.stallType);
     let reply: VoiceCommandReply;
     if (isPlainCommand(command)) {
       reply = plainReply(command, body.lang, role, kind);
-    } else if (isActionCommand(command)) {
-      action ??= await proposeVoiceAction(ctx.vendor.id, command, answerLang, { now: startedAt });
+    } else if (isActionCommand(command) || isEntryCommand(command)) {
+      action ??= await propose(command);
       if (!action) throw new Error("no answer for a voice change");
       reply = actionReply(command.kind, action, answerLang, role, kind);
     } else {
