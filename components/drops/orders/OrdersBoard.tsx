@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CircleAlert,
   Loader2,
+  Mic,
   PackageCheck,
   Pencil,
   Plus,
@@ -116,6 +117,11 @@ const ShareDropButton = dynamic(() => import("@/components/drops/ShareDropButton
   loading: () => <div aria-hidden className="h-11 w-full rounded-full bg-primary/40" />,
 });
 
+// Opened from To make, so it loads on that tap.
+const HandsFreeDialog = dynamic(() => import("@/components/drops/orders/HandsFreeDialog").then((m) => m.HandsFreeDialog), {
+  ssr: false,
+});
+
 const MAX_TIMEOUT_MS = 2_147_483_647;
 /** Coming back to the tab (e.g. tapping a push alert) refetches at most this often. */
 const VISIBLE_REFETCH_MIN_MS = 30_000;
@@ -137,6 +143,8 @@ type Props = {
   riders?: DeliveryRider[];
   /** The store's words for its catalogue (lib/store-vocabulary.ts). */
   vocab: StoreVocabulary;
+  /** The store's voice language, for hands-free mode. */
+  voiceLang: string;
 };
 
 type OrdersResponse = { data: BoardOrder[]; drops: BoardDrop[]; signal: number | null };
@@ -257,6 +265,7 @@ export function OrdersBoard({
   staffRole,
   riders = [],
   vocab,
+  voiceLang,
 }: Props) {
   const [orders, setOrders] = useState(initialOrders);
   const [acceptMenuOrders, setAcceptMenuOrders] = useState(initialAcceptMenuOrders);
@@ -279,6 +288,8 @@ export function OrdersBoard({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [handover, setHandover] = useState<HandoverFilter>("all");
+  /** null = never opened, so its code isn't loaded. */
+  const [handsFree, setHandsFree] = useState<boolean | null>(null);
   const [soundOn, setSoundOn] = useState(false);
   /** Saved choice was "on" but audio is still locked until the first tap. */
   const [soundPending, setSoundPending] = useState(false);
@@ -1189,6 +1200,12 @@ export function OrdersBoard({
       </nav>
 
       <section id="orders-list" role="tabpanel" aria-labelledby={`orders-tab-${filter}`} aria-busy={refreshing}>
+        {filter === "preparing" && counts.preparing > 0 && !trimmedQuery && (
+          <Button type="button" variant="outline" className="mb-3 w-full sm:w-auto" onClick={() => setHandsFree(true)}>
+            <Mic aria-hidden />
+            Hands-free: read orders aloud
+          </Button>
+        )}
         {showHandover && !trimmedQuery && (
           <div role="radiogroup" aria-label="Pickup or delivery" className="mb-3 grid grid-cols-3 gap-1">
             {HANDOVER_FILTERS.map((h) => (
@@ -1296,6 +1313,18 @@ export function OrdersBoard({
           />
         )}
       </section>
+
+      {handsFree !== null && (
+        <HandsFreeDialog
+          open={handsFree}
+          onOpenChange={setHandsFree}
+          voiceLang={voiceLang}
+          orders={scoped}
+          drops={drops}
+          isFrozen={isFrozen}
+          onAction={runAction}
+        />
+      )}
 
       {/* The bulk bar takes this spot while orders are selected. */}
       {activeSelected.size === 0 && (

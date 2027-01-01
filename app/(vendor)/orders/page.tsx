@@ -54,6 +54,7 @@ export default async function OrdersPage(props: Props) {
         deliveryRiders: true,
         razorpaySubStatus: true,
         tagline: true,
+        voiceLang: true,
       },
     }),
     loadOrdersBoard(ctx.vendor.id, { pinDropId: dropId }),
@@ -117,6 +118,7 @@ export default async function OrdersPage(props: Props) {
         initialSignal={signal}
         staffRole={ctx.staff.role}
         vocab={vocab}
+        voiceLang={settings?.voiceLang ?? "en-IN"}
         riders={parseDeliveryRiders(settings?.deliveryRiders)}
       />
     </main>

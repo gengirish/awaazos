@@ -583,6 +583,15 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     keywords: "voice mic speak command hands free sales pending collect aaj kitne order hindi kannada ready paid delivered sold out stock expense kharcha price bought purchase offer discount",
   },
   {
+    id: "hands-free",
+    group: "orders",
+    title: "Hear orders read aloud while you work",
+    steps:
+      "Open Orders, tap To make or To pack, then Hands-free. It reads each order, the soonest first. Say Next, Back, Repeat or Total, or Ready and then Yes to mark a pickup order ready. Say Undo to take that back and Stop to stop listening. Every word has a button too. Say the words in English, or in Hindi if that is your voice language. Your browser keeps listening while it is on, so stop it when you finish. Accepting, payments, deliveries and cancelling stay on the Orders screen.",
+    nav: "orders",
+    keywords: "hands free kitchen cooking packing voice read aloud speak listen next ready mic",
+  },
+  {
     id: "voice-language",
     group: "setup",
     title: "Change the language of the mic",

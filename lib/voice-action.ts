@@ -4,7 +4,8 @@
  * 1. Voice only PROPOSES. /api/ai/command finds the order or item and answers with a
  *    `VoiceProposal`; nothing is written until the seller taps its button. That tap calls
  *    the route the screen's own button calls (`voiceActionRequest`), which checks the role,
- *    the store and the order's state again. There is no spoken "yes".
+ *    the store and the order's state again. There is no spoken "yes" here
+ *    (hands-free mode has one, for Mark ready only: lib/hands-free.ts rule 2).
  * 2. Only steps forward: accept, ready, out for delivery, handed over, paid. Cancel, refund,
  *    "Not received" and every undo stay on the Orders screen.
  * 3. One order or one item at a time. When several fit, the seller picks from a list.
