@@ -23,6 +23,9 @@ mic → STT (ASR only, no LLM) → transcript → /api/ai/parse-order (Claude) �
   - OpenAI, Groq and Whisper are skipped when not configured (Sarvam is always tried for
     `te/kn/ta`). Whisper only joins when `WHISPER_STT_URL` is set **and** `WHISPER_STT_SECRET` is
     at least 16 characters — a shorter secret silently drops it. Sarvam defaults to `saaras:v3`.
+  - Browsers label recordings `audio/webm;codecs=opus`; Sarvam answers 400 to any MIME parameter, so
+    `lib/sarvam.ts` sends the bare type (`withPlainAudioType`). Live check: `npx tsx scripts/sarvam-mime-check.ts`.
+    Each failed attempt in the log line carries a `code` (`http_400`, `timeout`), never the provider's text.
   - The route is plan-gated (`requirePlan(..., Plan.STARTER)`) for every language.
   - **Kannada is offered; `te/ta` are dormant.** The picker (`VOICE_LANGUAGES` in `lib/constants.ts`)
     offers `en-IN`, `hi-IN` and `kn-IN`. Kannada has no Web Speech route: all three voice features record

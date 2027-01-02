@@ -24,7 +24,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   unsupported_lang: "Language not supported for voice",
   use_webspeech: "Use English or Hindi for voice on this device",
   transcribe_failed: "Could not transcribe — the grid below also works",
-  stt_degraded: "Voice quality low — use the grid below",
+  stt_degraded: "Voice is not working right now — use the grid below",
   empty_transcript: "Did not catch that",
   network_error: "No internet for voice — check connection or use the grid",
   no_speech_detected: "No speech heard — speak clearly",

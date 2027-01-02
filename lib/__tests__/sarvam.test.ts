@@ -43,6 +43,15 @@ describe("sarvam.transcribeAudio", () => {
     expect(sent.body().get("mode")).toBe("translit");
   });
 
+  it("drops the codecs parameter MediaRecorder adds, which Sarvam rejects with a 400", async () => {
+    const sent = captureBody();
+    await transcribeAudio(new Blob([new Uint8Array([0, 1, 2, 3])], { type: "audio/webm;codecs=opus" }), "kn-IN");
+
+    const file = sent.body().get("file") as File;
+    expect(file.type).toBe("audio/webm");
+    expect(file.size).toBe(4);
+  });
+
   it("sends no mode to a model that does not take one", async () => {
     process.env.SARVAM_STT_MODEL = "saaras:v4";
     const sent = captureBody();
