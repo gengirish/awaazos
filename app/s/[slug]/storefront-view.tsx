@@ -53,6 +53,7 @@ import {
   StoreSearchEmpty,
   StoreSearchProvider,
 } from "@/components/storefront/StoreSearch";
+import { StoreVoiceButton, StoreVoiceProvider } from "@/components/storefront/StoreVoice";
 import { StoreOwnUpiQr } from "@/components/storefront/StoreOwnUpiQr";
 import { UpiPayOptions } from "@/components/storefront/UpiPayOptions";
 import { UpiQrImage } from "@/components/storefront/UpiQrImage";
@@ -1386,6 +1387,7 @@ export async function StorefrontView(props: {
       </header>
 
       <StoreSearchProvider index={searchIndex}>
+      <StoreVoiceProvider>
         {/* Category jump bar — a long mela menu on a phone is unusable without it.
             Its search button swaps the pills for a search field (StoreSearch). */}
         {hasJumpBar ? (
@@ -1394,7 +1396,12 @@ export async function StorefrontView(props: {
             aria-label={railEntries ? "Store" : "Categories"}
             className="sticky top-0 z-20 border-b border-border/50 bg-background/85 backdrop-blur-sm supports-backdrop-filter:bg-background/70"
           >
-            <StoreSearchBar wide={!!railEntries} trailing={<ShareStoreButton vendorName={vendor.name} slug={vendor.slug} compact qrCard theme={theme} />}>
+            <StoreSearchBar wide={!!railEntries} trailing={
+                <>
+                  <StoreVoiceButton theme={theme} />
+                  <ShareStoreButton vendorName={vendor.name} slug={vendor.slug} compact qrCard theme={theme} />
+                </>
+              }>
               <ul className="flex gap-2 overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden">
                 {/* "Home": back to the store's header from anywhere down the menu. */}
                 <li className="shrink-0">
@@ -1686,6 +1693,7 @@ export async function StorefrontView(props: {
             <PoweredByFooter slug={vendor.slug} isDemo={vendor.isDemo} />
           </footer>
         </CartHubProvider>
+      </StoreVoiceProvider>
       </StoreSearchProvider>
     </div>
   );

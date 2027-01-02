@@ -22,6 +22,7 @@ import { ItemPrice, ItemPriceHero } from "@/components/storefront/ItemPrice";
 import { SizePicker } from "@/components/storefront/SizePicker";
 import { OfferCartNote, OfferChips, offerCartNoteText } from "@/components/storefront/OfferNotes";
 import { useStoreSearchMatch } from "@/components/storefront/StoreSearch";
+import { useStoreVoiceList } from "@/components/storefront/StoreVoice";
 import { formatINRCompact } from "@/lib/currency";
 import type { FoodType, Highlight } from "@/lib/item-highlights";
 import type { DeliveryArea } from "@/lib/delivery-areas";
@@ -261,18 +262,18 @@ export function DropOrder(props: DropOrderProps) {
   }
 
   /** Units of one drop item in the cart, every size together. */
-  function inCartOf(itemId: string, except?: string): number {
+  function inCartOf(itemId: string, except?: string, of: Record<string, number> = cart): number {
     let n = 0;
-    for (const [key, qty] of Object.entries(cart)) {
+    for (const [key, qty] of Object.entries(of)) {
       if (key !== except && parseCartLineKey(key).menuItemId === itemId) n += qty;
     }
     return n;
   }
 
   /** Stepper ceiling for one line: what the drop item has left after its other sizes, and the size's own stock. */
-  function maxForLine(item: DropOrderItem, size: StoreSize | null): number {
+  function maxForLine(item: DropOrderItem, size: StoreSize | null, of: Record<string, number> = cart): number {
     const key = cartLineKey(item.id, size?.id);
-    const shared = Math.max(0, maxOrderableQty(remainingFor(item), item.perOrderLimit) - inCartOf(item.id, key));
+    const shared = Math.max(0, maxOrderableQty(remainingFor(item), item.perOrderLimit) - inCartOf(item.id, key, of));
     const own = size ? withStockOverride(size.stock, sizeOverride[key])?.maxQty : null;
     return own == null ? shared : Math.min(shared, own);
   }
@@ -317,6 +318,37 @@ export function DropOrder(props: DropOrderProps) {
     note: offerCartNoteText(offered),
     onCheckout: () => setOpen(true),
     enabled: orderable,
+  });
+
+  // "Order by voice" (StoreVoice.tsx) fills this cart; the same ceilings as the steppers.
+  useStoreVoiceList({
+    key: `drop:${dropId}`,
+    enabled: orderable && canPay,
+    list: () => ({
+      label: `Pre-order · ${dropTitle}`,
+      items: items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        sizes: item.sizes,
+        pricePaise: (size) => {
+          const price = size?.priceInPaise ?? item.priceInPaise;
+          return salePriceFor(offers, item.menuItemId, price)?.salePricePaise ?? price;
+        },
+        left: (size) => Math.max(0, maxForLine(item, size) - (cart[cartLineKey(item.id, size?.id)] ?? 0)),
+      })),
+    }),
+    add: (picks) =>
+      setCart((c) => {
+        const next = { ...c };
+        for (const { itemId, sizeId, qty } of picks) {
+          const key = cartLineKey(itemId, sizeId ?? undefined);
+          const line = resolveKey(key);
+          const have = next[key] ?? 0;
+          const fits = line ? Math.min(qty, maxForLine(line.item, line.size, next) - have) : 0;
+          if (fits > 0) next[key] = have + fits;
+        }
+        return next;
+      }),
   });
 
   /** Business rejection → cart correction + buyer copy. */

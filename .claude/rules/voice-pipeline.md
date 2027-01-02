@@ -1,6 +1,6 @@
 ---
 description: Current voice pipeline (STT cascade, parse-order, voice drop and menu builders), moved from CLAUDE.md
-paths: ["lib/anthropic.ts","lib/sarvam.ts","lib/stt-source.ts","lib/parse-*.ts","lib/voice-command*.ts","components/voice/**","lib/hands-free*.ts","components/drops/orders/HandsFreeDialog.tsx","lib/circuit-breaker.ts","lib/ai-usage-guard.ts","app/api/ai/**","hooks/useVoice*.ts","components/ai/**","components/pos/**","tests/golden/**","workers/voiceLog.worker.ts"]
+paths: ["lib/anthropic.ts","lib/sarvam.ts","lib/stt-source.ts","lib/parse-*.ts","lib/voice-command*.ts","components/voice/**","lib/hands-free*.ts","lib/buyer-voice.ts","components/storefront/StoreVoice.tsx","components/storefront/VoiceOrderDialog.tsx","components/drops/orders/HandsFreeDialog.tsx","lib/circuit-breaker.ts","lib/ai-usage-guard.ts","app/api/ai/**","hooks/useVoice*.ts","components/ai/**","components/pos/**","tests/golden/**","workers/voiceLog.worker.ts"]
 ---
 
 <!-- Generated from .cursor/rules/voice-pipeline.mdc by scripts/sync-agent-rules.mjs. Edit the source, then re-run. -->
@@ -108,3 +108,11 @@ the device against a fixed list, whole phrases only: no model, no route, no tran
 (`unready`) takes it back. Don't add a word that accepts, takes money, hands over, dispatches or cancels. `lib/hands-free-listener.ts`
 keeps Web Speech on (restart after each end, off while it speaks or the page is hidden, off after 20 min without a known word). It listens
 in hi-IN for a Hindi store and en-IN for every other: Kannada sellers say the English words and hear Kannada. Never read out a buyer's name.
+
+**Order by voice, for buyers** (`lib/buyer-voice.ts`, read its header; `StoreVoice.tsx`, `VoiceOrderDialog.tsx` in
+`components/storefront/`): a mic in the store page's sticky bar. The buyer says items and quantities in English or Hindi, checks
+the list, and a tap adds them to the cart; checkout is never reached by voice. Everything is matched in the buyer's browser on
+the names the page shows: no route, no model, no transcript sent, so anonymous visitors can't spend AI money and every plan has it.
+`foldWord()` gives Devanagari and English letters one rough spelling. A word that fits several items comes back with all of
+them and the buyer picks; words that fit nothing are shown, never dropped. Each list that owns a cart registers with
+`useStoreVoiceList` and keeps its own limits. No mic when nothing takes orders or in an in-app browser (Instagram, WhatsApp).
