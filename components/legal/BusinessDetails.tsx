@@ -4,7 +4,6 @@ import {
   BUSINESS_BRAND,
   BUSINESS_GSTIN,
   BUSINESS_NAME,
-  BUSINESS_PROPRIETOR,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
 } from "@/lib/business-contact";
@@ -16,7 +15,6 @@ export function BusinessDetails() {
   return (
     <p>
       {BUSINESS_NAME} ({BUSINESS_BRAND})<br />
-      Proprietor: {BUSINESS_PROPRIETOR}<br />
       {BUSINESS_ADDRESS_LINES.join(", ")}<br />
       GSTIN: {BUSINESS_GSTIN}<br />
       Email: <SupportEmailLink /><br />
