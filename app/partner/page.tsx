@@ -6,6 +6,7 @@ import { VendorSignOutButton } from "@/components/auth/VendorSignOutButton";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { PartnerSummary } from "@/components/admin/affiliate-field";
 import { PartnerCopyButton } from "@/components/partner/PartnerCopyButton";
+import { PartnerPayoutDetailsForm } from "@/components/partner/PartnerPayoutDetailsForm";
 import { PartnerTermsAccept, PartnerTermsEmailButton } from "@/components/partner/PartnerTermsControls";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
@@ -36,6 +37,7 @@ import {
   partnerTermsAccepting,
 } from "@/lib/partner-terms";
 import { PARTNER_ENDED_BY_PARTNER_TEXT } from "@/lib/partner-ending";
+import { isPartnerDetailsConfigured } from "@/lib/partner-payout-details-server";
 import { PAIN_REEL_STORES, painReelLinks, painReelPath, type PainReelStore } from "@/lib/pain-reels";
 import { qrPngDataUrl, qrSvgDataUrl } from "@/lib/qr";
 import { AuthError, requirePlatformRole } from "@/lib/rbac";
@@ -283,6 +285,24 @@ export default async function PartnerPage() {
               ))}
             </ul>
           )}
+        </section>
+
+        <section aria-labelledby="payout-details" className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">
+          <h2 id="payout-details" className="font-display text-lg font-semibold">
+            Payout details
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Where we send your money. We keep these encrypted, show them only masked, and email you whenever they
+            change.
+          </p>
+          <PartnerPayoutDetailsForm
+            configured={isPartnerDetailsConfigured()}
+            initial={{
+              payTo: partner.payoutDetails?.payTo ?? null,
+              accountRemoved: partner.payoutDetails?.accountRemovedAt != null,
+              tax: partner.payoutDetails?.tax ?? null,
+            }}
+          />
         </section>
 
         <section aria-labelledby="payouts" className="rounded-lg border bg-card p-4 shadow-xs sm:p-5">

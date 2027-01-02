@@ -30,6 +30,8 @@ const envSchema = z.object({
   // AES-256-GCM key for vendors' own Razorpay credentials (lib/secret-box.ts).
   // Length is validated lazily there, so a bad value can't block boot.
   PAYMENT_KEYS_ENCRYPTION_KEY: z.string().optional(),
+  // Partners' UPI ID / account number and PAN (lib/partner-payout-details.ts). Its own key, not the one above.
+  PARTNER_DETAILS_ENCRYPTION_KEY: z.string().optional(),
   // Razorpay Technology Partner OAuth app ("Connect Razorpay", lib/razorpay-oauth.ts).
   // Use the app's Development credentials with mode "test", Production with "live".
   RAZORPAY_OAUTH_CLIENT_ID: z.string().optional(),

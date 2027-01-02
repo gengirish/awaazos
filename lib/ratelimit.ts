@@ -204,6 +204,20 @@ export const partnerTermsRateLimit = makeLimiter({
   max: 10,
 });
 
+/** A partner saving their payout details: 10 per account per hour. */
+export const partnerPayoutDetailsRateLimit = makeLimiter({
+  name: "partner-payout-details",
+  windowMs: 60 * 60_000,
+  max: 10,
+});
+
+/** An admin revealing a partner's full payout details: 30 per admin per hour. */
+export const partnerPayoutRevealRateLimit = makeLimiter({
+  name: "partner-payout-reveal",
+  windowMs: 60 * 60_000,
+  max: 30,
+});
+
 /** "Email me a copy" of the partner terms: 3 per account per day. */
 export const partnerTermsEmailRateLimit = makeLimiter({
   name: "partner-terms-email",

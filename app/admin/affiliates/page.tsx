@@ -9,8 +9,17 @@ import {
 import { AffiliateEndForm, AffiliateFinalStatementResend } from "@/components/admin/AffiliateEndControls";
 import { AffiliateForm } from "@/components/admin/AffiliateForm";
 import { AffiliateLoginControls } from "@/components/admin/AffiliateLoginControls";
+import { AffiliatePayoutDetailsReveal } from "@/components/admin/AffiliatePayoutDetailsReveal";
 import { AffiliatePayoutForm } from "@/components/admin/AffiliatePayoutForm";
 import { PartnerSummary } from "@/components/admin/affiliate-field";
+import {
+  PAY_TO_METHOD_LABEL,
+  indianFinancialYear,
+  paidThisFinancialYear,
+  payToLine,
+  payoutMethodFor,
+  recentlyChanged,
+} from "@/lib/partner-payout-details";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   AFFILIATE_HOLD_DAYS,
@@ -126,6 +135,9 @@ export default async function AdminAffiliatesPage() {
 }
 
 function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport; origin: string; todayIst: string }) {
+  const now = new Date();
+  const details = p.payoutDetails;
+  const changedRecently = recentlyChanged(details?.accountChangedAt ?? null, now);
   const url = `${origin}${affiliateLinkPath(p.code)}`;
   const headingId = `partner-${p.id}`;
   const moneyDue = partnerHasMoneyDue(p.balance);
@@ -263,6 +275,44 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
             } · copy ${p.termsAccepted.emailedAt ? "emailed" : "not emailed yet"}`
           : "not accepted"}
       </p>
+      <section aria-label={`Payout details of ${p.name}`} className="mt-3 text-sm" data-testid="payout-details-masked">
+        <h4 className="text-xs font-medium text-muted-foreground">Payout details (entered by the partner)</h4>
+        {details?.payTo || details?.tax ? (
+          <>
+            <p className="mt-1 text-foreground">
+              {details.payTo ? (
+                <>
+                  {PAY_TO_METHOD_LABEL[details.payTo.method]} <span className="font-mono">{details.payTo.masked}</span>
+                  {details.payTo.method === "bank" ? ` · ${details.payTo.ifsc} · ${details.payTo.holderName}` : ""}
+                </>
+              ) : (
+                "No account to pay to"
+              )}
+              {" · "}
+              {details.tax ? (
+                <>
+                  PAN <span className="font-mono">{details.tax.panMasked}</span>
+                  {details.tax.gstin ? ` · GSTIN ${details.tax.gstin}` : ""}
+                </>
+              ) : (
+                "no PAN"
+              )}
+            </p>
+            {changedRecently && details.accountChangedAt ? (
+              <p className="mt-1 font-medium text-warning">
+                Account changed {formatIstDate(details.accountChangedAt)}: confirm with the partner before paying.
+              </p>
+            ) : null}
+            <AffiliatePayoutDetailsReveal partnerId={p.id} name={p.name} />
+          </>
+        ) : (
+          <p className="mt-1 text-muted-foreground">
+            {details?.accountRemovedAt
+              ? `Account removed on archive (${formatIstDate(details.accountRemovedAt)}).`
+              : "None yet. The partner adds them on their partner page."}
+          </p>
+        )}
+      </section>
       {p.ending ? (
         <div className="mt-2 space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
           <p className="text-foreground">
@@ -277,7 +327,19 @@ function PartnerCard({ partner: p, origin, todayIst }: { partner: PartnerReport;
         <details>
           <PartnerSummary>Record a payout</PartnerSummary>
           <div className="pt-2">
-            <AffiliatePayoutForm partnerId={p.id} payablePaise={p.balance.payablePaise} todayIst={todayIst} />
+            <AffiliatePayoutForm
+              partnerId={p.id}
+              payablePaise={p.balance.payablePaise}
+              todayIst={todayIst}
+              onFile={{
+                payTo: details?.payTo ? payToLine(details.payTo) : null,
+                method: payoutMethodFor(details?.payTo ?? null),
+                panOnFile: details?.tax != null,
+                changedOn: changedRecently && details?.accountChangedAt ? formatIstDate(details.accountChangedAt) : null,
+                paidThisFyPaise: paidThisFinancialYear(p.payouts, now),
+                fyLabel: indianFinancialYear(now).label,
+              }}
+            />
           </div>
         </details>
         <details>

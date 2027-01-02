@@ -7,6 +7,7 @@ import { FieldMessage, INVALID_INPUT, fieldA11y, fieldIds } from "@/components/a
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatINR } from "@/lib/currency";
 import { Notice } from "@/components/ui/notice";
 import { RadioOption } from "@/components/ui/radio-option";
 import {
@@ -69,12 +70,15 @@ export function AffiliatePayoutForm({
   partnerId,
   payablePaise,
   todayIst,
+  onFile,
 }: {
   partnerId: string;
   /** Payable now, as the page computed it. Pre-fills the amount. */
   payablePaise: number;
   /** "YYYY-MM-DD", the date input's default and maximum. */
   todayIst: string;
+  /** What the partner has on file (lib/partner-payout-details.ts rule 5). Shown, never a block. */
+  onFile?: PayoutOnFile;
 }) {
   const router = useRouter();
   const idp = `payout-${partnerId}`;
@@ -82,7 +86,7 @@ export function AffiliatePayoutForm({
   const [values, setValues] = useState<Values>({
     grossRupees: payablePaise > 0 ? paiseToRupeesInput(payablePaise) : "",
     tdsRupees: "",
-    method: "upi",
+    method: onFile?.method ?? "upi",
     reference: "",
     paidOn: todayIst,
     note: "",
@@ -166,6 +170,7 @@ export function AffiliatePayoutForm({
           {payoutBelowMinimumText(payablePaise)} Smaller balances carry over to the next payout.
         </Notice>
       ) : null}
+      {onFile ? <OnFileLines onFile={onFile} /> : null}
       <fieldset disabled={blocked} className="min-w-0 space-y-3 disabled:opacity-70">
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           <div>
@@ -275,5 +280,45 @@ export function AffiliatePayoutForm({
         {saving ? "Recording…" : "Record payout"}
       </Button>
     </form>
+  );
+}
+
+export type PayoutOnFile = {
+  /** "UPI a•••@okhdfc" / "Bank account ••••1234 (HDFC0001234)", or null when none is on file. */
+  payTo: string | null;
+  /** The method to pre-fill: a bank account pre-fills IMPS. */
+  method: "upi" | "imps";
+  panOnFile: boolean;
+  /** DD/MM/YYYY when the pay-to account was replaced within the warning window, else null. */
+  changedOn: string | null;
+  /** Gross recorded in this financial year, and its label ("2026–27"). */
+  paidThisFyPaise: number;
+  fyLabel: string;
+};
+
+/** Above the fields: where to send it, the warnings, and the year's total for TDS. */
+function OnFileLines({ onFile }: { onFile: PayoutOnFile }) {
+  return (
+    <div className="space-y-2 text-sm" data-testid="payout-on-file">
+      {onFile.payTo ? (
+        <p className="text-foreground">
+          Pay to: <span className="font-mono">{onFile.payTo}</span>
+        </p>
+      ) : (
+        <Notice tone="warning">
+          No payout details on file. Ask the partner to add them on their partner page before you send money.
+        </Notice>
+      )}
+      {onFile.changedOn ? (
+        <Notice tone="warning">
+          The account to pay was changed on {onFile.changedOn}. Confirm it with the partner, by phone or a message you
+          started, before you pay.
+        </Notice>
+      ) : null}
+      <p className="text-muted-foreground">
+        PAN {onFile.panOnFile ? "on file" : "not on file"} · Paid in {onFile.fyLabel}:{" "}
+        <span className="font-mono">{formatINR(onFile.paidThisFyPaise)}</span>
+      </p>
+    </div>
   );
 }

@@ -6,7 +6,12 @@ Phase 2 started (2026-12-17): the `/partner` dashboard and its sign-in links (ru
 accepting stays off until `PARTNER_TERMS_ACCEPTING=1`, after legal and tax review of the text in `lib/partner-terms.ts`.
 Welcome email with the sign-in link built (2026-12-30): sent to the partner's saved email after a confirm (rule 13).
 Ending a partnership built (2026-12-30): final `AffiliateEnding` record with a balance snapshot and a final statement email (rule 12).
-Still open in phase 2: PAN and payout details, the public application form on `/partners`, voiding a store brought in breach of the conduct rules, a partner-initiated "end" button.
+Payout details built (2027-01-02, rule 14, `lib/partner-payout-details.ts`): the partner enters a UPI ID or bank account
+and optionally PAN + GSTIN on `/partner`, encrypted with `PARTNER_DETAILS_ENCRYPTION_KEY`, masked everywhere but a recorded admin
+reveal. TDS is still typed by hand: a suggested TDS amount and a per-financial-year CSV for the CA wait on the CA's answer on
+section, rate and threshold under the Income-tax Act, 2025.
+
+Still open in phase 2: the public application form on `/partners`, voiding a store brought in breach of the conduct rules, a partner-initiated "end" button.
 Rules live in the header of `lib/affiliate.ts`. Phase 3 not started. Decisions still open are listed at the end.
 
 **What phase 1 changed from this proposal:**
@@ -112,7 +117,7 @@ This is the part that made us choose free months for store referrals. Points to 
 - **Records.** Each payout keeps the gross, TDS withheld, net, our transfer reference and date, for the period the CA
   advises (usually 8 years). A CSV per financial year for the CA.
 - **Who can join**: residents of India with an Indian bank account or UPI ID, paid in INR. No foreign payouts.
-- **Privacy.** PAN and bank details are personal data. Stored encrypted (the same way as vendors' Razorpay secrets),
+- **Privacy.** PAN and bank details are personal data. Stored encrypted (the same scheme as vendors' Razorpay secrets, with a key of their own),
   shown as last 4 only, never logged. The Privacy page and a new Partner terms page say what we keep and why.
 
 ## What we build
