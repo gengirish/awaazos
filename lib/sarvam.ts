@@ -1,4 +1,5 @@
 import { requireEnv } from "@/lib/env";
+import { withPlainAudioType } from "@/lib/stt-audio";
 
 const SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text";
 const STT_TIMEOUT_MS = 5_000;
@@ -29,7 +30,7 @@ export async function transcribeAudio(
   const model = (process.env.SARVAM_STT_MODEL || DEFAULT_STT_MODEL).trim();
 
   const body = new FormData();
-  body.append("file", audio, "recording.webm");
+  body.append("file", withPlainAudioType(audio), "recording.webm");
   body.append("model", model);
   body.append("language_code", lang);
   // Latin-script output ("eradu masala dosa"), which is what the menu, the

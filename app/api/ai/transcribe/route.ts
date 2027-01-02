@@ -22,6 +22,7 @@ import {
   transcribeAudio as transcribeViaGroq,
   type GroqSttLang,
 } from "@/lib/groq-stt";
+import { sttErrorCode } from "@/lib/stt-audio";
 import type { ServerSttSource as SttSource } from "@/lib/stt-source";
 import {
   transcribeAudio as transcribeViaWhisper,
@@ -213,7 +214,7 @@ export async function POST(req: NextRequest) {
             durationMs,
             attempts: attempts.map((a) =>
               a.ok ? { provider: a.provider, ok: true, ms: a.durationMs }
-                   : { provider: a.provider, ok: false, reason: a.reason },
+                   : { provider: a.provider, ok: false, reason: a.reason, code: a.code },
             ),
             success: true,
           }),
@@ -229,6 +230,7 @@ export async function POST(req: NextRequest) {
           ok: false,
           provider,
           reason: "error",
+          code: sttErrorCode(providerErr),
           message: providerErr instanceof Error ? providerErr.message : "unknown",
         });
       }
@@ -245,7 +247,7 @@ export async function POST(req: NextRequest) {
         durationMs,
         attempts: attempts.map((a) =>
           a.ok ? { provider: a.provider, ok: true, ms: a.durationMs }
-               : { provider: a.provider, ok: false, reason: a.reason },
+               : { provider: a.provider, ok: false, reason: a.reason, code: a.code },
         ),
         success: false,
         cascadeExhausted: true,
