@@ -21,6 +21,8 @@ of `npm run build`.
 | `partner/render-final-statement-email.ts` | none | Renders the final statement email to HTML and text with sample figures (`npx tsx …  <out-dir> [conduct]`); sends nothing |
 | `partner/screenshot-partner-welcome.mjs` | none | Seeds a SUPER_ADMIN and a partner with an email (local DB only) and screenshots the login section, the confirm dialog and the result of "Email a sign-in link" |
 | `partner/render-partner-welcome-email.ts` | none | Renders the partner welcome email to HTML and text with sample values (`npx tsx … <out-dir> [replacement]`); sends nothing |
+| `partner/screenshot-partner-payout-details.mjs` | none | Seeds a SUPER_ADMIN and a partner with a login (local DB only; the app needs `PARTNER_DETAILS_ENCRYPTION_KEY`) and screenshots the partner entering payout details, then the admin card's masks, the payout form and a recorded reveal |
+| `partner/render-partner-payout-details-email.ts` | none | Renders the "your payout details changed" email to HTML and text with sample masked values (`npx tsx … <out-dir>`); sends nothing |
 
 The smoke scripts are one-shot round trips against a live provider, for checking credentials and
 connectivity. They read keys from `.env.local` (an already-set environment variable wins) and never

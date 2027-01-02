@@ -133,7 +133,7 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   ≥ ₹500 and ≤ payable, rechecked under a row lock; one UTR per partner (rule 8).
 - Partners are archived, never deleted (rule 9, `archivedAt`, `POST`/`DELETE …/[id]/archive`): refused while anything
   is payable or held; an archived partner owed money again shows on the main list until paid.
-- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only. No PAN/bank fields yet.
+- `/admin/affiliates` and `/api/admin/affiliates/**` are SUPER_ADMIN only.
 - **The partner's own page, `/partner`** (rule 10, `lib/partner-login-server.ts`): an ordinary account linked by
   `Affiliate.userId` (one each way). Linked only through a single-use sign-in link a SUPER_ADMIN makes on the card
   (`POST`/`DELETE /api/admin/affiliates/[id]/login`; SHA-256 on the row, 7 days, a new one voids the old). Redeemed on
@@ -164,6 +164,17 @@ database side in `lib/affiliate-server.ts`, plan in `docs/AFFILIATE_PROGRAM_PLAN
   409 `partner_email_changed`); no saved email (409 `no_partner_email`) or an ended partner (409 `affiliate_ended`) is
   refused before the old link is voided. A failed send keeps the link (`emailed: false`) to copy by hand. "Make a link to
   copy" (no body) sends nothing, as before. The link is never logged.
+- **Payout details** (rule 14, `lib/partner-payout-details.ts`, `lib/partner-payout-details-server.ts`): the partner enters them
+  on `/partner` (`PUT /api/partner/payout-details { payTo?, tax? }`, 10/hour; each part replaces only itself): a UPI ID or a bank
+  account (holder, number typed twice, IFSC), and optionally PAN + name on it + GSTIN (must carry the same PAN). PAN is optional
+  until TDS applies. One `AffiliatePayoutDetails` row per partner, its own table: the UPI ID / account number and the PAN are
+  AES-256-GCM (`lib/secret-box.ts` with `PARTNER_DETAILS_ENCRYPTION_KEY`, not the payment key; AAD = partner + field); only masks
+  are plain. Unset key → 503 `payout_details_unavailable` and the form says so. Every save emails the sign-in address the masked
+  values (`sendPartnerPayoutDetailsEmail`, HTML + text) after the commit. Replacing an account sets `accountChangedAt`: the card
+  and the payout form warn for 7 days (warn, never block). The card shows masks; "Show payout details"
+  (`POST …/[id]/payout-details/reveal`, SUPER_ADMIN, 30/hour, `no-store`) writes an `AffiliatePayoutDetailsReveal` (who, when)
+  before decrypting. The payout form shows pay-to, PAN yes/no and this financial year's gross; TDS stays manual. Archive deletes the
+  account (`accountRemovedAt`), keeps PAN, name and GSTIN. Never log, return in an error or send to Sentry a full value.
 
 ## Internal demo stores (founder outreach)
 

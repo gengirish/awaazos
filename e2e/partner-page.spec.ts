@@ -324,6 +324,86 @@ test.describe("partner page", () => {
     await invite.context().close();
   });
 
+  test("a partner adds their payout details; the admin sees masks, a change warning, and reveals them on record", async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    await superAdmin(page, request);
+    const who = unique("pp-payto");
+    const partnerId = await createPartner(page, who);
+    await seedStore(request, partnerId);
+    const linkPath = await makeLinkInAdmin(page, who.name);
+
+    const partner = await freshPage(browser);
+    await partner.goto(linkPath);
+    await partner.getByLabel("Your name").fill("Ravi Partner");
+    await partner.getByLabel("Email").fill(`${who.code}@example.com`);
+    await partner.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
+    await partner.getByLabel("Confirm password").fill(E2E_PASSWORD);
+    await partner.getByLabel(/18 or older and agree to the/).check();
+    await partner.getByLabel(/using my name and contact details to run my partner account/).check();
+    await partner.getByRole("button", { name: "Create my account" }).click();
+    await partner.waitForURL((u) => u.pathname === "/partner", { timeout: 45_000 });
+
+    const section = partner.getByRole("region", { name: "Payout details" });
+    await expect(section).toBeVisible();
+    // A bank account: the number is typed twice, and a slip is caught on the second field.
+    await section.getByRole("radio", { name: "Bank account" }).check();
+    await section.getByLabel("Account holder's name").fill("Ravi Kumar");
+    await section.getByLabel("Account number", { exact: true }).fill("123456789012");
+    await section.getByLabel("Account number again").fill("123456789013");
+    await section.getByLabel("IFSC").fill("hdfc0001234");
+    await section.getByRole("button", { name: "Save where we pay you" }).click();
+    await expect(section.getByText("The two account numbers don't match")).toBeVisible();
+    await section.getByLabel("Account number again").fill("123456789012");
+    await section.getByRole("button", { name: "Save where we pay you" }).click();
+    await expect(section.getByTestId("payto-current")).toContainText("••••9012");
+    await expect(section.getByTestId("payto-current")).toContainText("HDFC0001234");
+    await expect(section.getByText("123456789012")).toHaveCount(0);
+
+    // Replacing it with a UPI ID is a change the admin is warned about.
+    await section.getByRole("button", { name: "Change" }).first().click();
+    await section.getByRole("radio", { name: "UPI", exact: true }).check();
+    await section.getByLabel("UPI ID").fill("ravi.k@okhdfc");
+    await section.getByRole("button", { name: "Save where we pay you" }).click();
+    await expect(section.getByTestId("payto-current")).toContainText("r•••@okhdfc");
+
+    await section.getByRole("button", { name: "Add PAN" }).click();
+    await section.getByLabel("PAN", { exact: true }).fill("abcde1234f");
+    await section.getByLabel("Name on the PAN card").fill("Ravi Kumar");
+    await section.getByRole("button", { name: "Save PAN and GST" }).click();
+    await expect(section.getByTestId("tax-current")).toContainText("••••••234F");
+    await expect(partner.getByText("ABCDE1234F")).toHaveCount(0);
+
+    // Only a platform admin can reveal: the partner's own session gets 404.
+    const forged = await partner.request.post(`/api/admin/affiliates/${partnerId}/payout-details/reveal`);
+    expect(forged.status()).toBe(404);
+
+    await page.goto("/admin/affiliates");
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: who.name }) });
+    const masked = card.getByTestId("payout-details-masked");
+    await expect(masked).toContainText("r•••@okhdfc");
+    await expect(masked).toContainText("••••••234F");
+    await expect(masked).toContainText("confirm with the partner before paying");
+    await expect(card.getByText("ravi.k@okhdfc")).toHaveCount(0);
+
+    await card.locator("summary", { hasText: "Record a payout" }).click();
+    const onFile = card.getByTestId("payout-on-file");
+    await expect(onFile).toContainText("Pay to: UPI r•••@okhdfc");
+    await expect(onFile).toContainText("The account to pay was changed on");
+    await expect(onFile).toContainText("PAN on file");
+
+    await masked.getByRole("button", { name: `Show ${who.name}'s payout details` }).click();
+    const revealed = card.getByTestId("payout-details-revealed");
+    await expect(revealed).toContainText("ravi.k@okhdfc");
+    await expect(revealed).toContainText("ABCDE1234F");
+    await revealed.getByRole("button", { name: "Hide" }).click();
+    await expect(card.getByText("ravi.k@okhdfc")).toHaveCount(0);
+    await partner.context().close();
+  });
+
   test("an account with no partner gets 404; signed out goes to sign-in and back", async ({ page, request, browser }) => {
     await createVendorSession(page, request, "pp-nobody");
     const res = await page.goto("/partner");

@@ -80,6 +80,13 @@
  *    only after a confirm that shows the address, and only while that address still
  *    matches (409 `partner_email_changed`). No email saved or an ended partner: refused
  *    before the old link is voided. A failed send keeps the link to copy by hand.
+ * 14. **Payout details** (lib/partner-payout-details.ts). The partner enters where we
+ *    pay them (UPI ID or bank account) and, optionally, PAN and GSTIN on /partner.
+ *    The account and PAN are encrypted with their own key; only masks are plain.
+ *    A SUPER_ADMIN sees the full values only through a recorded reveal. A replaced
+ *    account emails the partner and warns on the payout form for 7 days. Archiving
+ *    deletes the account and keeps the PAN. TDS stays typed by hand until the CA
+ *    confirms the rules.
  */
 import { z } from "zod";
 

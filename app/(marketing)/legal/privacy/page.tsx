@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy Policy</h1>
-      <p>Last updated: 18 December 2026</p>
+      <p>Last updated: 2 January 2027</p>
       <p>
         {BRAND_NAME} (formerly {BRAND_FORMER_NAME}) is built and run by {BUSINESS_NAME} (IntelliForge AI), a proprietorship in Hyderabad, India. This
         policy explains how we collect, use, and protect data when you use {BRAND_NAME}, whether you sell with it or buy
@@ -88,6 +88,13 @@ export default function PrivacyPage() {
         no marketing, and we quote a seller on our website only after they agree in writing. A partner who brings
         sellers to {BRAND_NAME} agrees to the same two things when they open their partner account, which we use to
         run that account and pay them.
+      </p>
+      <p>
+        To be paid, a partner gives us a UPI ID or a bank account and, when the law needs it for tax deducted at source,
+        their PAN (and a GSTIN if they are registered for GST). We keep the account number, UPI ID and PAN encrypted, show
+        them only in part, and only the person who makes the payment can see them in full, with a record each time. If a
+        partner account is archived, we delete the account details; we keep the PAN and GSTIN, with the payments, for
+        as long as tax law asks us to keep those records.
       </p>
       <p>
         You can withdraw your agreement as easily as you gave it: delete your account in Settings (Delete account,

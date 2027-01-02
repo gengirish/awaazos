@@ -1266,6 +1266,9 @@ model Affiliate {
   termsAcceptances AffiliateTermsAcceptance[]
   // Set once the arrangement has ended (lib/partner-ending.ts); final, never cleared.
   ending           AffiliateEnding?
+  // Where we pay them and their tax details (lib/partner-payout-details.ts), entered by the partner.
+  payoutDetails    AffiliatePayoutDetails?
+  payoutDetailReveals AffiliatePayoutDetailsReveal[]
 
   @@map("affiliates")
 }
@@ -1335,6 +1338,45 @@ model AffiliateReferral {
 }
 
 // Money we sent a partner, recorded by hand on /admin/affiliates.
+// A partner's payout details (lib/partner-payout-details.ts, rule 14 in lib/affiliate.ts),
+// entered by the partner on /partner. The UPI ID or account number and the PAN are
+// encrypted (lib/secret-box.ts, PARTNER_DETAILS_ENCRYPTION_KEY, AAD bound to partner +
+// field); only masked copies are plain. On archive the pay-to account is deleted and
+// the PAN kept for tax records. Kept off the Affiliate row so no partner select reads it.
+model AffiliatePayoutDetails {
+  affiliateId      String    @id
+  affiliate        Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  method           String?   @db.VarChar(4) // "upi" | "bank"; null = no pay-to account
+  accountEnc       String? // UPI ID or bank account number, encrypted
+  accountMasked    String?   @db.VarChar(80) // a•••@okhdfc / ••••1234
+  holderName       String?   @db.VarChar(100) // bank account holder
+  ifsc             String?   @db.VarChar(11)
+  // Set when an existing pay-to account was replaced (not on the first one): the 7-day warning.
+  accountChangedAt DateTime?
+  // Set when the pay-to account was deleted on archive.
+  accountRemovedAt DateTime?
+  panEnc           String?
+  panLast4         String?   @db.VarChar(4)
+  panName          String?   @db.VarChar(100) // name as on the PAN
+  gstin            String?   @db.VarChar(15)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@map("affiliate_payout_details")
+}
+
+// Each time an admin revealed a partner's full payout details: who and when, never the values.
+model AffiliatePayoutDetailsReveal {
+  id           String    @id @default(cuid())
+  affiliateId  String
+  affiliate    Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  revealedById String // platform admin User.id; no FK so the row outlives the admin
+  revealedAt   DateTime  @default(now())
+
+  @@index([affiliateId, revealedAt])
+  @@map("affiliate_payout_details_reveals")
+}
+
 model AffiliatePayout {
   id           String    @id @default(cuid())
   affiliateId  String

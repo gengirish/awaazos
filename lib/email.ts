@@ -908,3 +908,77 @@ export async function sendPartnerWelcomeEmail(input: SendPartnerWelcomeEmailInpu
     return { delivered: false };
   }
 }
+
+export type SendPartnerPayoutDetailsEmailInput = {
+  to: string;
+  name: string;
+  /** From payoutDetailsChangedLines (lib/partner-payout-details.ts): masked values only. */
+  lines: { subject: string; heading: string; intro: string; facts: string[]; notYou: string };
+};
+
+/**
+ * "Your payout details changed" (lib/partner-payout-details.ts rule 4), to the
+ * partner's own sign-in address after a save. Masked values only: never the full
+ * UPI ID, account number or PAN. Never throws; a failed send never undoes the save.
+ */
+export async function sendPartnerPayoutDetailsEmail(
+  input: SendPartnerPayoutDetailsEmailInput,
+): Promise<{ delivered: boolean }> {
+  const event = "email.partner_payout_details";
+  try {
+    const config = getConfig();
+    if (!config) {
+      logger.warn({ toMasked: maskEmail(input.to) }, `${event}.unconfigured`);
+      return { delivered: false };
+    }
+    const greetingName = input.name.trim() || "there";
+    const { lines } = input;
+    const text = [
+      `Namaste ${greetingName},`,
+      "",
+      lines.intro,
+      "",
+      ...lines.facts,
+      "",
+      lines.notYou,
+      "",
+      SUPPORT_LINE_TEXT,
+      "",
+      BRAND_SIGNOFF,
+    ].join("\n");
+    const html = `<!doctype html>
+<html>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8fafc;margin:0;padding:32px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e2e8f0;">
+    <div style="font-weight:700;font-size:18px;color:#FF6B00;">${BRAND_NAME}</div>
+    <h1 style="font-size:22px;margin:24px 0 8px 0;color:#1a1a1a;">${escapeHtml(lines.heading)}</h1>
+    <p style="color:#334155;line-height:1.5;">Namaste ${escapeHtml(greetingName)},</p>
+    <p style="color:#334155;line-height:1.5;">${escapeHtml(lines.intro)}</p>
+    <table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+      ${lines.facts.map((f) => `<tr><td style="padding:8px 12px;color:#1a1a1a;font-size:14px;border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(f)}</td></tr>`).join("\n      ")}
+    </table>
+    <p style="color:#334155;line-height:1.5;font-weight:600;">${escapeHtml(lines.notYou)}</p>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;">
+    ${SUPPORT_LINE_HTML}
+  </div>
+</body>
+</html>`;
+    const messageId = await deliver(
+      config,
+      {
+        to: [input.to],
+        subject: lines.subject,
+        text,
+        html,
+        labels: ["partner-payout-details", "transactional"],
+        reply_to: SELLER_REPLY_TO,
+      },
+      event,
+    );
+    logger.info({ toMasked: maskEmail(input.to), messageId, delivered: messageId != null }, `${event}.sent`);
+    return { delivered: messageId != null };
+  } catch {
+    logger.error({}, `${event}.failed`);
+    return { delivered: false };
+  }
+}

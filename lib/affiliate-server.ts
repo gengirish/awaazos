@@ -21,6 +21,7 @@ import {
   type PartnerStoreStatus,
 } from "@/lib/affiliate";
 import { isPartnerEndedBy, type PartnerEndedBy } from "@/lib/partner-ending";
+import { payoutDetailsView, payoutDetailsViewSelect, type PayoutDetailsView } from "@/lib/partner-payout-details";
 import { billingAccess } from "@/lib/plan";
 import { prisma } from "@/lib/prisma";
 import { storeEarnings, type SalesCharge, type StoreEarnings } from "@/lib/sales-earnings";
@@ -245,7 +246,7 @@ export async function partnerSnapshot(tx: Tx, affiliateId: string, now: Date) {
  * Archives a partner (rule 9), or restores one with `archived: false`. Archiving
  * locks the row, recomputes the balance and refuses (409 `affiliate_has_balance`,
  * with the amounts) while anything is payable or held. Archiving twice keeps the
- * first date. Nothing is deleted.
+ * first date. Nothing is deleted but the pay-to account (lib/partner-payout-details.ts rule 6).
  */
 export async function setAffiliateArchived(affiliateId: string, archived: boolean, now: Date = new Date()) {
   return prisma.$transaction(async (tx) => {
@@ -261,6 +262,11 @@ export async function setAffiliateArchived(affiliateId: string, archived: boolea
     const balance = await partnerBalance(tx, affiliateId, now);
     const block = archiveBlock(balance);
     if (block) throw new AffiliateError(block, 409, { payablePaise: balance.payablePaise, heldPaise: balance.heldPaise });
+    // lib/partner-payout-details.ts rule 6: the pay-to account goes; PAN, its name and GSTIN stay.
+    await tx.affiliatePayoutDetails.updateMany({
+      where: { affiliateId, method: { not: null } },
+      data: { method: null, accountEnc: null, accountMasked: null, holderName: null, ifsc: null, accountRemovedAt: now },
+    });
     return tx.affiliate.update({ where: { id: affiliateId }, data: { archivedAt: now }, select: { id: true, archivedAt: true } });
   });
 }
@@ -338,6 +344,8 @@ export type PartnerReport = {
   termsAccepted: { version: string; acceptedAt: Date; emailedAt: Date | null } | null;
   /** The ending (lib/partner-ending.ts), or null while the arrangement is live. */
   ending: PartnerEndingView | null;
+  /** Masked payout details the partner entered (lib/partner-payout-details.ts), or null. */
+  payoutDetails: PayoutDetailsView | null;
 };
 
 export type PartnerEndingView = {
@@ -380,6 +388,7 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
         select: { version: true, acceptedAt: true, emailedAt: true },
       },
       ending: { select: endingSelect },
+      payoutDetails: { select: payoutDetailsViewSelect },
       referrals: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -437,6 +446,7 @@ export async function loadAffiliateReport(now: Date = new Date()): Promise<Partn
       loginLinkExpiresAt: p.loginTokenExp && p.loginTokenExp > now ? p.loginTokenExp : null,
       termsAccepted: p.termsAcceptances[0] ?? null,
       ending: endingView(p.ending),
+      payoutDetails: payoutDetailsView(p.payoutDetails),
     };
   });
 }
@@ -469,6 +479,8 @@ export type PartnerDashboard = {
   termsAccepted: { version: string; acceptedAt: Date; emailedAt: Date | null } | null;
   /** When and how the arrangement ended (lib/partner-ending.ts), or null while it is live. */
   ending: { endedAt: Date; endedBy: PartnerEndedBy } | null;
+  /** Their own payout details, masked (lib/partner-payout-details.ts), or null. */
+  payoutDetails: PayoutDetailsView | null;
 };
 
 /**
@@ -502,6 +514,7 @@ export async function loadPartnerDashboard(userId: string, now: Date = new Date(
         select: { version: true, acceptedAt: true, emailedAt: true },
       },
       ending: { select: endingSelect },
+      payoutDetails: { select: payoutDetailsViewSelect },
       payouts: {
         orderBy: { paidAt: "desc" },
         select: { grossPaise: true, tdsPaise: true, netPaise: true, method: true, reference: true, paidAt: true },
@@ -535,5 +548,6 @@ export async function loadPartnerDashboard(userId: string, now: Date = new Date(
     payouts: p.payouts,
     termsAccepted: p.termsAcceptances[0] ?? null,
     ending: p.ending ? { endedAt: p.ending.endedAt, endedBy: endingView(p.ending)!.endedBy } : null,
+    payoutDetails: payoutDetailsView(p.payoutDetails),
   };
 }

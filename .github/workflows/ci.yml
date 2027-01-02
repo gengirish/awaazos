@@ -120,6 +120,9 @@ jobs:
       - name: Generate a throwaway payment-keys secret
         run: echo "PAYMENT_KEYS_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
 
+      - name: Generate a throwaway partner-details secret
+        run: echo "PARTNER_DETAILS_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
